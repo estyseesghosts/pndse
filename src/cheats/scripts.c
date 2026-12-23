@@ -18,6 +18,7 @@
 #define LOAD_STEPS 200000
 #define EVENT_STEPS 20000
 #define MAX_LOG_LINES 100 /* a script may log on every event of a long session */
+#define LOG_LINE_BYTES 200
 #define NO_CHEAT (-1)
 
 typedef struct {
@@ -76,11 +77,22 @@ static void out_of_steps(lua_State *L, lua_Debug *debug) {
 /* ------------------------------------------------- what a script can call */
 
 static int api_log(lua_State *L) {
-    const char *text = luaL_tolstring(L, 1, NULL);
-    if (s.log_lines < MAX_LOG_LINES) {
-        ++s.log_lines;
-        kj_log("[cheats] %s: %.200s", s.scripts[s.current].name, text);
+    if (s.log_lines >= MAX_LOG_LINES) {
+        return 0;
     }
+    ++s.log_lines;
+
+    char line[LOG_LINE_BYTES] = "";
+    size_t used = 0;
+    const int count = lua_gettop(L);
+    for (int i = 1; i <= count && used < sizeof(line) - 1; ++i) {
+        const char *text = luaL_tolstring(L, i, NULL);
+        const int added =
+            snprintf(line + used, sizeof(line) - used, "%s%s", i > 1 ? " " : "", text);
+        used += added > 0 ? (size_t)added : 0;
+        lua_pop(L, 1);
+    }
+    kj_log("[cheats] %s: %s", s.scripts[s.current].name, line);
     return 0;
 }
 

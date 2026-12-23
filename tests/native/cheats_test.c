@@ -4,6 +4,7 @@
 #include "compat/nitro/include/nitro_port_cheats.h"
 
 #include <assert.h>
+#include <dirent.h>
 #include <stdarg.h>
 #include <stdio.h>
 #include <string.h>
@@ -144,6 +145,10 @@ static void test_personality(void) {
 /* Every helper must pass as many values as its event has, in its order. */
 static void test_helpers(void) {
     open_scripts();
+    assert(run("talk", "log('area', 9, true, nil) log()", ""));
+    assert(logged("talk: area 9 true nil"));
+    assert(run("long", "local t = {} for i = 1, 90 do t[i] = 'long' end log(table.concat(t), 'x')",
+               ""));
     assert(NitroPort_AskRepel(1) == 1 && NitroPort_AskShakes(4, 25, 0, 2) == 2);
     assert(run("all",
                "on.repel_check(function(e) e.active = not e.active end)\n"
@@ -401,8 +406,87 @@ static void test_files(const char *program) {
     assert(rmdir(folder) == 0);
 }
 
+/* The cheats people get: each must load in every game, and survive each event. */
+static void test_shipped(const char *folder) {
+    static const char *const games[] = {"heartgold", "soulsilver", "platinum"};
+    DIR *directory = opendir(folder);
+    assert(directory != NULL);
+    int count = 0;
+    for (struct dirent *entry; (entry = readdir(directory)) != NULL;) {
+        const char *dot = strrchr(entry->d_name, '.');
+        if (dot == NULL || strcmp(dot, ".lua") != 0) {
+            continue;
+        }
+        char path[600], name[64], source[8192];
+        snprintf(path, sizeof(path), "%s/%s", folder, entry->d_name);
+        snprintf(name, sizeof(name), "%.*s", (int)(dot - entry->d_name), entry->d_name);
+        FILE *file = fopen(path, "rb");
+        assert(file != NULL);
+        const size_t length = fread(source, 1, sizeof(source) - 1, file);
+        assert(length > 0 && feof(file));
+        assert(fclose(file) == 0);
+        source[length] = '\0';
+        for (size_t g = 0; g < sizeof(games) / sizeof(games[0]); ++g) {
+            const kj_scripts_config config = {.game = games[g], .seed = 7};
+            s_log[0] = '\0';
+            assert(kj_scripts_open(&config));
+            assert(run(name, source, ""));
+            for (int i = 1; i <= 493; ++i) {
+                int species = i, level = 1 + i % 100;
+                unsigned personality = (unsigned)i * 0x9E3779B1u;
+                NitroPort_AskRepel(i & 1);
+                NitroPort_AskWildPick(&species, &level, 9, NITRO_PORT_METHOD_GRASS);
+                NitroPort_AskWildMade(species, level, 1, &personality);
+                NitroPort_TellWildBattle(9, species, level, 0, 1);
+                NitroPort_AskTrainerMon(7, i & 1, 0, 6, &species, &level);
+                NitroPort_AskExp(0, level, i & 1, 200000, (i & 1) != 0 ? 200000 : 0);
+                NitroPort_AskLevelUp(0, species, 1 + i % 100);
+                NitroPort_AskItemRefused(17);
+                NitroPort_AskBallRefused(4, species, 0);
+                NitroPort_AskShakes(4, species, 0, 1);
+                NitroPort_AskNicknameRequired(species);
+                NitroPort_AskItemKept(328, 1, 1);
+                NitroPort_AskGift(&species, &level, i & 1);
+                NitroPort_TellBattleEnd(1, 1);
+            }
+            if (logged("is off")) {
+                puts(s_log);
+            }
+            assert(!logged("is off"));
+            kj_scripts_close();
+        }
+        ++count;
+    }
+    assert(closedir(directory) == 0);
+    assert(count > 0);
+}
+
+/* No two species may be swapped for the same one, whatever the seed. */
+static void test_random_species(const char *folder) {
+    char path[600], source[8192], settings[64];
+    snprintf(path, sizeof(path), "%s/random_species.lua", folder);
+    FILE *file = fopen(path, "rb");
+    assert(file != NULL);
+    source[fread(source, 1, sizeof(source) - 1, file)] = '\0';
+    assert(fclose(file) == 0);
+    for (int seed = 0; seed < 600; ++seed) {
+        snprintf(settings, sizeof(settings), "random_species.seed = %d\n", seed);
+        open_scripts();
+        assert(run("random_species", source, settings));
+        bool seen[494] = {false};
+        for (int i = 1; i <= 493; ++i) {
+            int species = i, level = 5;
+            NitroPort_AskWildPick(&species, &level, 9, 0);
+            assert(!seen[species] && level == 5);
+            seen[species] = true;
+        }
+        kj_scripts_close();
+    }
+}
+
 int main(int argc, char **argv) {
     assert(argc > 0);
+    const char *const shipped = argc > 1 ? argv[1] : "cheats"; /* from the root */
     test_list();
     test_events();
     test_personality();
@@ -412,6 +496,8 @@ int main(int argc, char **argv) {
     test_bad_scripts();
     test_many_events();
     test_files(argv[0]);
+    test_shipped(shipped);
+    test_random_species(shipped);
     puts("cheats: all tests passed");
     return 0;
 }
