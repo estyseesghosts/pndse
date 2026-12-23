@@ -406,6 +406,53 @@ static void test_files(const char *program) {
     assert(rmdir(folder) == 0);
 }
 
+static void test_battle_and_field_helpers(void) {
+    open_scripts();
+    assert(NitroPort_AskEggCycleDone(255, 255) == 1 && NitroPort_AskEggCycleDone(240, 230) == 0);
+    assert(NitroPort_AskDamage(0, 1, 33, 25, 50, 0, 12) == 12 && NitroPort_AskEscape(0) == 0);
+    assert(run("rules",
+               "on.battle_start(function(e) assert(e.wild and e.trainer == 0 and e.double)\n"
+               "  print('battle_start') end)\n"
+               "on.turn_start(function(e) assert(e.turn == 1) print('turn_start') end)\n"
+               "on.accuracy(function(e) assert(e.side == side.PLAYER and e.target == side.FOE\n"
+               "  and e.move == move.TACKLE and e.chance == 166) e.chance = 0 end)\n"
+               "on.critical(function(e) e.critical = not e.critical end)\n"
+               "on.damage(function(e) assert(e.species == 25 and e.critical)\n"
+               "  if e.target == side.FOE then e.amount = e.hp else e.amount = 1 end end)\n"
+               "on.pp_spend(function(e) if e.side == side.PLAYER then e.amount = 0 end end)\n"
+               "on.run_try(function(e) e.escapes = true end)\n"
+               "on.obey(function(e) assert(e.level == 70) e.limit = 100 end)\n"
+               "on.prize_money(function(e) if e.won then e.amount = e.amount * 2 end end)\n"
+               "on.ev_gain(function(e) assert(e.slot == 1)\n"
+               "  if e.stat ~= stat.SPEED then e.amount = 0 end end)\n"
+               "on.friendship(function(e) if e.amount < 0 then e.amount = 0 end end)\n"
+               "on.encounter(function(e) e.met = e.method == method.GRASS and e.met end)\n"
+               "on.fishing_bite(function(e) e.bites = true end)\n"
+               "on.step(function(e) assert(e.map == 3 and e.x == 4 and e.y == 5)\n"
+               "  print('step') end)\n"
+               "on.egg_cycle(function(e) e.steps = 10 end)\n"
+               "on.shop_price(function(e) assert(e.item == item.POTION) e.price = 1 end)\n",
+               ""));
+    NitroPort_TellBattleStart(1, 0, 1);
+    NitroPort_TellTurnStart(1);
+    NitroPort_TellStep(3, 4, 5);
+    assert(logged("battle_start") && logged("turn_start") && logged("rules: step"));
+    assert(NitroPort_AskAccuracy(0, 1, 33, 166) == 0);
+    assert(NitroPort_AskCritical(0, 1, 33, 1) == 0 && NitroPort_AskCritical(1, 0, 33, 0) == 1);
+    assert(NitroPort_AskDamage(0, 1, 33, 25, 50, 1, 12) == 50);
+    assert(NitroPort_AskDamage(1, 0, 33, 25, 50, 1, 12) == 1);
+    assert(NitroPort_AskPpSpend(0, 33, 2) == 0 && NitroPort_AskPpSpend(1, 33, 2) == 2);
+    assert(NitroPort_AskEscape(0) == 1 && NitroPort_AskObeyLimit(70, 10) == 100);
+    assert(NitroPort_AskPrizeMoney(1, 500) == 1000 && NitroPort_AskPrizeMoney(0, 500) == 500);
+    assert(NitroPort_AskEvGain(0, 3, 2) == 2 && NitroPort_AskEvGain(0, 1, 2) == 0);
+    assert(NitroPort_AskFriendship(25, 70, -5) == 0 && NitroPort_AskFriendship(25, 70, 3) == 3);
+    assert(NitroPort_AskEncounter(0, 30, 1) == 1 && NitroPort_AskEncounter(1, 30, 1) == 0);
+    assert(NitroPort_AskBite(0) == 1 && NitroPort_AskShopPrice(17, 300) == 1);
+    assert(NitroPort_AskEggCycleDone(9, 255) == 0 && NitroPort_AskEggCycleDone(240, 255) == 1);
+    assert(!logged("is off"));
+    kj_scripts_close();
+}
+
 /* The cheats people get: each must load in every game, and survive each event. */
 static void test_shipped(const char *folder) {
     static const char *const games[] = {"heartgold", "soulsilver", "platinum"};
@@ -447,6 +494,22 @@ static void test_shipped(const char *folder) {
                 NitroPort_AskNicknameRequired(species);
                 NitroPort_AskItemKept(328, 1, 1);
                 NitroPort_AskGift(&species, &level, i & 1);
+                NitroPort_TellBattleStart(i & 1, 7, 0);
+                NitroPort_TellTurnStart(i);
+                NitroPort_AskAccuracy(i & 1, ~i & 1, i % 467 + 1, 1 + i);
+                NitroPort_AskCritical(i & 1, ~i & 1, i % 467 + 1, i & 1);
+                NitroPort_AskDamage(i & 1, ~i & 1, i % 467 + 1, i, 1 + i, i & 1, 1 + i);
+                NitroPort_AskPpSpend(i & 1, i % 467 + 1, 1);
+                NitroPort_AskEscape(i & 1);
+                NitroPort_AskObeyLimit(1 + i % 100, 10);
+                NitroPort_AskPrizeMoney(i & 1, 999999);
+                NitroPort_AskEvGain(0, i % 6, 24);
+                NitroPort_AskFriendship(i, i & 255, i & 1 ? -20 : 3);
+                NitroPort_AskEncounter(i & 1, 30, i & 1);
+                NitroPort_AskBite(i & 1);
+                NitroPort_TellStep(3, i, i);
+                NitroPort_AskEggCycleDone(i & 255, 255);
+                NitroPort_AskShopPrice(17, 1 + i * 2000);
                 NitroPort_TellBattleEnd(1, 1);
             }
             if (logged("is off")) {
@@ -496,6 +559,7 @@ int main(int argc, char **argv) {
     test_bad_scripts();
     test_many_events();
     test_files(argv[0]);
+    test_battle_and_field_helpers();
     test_shipped(shipped);
     test_random_species(shipped);
     puts("cheats: all tests passed");

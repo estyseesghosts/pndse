@@ -51,6 +51,9 @@ FIXED_LISTS = {
     "method": {"GRASS": 0, "SURF": 1, "FISHING": 2, "ROCK_SMASH": 3, "HEADBUTT": 4},
     "result": {"WON": 1, "LOST": 2, "DRAW": 3, "CAUGHT": 4, "FLED": 5, "FOE_FLED": 6},
     "side": {"PLAYER": 0, "FOE": 1, "ALLY": 2},
+    "stat": {
+        "HP": 0, "ATTACK": 1, "DEFENSE": 2, "SPEED": 3, "SP_ATTACK": 4, "SP_DEFENSE": 5
+    },
 }
 
 

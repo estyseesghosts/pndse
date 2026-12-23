@@ -11,7 +11,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#define KJ_NAME_TABLES 9
+#define KJ_NAME_TABLES 10
 
 typedef struct {
     const char *name;

@@ -66,6 +66,22 @@ You can change the values in bold. The others are there to read.
 | `gift` | you are given a Pokemon or an Egg | **`species`**, **`level`**, `egg` |
 | `map_enter` | you walk or warp into another map | `map`, `area` |
 | `blackout` | you black out | |
+| `battle_start` | a battle begins | `wild`, `trainer`, `double` |
+| `turn_start` | you are about to choose what to do | `turn` |
+| `accuracy` | a move is about to hit or miss | `side`, `target`, `move`, **`chance`** |
+| `critical` | the game has rolled for a critical hit | `side`, `target`, `move`, **`critical`** |
+| `damage` | a move is about to hurt | `side`, `target`, `move`, `species`, `hp`, `critical`, **`amount`** |
+| `pp_spend` | a move is about to use PP | `side`, `move`, **`amount`** |
+| `run_try` | you try to run | **`escapes`** |
+| `obey` | a traded Pokemon of yours is told to attack | `level`, **`limit`** |
+| `prize_money` | you win or lose money after a battle | `won`, **`amount`** |
+| `ev_gain` | for each stat, after a foe faints | `slot`, `stat`, **`amount`** |
+| `friendship` | a Pokemon is about to like you more or less | `species`, `current`, **`amount`** |
+| `encounter` | each step where wild Pokemon live | `method`, `rate`, **`met`** |
+| `fishing_bite` | you cast a rod where there is something to catch | **`bites`** |
+| `step` | each step you finish | `map`, `x`, `y` |
+| `egg_cycle` | each step you finish | **`steps`** |
+| `shop_price` | a shop shows or charges a price in money | `item`, **`price`** |
 
 *   `slot` counts from 1. In `level_up` it is 0 for a Pokemon at the Day Care.
 *   `full` is what the Pokemon would get for winning alone, and `amount` what
@@ -80,6 +96,16 @@ You can change the values in bold. The others are there to read.
     `catch_roll` is.
 *   `item_spend` is raised for items you use. Selling, giving a Pokemon an item
     and handing one over in the story never ask.
+*   In battle events, `side` is the one acting and `target` the one it acts on.
+    `species` and `hp` in `damage` are the target's.
+*   `damage` is raised for moves. Poison, weather, recoil and the like never
+    ask. `amount` can't be 0.
+*   `chance` is out of 100, and the game itself goes above that. Protect and a
+    foe that is up in the air still block a move.
+*   With all the badges, every Pokemon obeys and `obey` is not raised.
+*   `encounter` comes after the game's own roll, and `met` says how it went.
+    Turning it off keeps roaming Pokemon away too, but not the Poke Radar.
+*   Items change friendship without asking.
 *   In a double battle against two wild Pokemon, `wild_battle` tells about the
     first.
 
@@ -97,7 +123,8 @@ You can change the values in bold. The others are there to read.
     names, like `species.SHINX` or `item.POKE_BALL`. `species[403]` is `"SHINX"`.
 *   `method` has `GRASS`, `SURF`, `FISHING`, `ROCK_SMASH` and `HEADBUTT`.
     `result` has `WON`, `LOST`, `DRAW`, `CAUGHT`, `FLED` and `FOE_FLED`. `side`
-    has `PLAYER`, `FOE` and `ALLY`.
+    has `PLAYER`, `FOE` and `ALLY`. `stat` has `HP`, `ATTACK`, `DEFENSE`,
+    `SPEED`, `SP_ATTACK` and `SP_DEFENSE`.
 *   Plain Lua: `if`, loops, functions, tables, most of `math` and `table`.
 
 Numbers are whole or have a fraction, but the game only takes whole ones. Use

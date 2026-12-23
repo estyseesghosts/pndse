@@ -13,6 +13,14 @@
 #define NATURE_MAX 24
 #define EXP_MAX 1640000 /* the most any species needs for level 100 */
 
+#define MONEY_MAX 999999
+#define CHANCE_MAX 1000 /* the games go past 100 */
+#define DAMAGE_MAX 9999
+#define PP_MAX 64
+#define EV_MAX 255
+#define FRIENDSHIP_MAX 255
+#define EGG_CYCLE_MAX 255
+
 #define SEES(n) {.name = (n)}
 #define SEES_BOOL(n) {.name = (n), .is_bool = true}
 #define SETS(n, lo, hi) {.name = (n), .min = (lo), .max = (hi), .writable = true}
@@ -66,6 +74,44 @@ static const kj_event s_events[NITRO_PORT_EVENT_COUNT] = {
                                false},
     [NITRO_PORT_EVENT_MAP_ENTER] = {"map_enter", {SEES("map"), SEES("area")}, true},
     [NITRO_PORT_EVENT_BLACKOUT] = {"blackout", {{0}}, true},
+    [NITRO_PORT_EVENT_BATTLE_START] = {"battle_start",
+                                       {SEES_BOOL("wild"), SEES("trainer"), SEES_BOOL("double")},
+                                       false},
+    [NITRO_PORT_EVENT_TURN_START] = {"turn_start", {SEES("turn")}, false},
+    [NITRO_PORT_EVENT_ACCURACY] = {"accuracy",
+                                   {SEES("side"), SEES("target"), SEES("move"),
+                                    SETS("chance", 0, CHANCE_MAX)},
+                                   false},
+    [NITRO_PORT_EVENT_CRITICAL] =
+        {"critical", {SEES("side"), SEES("target"), SEES("move"), SETS_BOOL("critical")}, false},
+    [NITRO_PORT_EVENT_DAMAGE] = {"damage",
+                                 {SEES("side"), SEES("target"), SEES("move"), SEES("species"),
+                                  SEES("hp"), SEES_BOOL("critical"), SETS("amount", 1, DAMAGE_MAX)},
+                                 false},
+    [NITRO_PORT_EVENT_PP_SPEND] = {"pp_spend",
+                                   {SEES("side"), SEES("move"), SETS("amount", 0, PP_MAX)},
+                                   false},
+    [NITRO_PORT_EVENT_RUN_TRY] = {"run_try", {SETS_BOOL("escapes")}, false},
+    [NITRO_PORT_EVENT_OBEY] = {"obey", {SEES("level"), SETS("limit", 1, LEVEL_MAX)}, false},
+    [NITRO_PORT_EVENT_PRIZE_MONEY] = {"prize_money",
+                                      {SEES_BOOL("won"), SETS("amount", 0, MONEY_MAX)},
+                                      false},
+    [NITRO_PORT_EVENT_EV_GAIN] = {"ev_gain",
+                                  {SEES("slot"), SEES("stat"), SETS("amount", 0, EV_MAX)},
+                                  false},
+    [NITRO_PORT_EVENT_FRIENDSHIP] = {"friendship",
+                                     {SEES("species"), SEES("current"),
+                                      SETS("amount", -FRIENDSHIP_MAX, FRIENDSHIP_MAX)},
+                                     false},
+    [NITRO_PORT_EVENT_ENCOUNTER] = {"encounter",
+                                    {SEES("method"), SEES("rate"), SETS_BOOL("met")},
+                                    false},
+    [NITRO_PORT_EVENT_FISHING_BITE] = {"fishing_bite", {SETS_BOOL("bites")}, false},
+    [NITRO_PORT_EVENT_STEP] = {"step", {SEES("map"), SEES("x"), SEES("y")}, true},
+    [NITRO_PORT_EVENT_EGG_CYCLE] = {"egg_cycle", {SETS("steps", 1, EGG_CYCLE_MAX)}, false},
+    [NITRO_PORT_EVENT_SHOP_PRICE] = {"shop_price",
+                                     {SEES("item"), SETS("price", 1, MONEY_MAX)},
+                                     false},
 };
 
 const kj_event *kj_event_get(int index) {

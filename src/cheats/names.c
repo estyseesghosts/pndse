@@ -391,6 +391,10 @@ static const kj_name s_side[] = {
     {"ALLY",2}, {"FOE",1}, {"PLAYER",0},
 };
 
+static const kj_name s_stat[] = {
+    {"ATTACK",1}, {"DEFENSE",2}, {"HP",0}, {"SPEED",3}, {"SP_ATTACK",4}, {"SP_DEFENSE",5},
+};
+
 const kj_name_table kj_name_tables[KJ_NAME_TABLES] = {
     {"species", s_species, sizeof(s_species) / sizeof(s_species[0])},
     {"move", s_move, sizeof(s_move) / sizeof(s_move[0])},
@@ -401,4 +405,5 @@ const kj_name_table kj_name_tables[KJ_NAME_TABLES] = {
     {"method", s_method, sizeof(s_method) / sizeof(s_method[0])},
     {"result", s_result, sizeof(s_result) / sizeof(s_result[0])},
     {"side", s_side, sizeof(s_side) / sizeof(s_side[0])},
+    {"stat", s_stat, sizeof(s_stat) / sizeof(s_stat[0])},
 };
