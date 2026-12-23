@@ -5,7 +5,7 @@
  * words) with the DS's semantics, and produces a kj_g3_frame per
  * SWAP_BUFFERS for the PICA backend.
  *
- * Division of work (kohjoh design, docs/architecture/3d.md):
+ * Division of work (kohjoh's docs/architecture/3d.md):
  *   CPU (here): matrix stacks and products (20.12 fixed, as the DS), the
  *     game-visible results (clip/vector matrix registers, BOX/POS/VEC
  *     tests, GXSTAT levels), per-vertex lighting and texture-coordinate

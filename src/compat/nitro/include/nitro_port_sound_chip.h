@@ -116,7 +116,7 @@ void NitroSound_ResetSourceWindow(void);
 #endif
 
 #ifdef NITRO_SOUND_STATS
-/* Test-only (3ds_port/nitro/tests/sdat_render.c): the mixer's state for one
+/* Test-only (NITRO_SOUND_STATS): the mixer's state for one
  * output frame, handed to the frame hook once the frame is made. Only built
  * with NITRO_SOUND_STATS, so the port's own build has none of it. */
 #define NITRO_SOUND_TAP_OFF INT32_MIN /* the channel made no sample in the frame */

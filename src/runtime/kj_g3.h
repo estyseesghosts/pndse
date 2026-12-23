@@ -32,7 +32,7 @@ typedef struct kj_g3_storage {
 
 /* Initialise once, before gameplay. The caller owns the vertex/index buffers
  * and only lends them for the lifetime of the engine; re-initialisation after
- * shutdown is refused. See docs/cleanup-3-g3-lifecycle.md. */
+ * shutdown is refused. See kohjoh's docs/cleanup-3-g3-lifecycle.md. */
 void kj_g3_init(const kj_g3_storage *storage);
 /* G3-owned allocations: the display-list arena. Borrowed vertex/index
  * pointers are cleared; the renderer keeps ownership of those buffers.

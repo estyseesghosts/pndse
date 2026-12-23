@@ -6,7 +6,7 @@
  * input, APT); once per game frame kj_ctr_publish_frame hands the coherent DS
  * state to the renderer. There is exactly one frame loop: the game's.
  *
- * O3DS baseline (kohjoh.md section 0): the program never enables the New 3DS
+ * O3DS baseline: the program never enables the New 3DS
  * clock/L2 and runs in the ordinary 64 MB application memory mode.
  */
 

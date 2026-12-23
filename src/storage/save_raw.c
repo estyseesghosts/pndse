@@ -1,7 +1,7 @@
 /*
  * save_raw.c: interim save backend: the game's 512 KiB save chip backed by
  * one raw file through the compat layer (port_card.c). To be replaced by the
- * two-generation SaveStore (kohjoh.md 4.4).
+ * two-generation SaveStore.
  */
 
 #include "storage/paths.h"

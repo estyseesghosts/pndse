@@ -7,7 +7,7 @@
  * PICA commands for each screen, and submits. The game then continues while
  * the GPU works; nothing reads DS memory after this function returns.
  *
- * Screen mapping (kohjoh.md 0.4): top 400x240 shows a 320x192 logical canvas
+ * Screen mapping: top 400x240 shows a 320x192 logical canvas
  * (DS 256x192 plus 32 logical columns each side) at 1.25x; bottom 320x240
  * shows the DS's 256x192 at 1.25x. Only the screen whose engine output
  * changed is redrawn and transferred.

@@ -10,7 +10,7 @@ Metrowerks kept one copy of each when linking. GCC instead exports a full
 copy from every file that includes the header, so two such files can't be
 linked together ("multiple definition").
 
-The port's build (3ds_port/nitrosystem/Makefile) compiles this file with the
+The port's build (src/compat/nitrosystem/Makefile) compiles this file with the
 same flags as everything else; the functions it exports are exactly the ones
 every includer gets. Their names go into a list, and after compiling each
 object file the build marks them as weak symbols (objcopy

@@ -83,7 +83,7 @@ typedef struct WMOtherElementResults {
     WMOtherElement element[16];
 } WMOtherElementResults;
 
-/* Provided by the port (3ds_port/nitro/src/port_log.c): logged once per
+/* Provided by the port (src/compat/nitro/src/port_log.c): logged once per
  * name. Declared here so this file needs no port headers. */
 extern int NitroPort_Unimplemented(const char *what);
 

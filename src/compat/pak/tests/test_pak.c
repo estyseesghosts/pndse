@@ -1,4 +1,4 @@
-/* Only synthetic data: C fixtures plus a pack from builder/pack.py. */
+/* Only synthetic data: C fixtures plus a pack from the port's pack.py. */
 #include "pak.h"
 #include <stdint.h>
 #include <stdio.h>

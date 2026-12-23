@@ -4,7 +4,7 @@
 #include <stdbool.h>
 
 /* Where this program's data, save and log live. One root, never the
- * current working directory (kohjoh.md 4.2). */
+ * current working directory. */
 typedef struct kj_paths {
     bool bundled;        /* installed title: pack in RomFS, save in the title archive */
     bool save_dir_ready; /* saves/ was created (or already existed) */

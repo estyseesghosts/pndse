@@ -15,7 +15,7 @@ ifeq ($(TARGET),3ds)
   endif
   CC := $(DEVKITARM)/bin/arm-none-eabi-gcc
   AR := $(DEVKITARM)/bin/arm-none-eabi-ar
-  # Match 3ds_port/common.mk: 4-byte enums (ARM GCC shrinks them otherwise,
+  # Match ../common.mk: 4-byte enums (ARM GCC shrinks them otherwise,
   # so PakResult would disagree with the game's code) and the same ABI flags.
   CFLAGS += -march=armv6k -mtune=mpcore -mfpu=vfp -mfloat-abi=hard -mtp=soft \
             -fno-short-enums -mword-relocations -ffunction-sections
@@ -53,10 +53,13 @@ ifneq ($(TARGET),3ds)
 $(TEST_BIN): tests/test_pak.c include/pak.h $(LIB)
 	$(CC) $(CFLAGS) $(LDFLAGS) $< $(LIB) -o $@
 
-# Generated locally using only synthetic bytes and builder/pack.py.
-$(PYTHON_FIXTURE): tests/make_python_fixture.py ../../builder/pack.py
+# A pack of synthetic bytes from the port's own writer, pack.py. The engine's
+# own repository has none: run this from a port's engine/ folder.
+PACK_TOOL ?= $(firstword $(wildcard ../../../../tools/rompack/pack.py ../../../../builder/pack.py))
+$(PYTHON_FIXTURE): tests/make_python_fixture.py $(PACK_TOOL)
+	@test -n "$(PACK_TOOL)" || { echo "set PACK_TOOL to a port's pack.py"; exit 1; }
 	@mkdir -p $(OUT)
-	python3 tests/make_python_fixture.py $@
+	python3 tests/make_python_fixture.py $(PACK_TOOL) $@
 
 test: $(TEST_BIN) $(PYTHON_FIXTURE)
 	./$(TEST_BIN) $(OUT) $(PYTHON_FIXTURE)

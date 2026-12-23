@@ -8,7 +8,7 @@
  * higher priority than the game, refills NDSP wave buffers when the DSP
  * signals a finished frame, so audio never waits on the GPU or on loads.
  * Core 1 is not used: it is shared with the system modules that serve the GPU,
- * the DSP and file reads, and kohjoh.md 5.5 allows a worker there only once an
+ * the DSP and file reads. A worker belongs there only once an
  * A/B run on the console shows that it helps and does not slow those down.
  * When NDSP cannot start, a silent thread clocks the same sound chip at the
  * same rate and drops the PCM, so game waits on sound cannot stall; if even

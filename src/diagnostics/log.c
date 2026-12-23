@@ -3,7 +3,7 @@
  *
  * Lines go into a fixed in-memory ring under a lock and are written to the
  * SD card by a low-priority thread, never synchronously from a frame
- * (kohjoh.md section 4.2: logs are never synchronous in a frame). A full ring
+ * (logs are never synchronous in a frame). A full ring
  * drops lines and counts them; the count is written with the next flush.
  */
 

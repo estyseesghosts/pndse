@@ -101,7 +101,7 @@ void kj_crash_install(void) {
 
 #ifdef KJ_CRASH_TEST
 /* Development-only: fault in ordinary code so the exception path can be
- * exercised on hardware or in an emulator (docs/testing.md). */
+ * exercised on hardware or in an emulator. */
 void kj_crash_test_trigger(void) {
     kj_log("[crash-test] triggering a data abort now");
     kj_log_flush_now();

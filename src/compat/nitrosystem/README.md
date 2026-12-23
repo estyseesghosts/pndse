@@ -39,16 +39,16 @@ From the repository root:
 
 ```sh
 python tools/game/bootstrap.py --clean
-make -C 3ds_port/nitro
-make -C 3ds_port/nitrosystem
+make -C engine/src/compat/nitro
+make -C engine/src/compat/nitrosystem
 
 # Requires 32-bit host GCC and C libraries (Ubuntu: gcc-multilib):
-make -C 3ds_port/nitro TARGET=host32
-make -C 3ds_port/nitrosystem TARGET=host32
+make -C engine/src/compat/nitro TARGET=host32
+make -C engine/src/compat/nitrosystem TARGET=host32
 
 # Requires devkitPro/devkitARM (3ds-dev):
-make -C 3ds_port/nitro TARGET=3ds
-make -C 3ds_port/nitrosystem TARGET=3ds
+make -C engine/src/compat/nitro TARGET=3ds
+make -C engine/src/compat/nitrosystem TARGET=3ds
 ```
 
 GitHub Actions runs the above three targets in separate jobs. It also tests

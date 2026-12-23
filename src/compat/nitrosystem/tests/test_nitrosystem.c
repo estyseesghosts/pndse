@@ -1,7 +1,7 @@
 /*
  * Unit tests for libnitrosystem (NitroSystem built with GCC).
  *
- * Runs on the PC: `make` in 3ds_port/nitrosystem. The argument is the
+ * Runs on the PC: `make` in src/compat/nitrosystem. The argument is the
  * decompilation's res/ folder; the 3D and 2D tests load the game's real
  * files from it.
  *
