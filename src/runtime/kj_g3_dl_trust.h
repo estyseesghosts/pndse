@@ -1,7 +1,7 @@
 /*
  * kj_g3_dl_trust.h: decide whether a retained display list still matches the
  * game's copy without reading both copies every picture. Private to
- * engine/src/runtime.
+ * src/runtime.
  *
  * A list is trusted when three things hold: it lives inside a loaded model
  * (the game's libraries only read those, see NitroPort_GxResourceList), it

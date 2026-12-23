@@ -1,6 +1,6 @@
 /*
  * kj_g3_matrix.h: pure fixed-point matrix support for the DS geometry
- * engine. Private to engine/src/runtime: it references no live G3 state, so the
+ * engine. Private to src/runtime: it references no live G3 state, so the
  * matrix tests and kj_g3.c can share it without exposing it to the bridge.
  */
 #ifndef KJ_G3_MATRIX_H

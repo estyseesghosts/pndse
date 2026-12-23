@@ -1,6 +1,6 @@
 /*
  * nitro_port_gx3d.h: the geometry-engine hooks the patched NitroSDK and the
- * compat layer call. kohjoh implements them in engine/src/runtime/kj_g3.c (a new
+ * compat layer call. kohjoh implements them in src/runtime/kj_g3.c (a new
  * engine: matrices, lighting and tests on the CPU, positions transformed on
  * the PICA). This replaces the vendored header, whose engine (CPU transform,
  * clipping and rasterisation) is not part of kohjoh.

@@ -1,6 +1,6 @@
 /*
  * nitro_port_debug.h: test hooks the patched game polls. kohjoh implements
- * them in engine/src/app/script.c from the LOTUS input script; with no script (or
+ * them in src/app/script.c from the LOTUS input script; with no script (or
  * no matching directive) they never fire, so a normal run is unchanged.
  */
 

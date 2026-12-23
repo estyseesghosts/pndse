@@ -7,7 +7,8 @@
 #   TARGET       host (PC, for tests), host32 (32-bit PC, for tests that need
 #                the 3DS's 4-byte pointers) or 3ds (default: host)
 #   IS_HOST      yes for host and host32
-#   ROOT         repository root
+#   ROOT         the port's root: this engine is its engine/ folder
+#   ENGINE       the engine's root
 #   SDK, NNS     build/NitroSDK, build/NitroSystem (fetched by tools/game/bootstrap.py)
 #   CC, AR, NM, OBJCOPY  the toolchain for TARGET
 #   PORT_CFLAGS  flags every file is compiled with
@@ -23,7 +24,8 @@ TARGET ?= host
 ROOT   := $(abspath $(dir $(lastword $(MAKEFILE_LIST)))../../..)
 SDK    := $(ROOT)/build/NitroSDK
 NNS    := $(ROOT)/build/NitroSystem
-NITRO  := $(ROOT)/engine/src/compat/nitro
+ENGINE := $(abspath $(dir $(lastword $(MAKEFILE_LIST)))../..)
+NITRO  := $(ENGINE)/src/compat/nitro
 
 ifeq ($(wildcard $(SDK)/include/nitro.h),)
 $(error NitroSDK not found at $(SDK). Run: python tools/game/bootstrap.py)
@@ -119,7 +121,7 @@ endif
 # header, and those files then can't be linked together. So after compiling,
 # mark them weak: the linker keeps one copy, as Metrowerks did. The list is
 # made by compiling every NitroSystem header (tools/nns_inline_symbols.py).
-NNS_INLINE_SYMS   := $(ROOT)/engine/src/compat/nitrosystem/build/$(TARGET)$(BUILD_SUFFIX)/gen/nns_inline.syms
+NNS_INLINE_SYMS   := $(ENGINE)/src/compat/nitrosystem/build/$(TARGET)$(BUILD_SUFFIX)/gen/nns_inline.syms
 WEAKEN_NNS_INLINE  = $(OBJCOPY) --weaken-symbols=$(NNS_INLINE_SYMS) $@
 
 # kohjoh: MSYS2 strips TMP/TEMP from the environment its children see, and a

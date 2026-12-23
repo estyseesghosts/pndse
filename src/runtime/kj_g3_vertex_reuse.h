@@ -10,7 +10,7 @@
  *
  * Everything at or after the write position is still the buffer's previous
  * contents, which is all the reasoning this needs: records behind the
- * position are dead. Include only from engine/src/runtime.
+ * position are dead. Include only from src/runtime.
  */
 #ifndef KJ_G3_VERTEX_REUSE_H
 #define KJ_G3_VERTEX_REUSE_H

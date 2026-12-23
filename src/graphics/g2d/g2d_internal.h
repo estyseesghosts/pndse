@@ -1,6 +1,6 @@
 /*
  * g2d_internal.h: private interface shared by the g2d implementation files.
- * Never include this outside engine/src/graphics/g2d.
+ * Never include this outside src/graphics/g2d.
  */
 #ifndef KJ_GRAPHICS_G2D_G2D_INTERNAL_H
 #define KJ_GRAPHICS_G2D_G2D_INTERNAL_H

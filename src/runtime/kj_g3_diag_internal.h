@@ -1,7 +1,7 @@
 /*
  * kj_g3_diag_internal.h: private snapshot boundary between the live G3
  * engine, which owns the counters, and the cold reporting module, which only
- * formats captured values. Include only from engine/src/runtime.
+ * formats captured values. Include only from src/runtime.
  *
  * No diagnostic counter is exposed as a mutable global: the engine copies
  * into this snapshot at the 600-frame boundary, resets its own counters once,

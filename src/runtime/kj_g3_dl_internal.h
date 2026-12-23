@@ -1,6 +1,6 @@
 /*
  * kj_g3_dl_internal.h: private boundary between the live G3 geometry engine
- * and the retained display-list storage. Include only from engine/src/runtime.
+ * and the retained display-list storage. Include only from src/runtime.
  *
  * The store owns s_dl[], its replacement policy and the arena's wholesale
  * reset/release. It exposes no live DS state: matrices, lighting, primitive

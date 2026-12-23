@@ -323,7 +323,7 @@ sdat_render_release: $(SDAT_RENDER_RELEASE_BIN)
 # The game's NitroSystem volume table (_0210D750) is the port's own object, which
 # tools/hgss_game.py links into the game; the renderers link the same one, or
 # NNS_SndMain has no definition for it.
-SDAT_VOLUME_TABLE := $(ROOT)/src/compat/hgss/src/nns_volume_table.c
+SDAT_VOLUME_TABLE := $(ENGINE)/src/compat/hgss/src/nns_volume_table.c
 
 $(SDAT_RENDER_BIN): tests/sdat_render.c src/port_sound_chip.c include/nitro_port_sound_chip.h $(LIB) $(SDAT_NNS_LIB) $(SDAT_VOLUME_TABLE)
 	@test "$(TARGET)" = host32 || { echo "sdat_render needs TARGET=host32"; exit 1; }
@@ -464,7 +464,7 @@ clean:
 DEP_OBJECTS := $(SDK_OBJS) $(PORT_OBJS) $(ARM7_RAW)
 DEP_FILES := $(DEP_OBJECTS:.o=.d)
 DEP_STAMP := $(OUT)/.header-deps-v1
-$(DEP_STAMP): $(firstword $(MAKEFILE_LIST)) $(ROOT)/engine/src/compat/common.mk
+$(DEP_STAMP): $(firstword $(MAKEFILE_LIST)) $(ENGINE)/src/compat/common.mk
 	@mkdir -p $(dir $@)
 	@touch $@
 $(DEP_OBJECTS): $(DEP_STAMP)

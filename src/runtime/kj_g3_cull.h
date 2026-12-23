@@ -1,6 +1,6 @@
 /*
  * kj_g3_cull.h: classify an object-space box against the picture's side
- * planes. Private to engine/src/runtime; it references no live G3 state, so the
+ * planes. Private to src/runtime; it references no live G3 state, so the
  * host tests can compare it with a plain corner test.
  *
  * The answer only decides whether work can be skipped, so it may be unsure

@@ -1,6 +1,6 @@
 /*
  * kj_g3_arena.h: private ownership boundary for the display-list bump arena.
- * Only engine/src/runtime/kj_g3.c and the arena implementation include this.
+ * Only src/runtime/kj_g3.c and the arena implementation include this.
  */
 #ifndef KJ_G3_ARENA_H
 #define KJ_G3_ARENA_H

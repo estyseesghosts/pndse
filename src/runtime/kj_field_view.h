@@ -9,7 +9,7 @@
  * production, culling and rendering (pixel-perfect.txt Task 4).
  *
  * The mode is a plain integer so this header can be included by both the
- * game-compiled (engine/src/runtime) and libctru (engine/src/graphics) translation units
+ * game-compiled (src/runtime) and libctru (src/graphics) translation units
  * without depending on enum ABI. Values mirror kj_field_scale in app/config.h:
  * 0 = legacy, 1 = 1x, 2 = 2x.
  *

@@ -102,8 +102,8 @@ $(LIBNITRO): libnitro
 # compile a file that includes every header and keep the functions it exports.
 NNS_HEADERS := $(shell find $(NNS)/include $(NNS)/libraries -name '*.h')
 
-$(GEN)/nns_all_headers.c: $(NNS_HEADERS) $(ROOT)/tools/game/nns_inline_symbols.py
-	@python3 $(ROOT)/tools/game/nns_inline_symbols.py $@
+$(GEN)/nns_all_headers.c: $(NNS_HEADERS) $(ENGINE)/tools/nns_inline_symbols.py
+	@python3 $(ENGINE)/tools/nns_inline_symbols.py $@
 
 $(GEN)/nns_all_headers.o: $(GEN)/nns_all_headers.c | libnitro
 	@MSYS2_ARG_CONV_EXCL="$(MSYS2_ARG_CONV_EXCL);-MQ" $(CC) $(CFLAGS) -MMD -MP -MQ"$@" -c $< -o $@
@@ -147,7 +147,7 @@ clean:
 DEP_OBJECTS := $(NNS_OBJS) $(GEN)/nns_all_headers.o $(OUT)/test_nitrosystem.o
 DEP_FILES := $(DEP_OBJECTS:.o=.d)
 DEP_STAMP := $(OUT)/.header-deps-v1
-$(DEP_STAMP): $(firstword $(MAKEFILE_LIST)) $(ROOT)/engine/src/compat/common.mk
+$(DEP_STAMP): $(firstword $(MAKEFILE_LIST)) $(ENGINE)/src/compat/common.mk
 	@mkdir -p $(dir $@)
 	@touch $@
 $(DEP_OBJECTS): $(DEP_STAMP)
