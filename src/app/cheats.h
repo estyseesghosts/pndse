@@ -5,7 +5,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#define KJ_CHEATS_MAX 32
+#define KJ_CHEATS_MAX 64
 #define KJ_CHEAT_NAME_MAX 31
 
 /* What cheats.txt asks for, each name once and in the order of the file. */

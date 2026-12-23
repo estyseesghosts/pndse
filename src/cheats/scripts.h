@@ -17,7 +17,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#define KJ_SCRIPTS_MAX 32
+#define KJ_SCRIPTS_MAX 64
 #define KJ_SCRIPT_NAME_MAX 31
 
 typedef struct {

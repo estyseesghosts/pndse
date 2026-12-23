@@ -453,6 +453,20 @@ static void test_battle_and_field_helpers(void) {
     kj_scripts_close();
 }
 
+static size_t read_text(const char *folder, const char *name, const char *ending, char *text,
+                        size_t size) {
+    char path[600];
+    snprintf(path, sizeof(path), "%s/%s%s", folder, name, ending);
+    FILE *file = fopen(path, "rb");
+    if (file == NULL) {
+        return 0;
+    }
+    const size_t length = fread(text, 1, size - 1, file);
+    assert(feof(file) && fclose(file) == 0);
+    text[length] = '\0';
+    return length;
+}
+
 /* The cheats people get: each must load in every game, and survive each event. */
 static void test_shipped(const char *folder) {
     static const char *const games[] = {"heartgold", "soulsilver", "platinum"};
@@ -518,10 +532,37 @@ static void test_shipped(const char *folder) {
             assert(!logged("is off"));
             kj_scripts_close();
         }
+        char listed[80];
+        static char text[4096 + 1];
+        snprintf(listed, sizeof(listed), "\n%s = off\n", name);
+        assert(read_text(folder, "cheats", ".txt", text, sizeof(text)) > 0);
+        assert(strstr(text, listed) != NULL);
         ++count;
     }
     assert(closedir(directory) == 0);
     assert(count > 0);
+}
+
+/* The list people copy must fit, name real cheats, and work with all of them on. */
+static void test_shipped_list(const char *folder) {
+    static char text[4096 + 1], source[8192];
+    kj_cheats_list list;
+    const size_t length = read_text(folder, "cheats", ".txt", text, sizeof(text));
+    assert(length > 0);
+    kj_cheats_parse(text, length, &list);
+    assert(list.rejected == 0 && list.count > 0);
+    open_scripts();
+    for (int i = 0; i < list.count; ++i) {
+        assert(!list.cheats[i].on);
+        if (kj_cheats_find_switch(list.cheats[i].name) < 0) {
+            assert(read_text(folder, list.cheats[i].name, ".lua", source, sizeof(source)) > 0);
+            assert(run(list.cheats[i].name, source, text));
+        }
+    }
+    NitroPort_AskPrizeMoney(1, 100);
+    NitroPort_AskShopPrice(17, 300);
+    assert(!logged("is off"));
+    kj_scripts_close();
 }
 
 /* No two species may be swapped for the same one, whatever the seed. */
@@ -561,6 +602,7 @@ int main(int argc, char **argv) {
     test_files(argv[0]);
     test_battle_and_field_helpers();
     test_shipped(shipped);
+    test_shipped_list(shipped);
     test_random_species(shipped);
     puts("cheats: all tests passed");
     return 0;
