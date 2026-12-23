@@ -105,6 +105,112 @@ static void test_events(void) {
     assert(NitroPort_CheatEvent(NITRO_PORT_EVENT_EXP, bench, 5) == 0);
 }
 
+static bool shiny(unsigned trainer_id, unsigned personality) {
+    const unsigned mixed = trainer_id ^ personality;
+    return ((mixed >> 16) ^ (mixed & 0xFFFFu)) < 8;
+}
+
+/* A new look keeps the gender and Ability, which hang on the low byte. */
+static void test_personality(void) {
+    const unsigned trainer_id = 0x1234ABCDu;
+    for (int nature = 0; nature < 25; ++nature) {
+        for (int want = 0; want < 2; ++want) {
+            char source[96];
+            snprintf(source, sizeof(source),
+                     "on.wild_made(function(e) e.nature = %d e.shiny = %s end)", nature,
+                     want ? "true" : "false");
+            open_scripts();
+            assert(run("look", source, ""));
+            for (unsigned seed = 0; seed < 300; ++seed) {
+                const unsigned old = seed * 0x9E3779B1u;
+                unsigned personality = old;
+                NitroPort_AskWildMade(403, 5, trainer_id, &personality);
+                assert((personality & 0xFFu) == (old & 0xFFu));
+                assert((int)(personality % 25u) == nature);
+                assert(shiny(trainer_id, personality) == (want != 0));
+            }
+            kj_scripts_close();
+        }
+    }
+
+    open_scripts();
+    assert(run("look", "on.wild_made(function(e) assert(e.nature == 7) end)", ""));
+    unsigned personality = 25u * 1000u + 7u;
+    assert(!NitroPort_AskWildMade(403, 5, trainer_id, &personality));
+    assert(personality == 25u * 1000u + 7u);
+    kj_scripts_close();
+}
+
+/* Every helper must pass as many values as its event has, in its order. */
+static void test_helpers(void) {
+    open_scripts();
+    assert(NitroPort_AskRepel(1) == 1 && NitroPort_AskShakes(4, 25, 0, 2) == 2);
+    assert(run("all",
+               "on.repel_check(function(e) e.active = not e.active end)\n"
+               "on.repel_end(function(e) print('repel_end') end)\n"
+               "on.wild_pick(function(e) assert(e.area == 9 and e.method == method.SURF)\n"
+               "  e.species = species.SHINX e.level = e.level + 1 end)\n"
+               "on.wild_battle(function(e) assert(e.area == 9 and e.species == 403 and\n"
+               "  e.level == 5 and e.shiny and not e.catchable) print('wild_battle') end)\n"
+               "on.trainer_party(function(e) assert(e.trainer == 7 and e.ally and e.slot == 1\n"
+               "  and e.count == 6) e.level = e.level + 3 end)\n"
+               "on.exp(function(e) assert(e.slot == 6 and e.level == 5 and e.fought)\n"
+               "  e.amount = e.full * 2 end)\n"
+               "on.fainted(function(e) assert(e.side == side.FOE and e.slot == 2 and\n"
+               "  e.species == 25) print('fainted') end)\n"
+               "on.battle_item(function(e) e.refuse = e.item == item.POTION end)\n"
+               "on.ball_try(function(e) e.refuse = not e.shiny end)\n"
+               "on.catch_roll(function(e) assert(e.item == 4) e.shakes = 4 end)\n"
+               "on.nickname(function(e) e.required = e.species == 25 end)\n"
+               "on.battle_end(function(e) assert(e.result == result.CAUGHT and e.wild)\n"
+               "  print('battle_end') end)\n"
+               "on.item_spend(function(e) assert(e.count == 1) e.keep = e.teaching end)\n"
+               "on.level_up(function(e) e.allow = e.slot == 0 end)\n"
+               "on.gift(function(e) assert(e.egg) e.level = 1 e.species = 1 end)\n"
+               "on.map_enter(function(e) assert(e.map == 3 and e.area == 9)\n"
+               "  print('map_enter') end)\n"
+               "on.blackout(function(e) print('blackout') end)\n",
+               ""));
+    assert(NitroPort_AskRepel(0) == 1 && NitroPort_AskRepel(1) == 0);
+    int species = 25, level = 5;
+    NitroPort_AskWildPick(&species, &level, 9, NITRO_PORT_METHOD_SURF);
+    assert(species == 403 && level == 6);
+    assert(NitroPort_AskTrainerMon(7, 1, 0, 6, &species, &level) == 1);
+    assert(species == 403 && level == 9);
+    assert(NitroPort_AskExp(5, 5, 1, 100, 50) == 200);
+    assert(NitroPort_AskItemRefused(17) == 1 && NitroPort_AskItemRefused(18) == 0);
+    assert(NitroPort_AskBallRefused(4, 25, 0) == 1 && NitroPort_AskBallRefused(4, 25, 1) == 0);
+    assert(NitroPort_AskShakes(4, 25, 0, 2) == 4);
+    assert(NitroPort_AskNicknameRequired(25) == 1 && NitroPort_AskNicknameRequired(26) == 0);
+    assert(NitroPort_AskItemKept(328, 1, 1) == 1 && NitroPort_AskItemKept(328, 1, 0) == 0);
+    assert(NitroPort_AskLevelUp(-1, 25, 6) == 1 && NitroPort_AskLevelUp(0, 25, 6) == 0);
+    NitroPort_AskGift(&species, &level, 1);
+    assert(species == 1 && level == 1);
+
+    static const char *const told[] = {"repel_end",  "wild_battle", "fainted",
+                                       "battle_end", "map_enter",   "blackout"};
+    NitroPort_TellRepelEnd();
+    NitroPort_TellWildBattle(9, 403, 5, 1, 0);
+    NitroPort_TellFainted(NITRO_PORT_SIDE_FOE, 1, 25);
+    NitroPort_TellBattleEnd(4, 1);
+    NitroPort_TellMapEnter(3, 9);
+    NitroPort_TellBlackout();
+    for (size_t i = 0; i < sizeof(told) / sizeof(told[0]); ++i) {
+        assert(logged(told[i]));
+    }
+    assert(!logged("all is off") && !logged("a mistake in the port"));
+
+    /* Link and Battle Frontier battles: the game answers for itself. */
+    kj_cheats_set_switch(NITRO_PORT_CHEAT_FAST_TEXT, true);
+    NitroPort_CheatPause(1);
+    assert(!NitroPort_CheatListens(NITRO_PORT_EVENT_EXP) && NitroPort_AskShakes(4, 25, 0, 2) == 2);
+    assert(!NitroPort_Cheat(NITRO_PORT_CHEAT_FAST_TEXT));
+    NitroPort_CheatPause(0);
+    assert(NitroPort_AskShakes(4, 25, 0, 2) == 4 && NitroPort_Cheat(NITRO_PORT_CHEAT_FAST_TEXT));
+    kj_cheats_set_switch(NITRO_PORT_CHEAT_FAST_TEXT, false);
+    kj_scripts_close();
+}
+
 static void test_settings(void) {
     open_scripts();
     assert(run("cap",
@@ -299,6 +405,8 @@ int main(int argc, char **argv) {
     assert(argc > 0);
     test_list();
     test_events();
+    test_personality();
+    test_helpers();
     test_settings();
     test_bad_handlers();
     test_bad_scripts();

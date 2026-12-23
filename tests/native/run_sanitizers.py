@@ -33,7 +33,7 @@ CASES = [
      ["src"]),
     ("san_cheats",
      ["tests/native/cheats_test.c", "src/app/cheats.c", "src/app/keyvalue.c",
-      "src/cheats/events.c", "src/cheats/heap.c", "src/cheats/lua_unit.c",
+      "src/cheats/ask.c", "src/cheats/events.c", "src/cheats/heap.c", "src/cheats/lua_unit.c",
       "src/cheats/name_find.c", "src/cheats/names.c",
       "src/cheats/scripts.c"],
      ["src"], ["-lm"]),

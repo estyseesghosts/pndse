@@ -45,6 +45,14 @@ PLATINUM_LISTS = {
     "element": "pokemon_types.txt",
 }
 
+# Numbers of nitro_port_cheats.h and of both games' battle results, under names
+# that read well in a script.
+FIXED_LISTS = {
+    "method": {"GRASS": 0, "SURF": 1, "FISHING": 2, "ROCK_SMASH": 3, "HEADBUTT": 4},
+    "result": {"WON": 1, "LOST": 2, "DRAW": 3, "CAUGHT": 4, "FLED": 5, "FOE_FLED": 6},
+    "side": {"PLAYER": 0, "FOE": 1, "ALLY": 2},
+}
+
 
 class NamesError(Exception):
     """The sources do not hold what this tool expects."""
@@ -129,7 +137,7 @@ def main() -> int:
                             prefix),
                 read_list(args.platinum / "generated" / PLATINUM_LISTS[table], prefix))
             for table, prefix, limit in LISTS
-        }
+        } | FIXED_LISTS
     except (NamesError, OSError) as error:
         print(f"make_names: {error}", file=sys.stderr)
         return 1

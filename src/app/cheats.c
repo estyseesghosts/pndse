@@ -41,9 +41,18 @@ _Static_assert(KJ_CHEATS_MAX <= KJ_SCRIPTS_MAX && KJ_CHEAT_NAME_MAX <= KJ_SCRIPT
                "every cheat in the list may be a script");
 
 static uint32_t s_on;
+static bool s_paused;
 
 int NitroPort_Cheat(NitroPortCheat cheat) {
-    return (int)((s_on >> cheat) & 1u);
+    return !s_paused && ((s_on >> cheat) & 1u) != 0;
+}
+
+void NitroPort_CheatPause(int paused) {
+    s_paused = paused != 0;
+}
+
+int NitroPort_CheatsPaused(void) {
+    return s_paused;
 }
 
 int kj_cheats_find_switch(const char *name) {

@@ -23,7 +23,7 @@ import case_pool
 
 ROOT = Path(__file__).resolve().parents[2]
 CC = os.environ.get("CC", "gcc")
-CHEATS_SOURCES = ("src/app/cheats.c", "src/app/keyvalue.c", "src/cheats/events.c",
+CHEATS_SOURCES = ("src/app/cheats.c", "src/app/keyvalue.c", "src/cheats/ask.c", "src/cheats/events.c",
                   "src/cheats/heap.c", "src/cheats/lua_unit.c", "src/cheats/name_find.c", "src/cheats/names.c",
                   "src/cheats/scripts.c")
 

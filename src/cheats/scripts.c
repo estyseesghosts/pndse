@@ -455,7 +455,7 @@ static bool protected_call(int index, lua_CFunction function, void *argument) {
 }
 
 int NitroPort_CheatListens(NitroPortCheatEvent event) {
-    return (int)((s.listening >> event) & 1u);
+    return !NitroPort_CheatsPaused() && ((s.listening >> event) & 1u) != 0;
 }
 
 int NitroPort_CheatEvent(NitroPortCheatEvent event, int *values, int count) {

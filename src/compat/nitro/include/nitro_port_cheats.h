@@ -43,7 +43,7 @@ typedef enum {
     NITRO_PORT_EVENT_WILD_PICK,     /* species=, level=, area, method */
     NITRO_PORT_EVENT_WILD_MADE,     /* species, level, shiny=, nature= */
     NITRO_PORT_EVENT_WILD_BATTLE,   /* area, species, level, shiny, catchable */
-    NITRO_PORT_EVENT_TRAINER_PARTY, /* trainer, slot, count, species=, level= */
+    NITRO_PORT_EVENT_TRAINER_PARTY, /* trainer, ally, slot, count, species=, level= */
     NITRO_PORT_EVENT_EXP,           /* slot, level, fought, full, amount= */
     NITRO_PORT_EVENT_FAINTED,       /* side, slot, species */
     NITRO_PORT_EVENT_BATTLE_ITEM,   /* item, refuse= */
@@ -67,6 +67,61 @@ int NitroPort_CheatListens(NitroPortCheatEvent event);
  * Every answer has been checked against its range. A script that fails leaves
  * them alone. Returns 1 when a value changed. Game thread only. */
 int NitroPort_CheatEvent(NitroPortCheatEvent event, int *values, int count);
+
+/*
+ * While paused, every switch is off and no event is raised. The games pause
+ * for link, Battle Frontier and recorded battles, which must play out the same
+ * on both sides or every time.
+ */
+void NitroPort_CheatPause(int paused);
+int NitroPort_CheatsPaused(void);
+
+/*
+ * One function for each event, for the games to call. Asks take the game's
+ * answer and return the one to use. Party slots count from 0 here and from 1
+ * in scripts. Flags are 0 or 1.
+ */
+
+/* The ways to meet a wild Pokemon, as both games number them. */
+enum {
+    NITRO_PORT_METHOD_GRASS,
+    NITRO_PORT_METHOD_SURF,
+    NITRO_PORT_METHOD_FISHING,
+    NITRO_PORT_METHOD_ROCK_SMASH,
+    NITRO_PORT_METHOD_HEADBUTT,
+};
+
+/* Whose Pokemon it is, for NitroPort_TellFainted. */
+enum {
+    NITRO_PORT_SIDE_PLAYER,
+    NITRO_PORT_SIDE_FOE,
+    NITRO_PORT_SIDE_ALLY,
+};
+
+int NitroPort_AskRepel(int active);
+void NitroPort_TellRepelEnd(void);
+void NitroPort_AskWildPick(int *species, int *level, int area, int method);
+/* Returns 1 when `*personality` was replaced to make the Pokemon shiny or not,
+ * or of another nature. Its gender and Ability stay. The caller must then
+ * build the Pokemon again. */
+int NitroPort_AskWildMade(int species, int level, unsigned int trainer_id,
+                          unsigned int *personality);
+void NitroPort_TellWildBattle(int area, int species, int level, int shiny, int catchable);
+/* Returns 1 when `*species` or `*level` changed. */
+int NitroPort_AskTrainerMon(int trainer, int ally, int slot, int count, int *species, int *level);
+int NitroPort_AskExp(int slot, int level, int fought, int full, int amount);
+void NitroPort_TellFainted(int side, int slot, int species);
+int NitroPort_AskItemRefused(int item);
+int NitroPort_AskBallRefused(int item, int species, int shiny);
+int NitroPort_AskShakes(int item, int species, int shiny, int shakes);
+int NitroPort_AskNicknameRequired(int species);
+void NitroPort_TellBattleEnd(int result, int wild);
+int NitroPort_AskItemKept(int item, int count, int teaching);
+/* `level` is the one it would reach. `slot` is -1 at the Day Care. */
+int NitroPort_AskLevelUp(int slot, int species, int level);
+void NitroPort_AskGift(int *species, int *level, int egg);
+void NitroPort_TellMapEnter(int map, int area);
+void NitroPort_TellBlackout(void);
 
 #ifdef __cplusplus
 }

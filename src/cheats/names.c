@@ -379,6 +379,18 @@ static const kj_name s_element[] = {
     {"PSYCHIC",14}, {"ROCK",5}, {"STEEL",8}, {"WATER",11},
 };
 
+static const kj_name s_method[] = {
+    {"FISHING",2}, {"GRASS",0}, {"HEADBUTT",4}, {"ROCK_SMASH",3}, {"SURF",1},
+};
+
+static const kj_name s_result[] = {
+    {"CAUGHT",4}, {"DRAW",3}, {"FLED",5}, {"FOE_FLED",6}, {"LOST",2}, {"WON",1},
+};
+
+static const kj_name s_side[] = {
+    {"ALLY",2}, {"FOE",1}, {"PLAYER",0},
+};
+
 const kj_name_table kj_name_tables[KJ_NAME_TABLES] = {
     {"species", s_species, sizeof(s_species) / sizeof(s_species[0])},
     {"move", s_move, sizeof(s_move) / sizeof(s_move[0])},
@@ -386,4 +398,7 @@ const kj_name_table kj_name_tables[KJ_NAME_TABLES] = {
     {"ability", s_ability, sizeof(s_ability) / sizeof(s_ability[0])},
     {"nature", s_nature, sizeof(s_nature) / sizeof(s_nature[0])},
     {"element", s_element, sizeof(s_element) / sizeof(s_element[0])},
+    {"method", s_method, sizeof(s_method) / sizeof(s_method[0])},
+    {"result", s_result, sizeof(s_result) / sizeof(s_result[0])},
+    {"side", s_side, sizeof(s_side) / sizeof(s_side[0])},
 };
