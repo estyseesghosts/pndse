@@ -10,8 +10,8 @@ written. History before the split is in that repository.
 `src/storage`, apart from the files named below.
 
 The fixed-point lighting and texture-coordinate formulas in
-`src/runtime/kj_g3.c` follow the GBATEK-derived code in pokeplatinum-3ds's
-`port_gx3d.c`, cited in the file.
+`src/runtime/kj_g3_shading_internal.h` follow the GBATEK-derived code in
+pokeplatinum-3ds's `port_gx3d.c`, cited in `src/runtime/kj_g3.c`.
 
 ## Imported
 

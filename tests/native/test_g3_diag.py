@@ -2,7 +2,7 @@
 """Host tests for G3 diagnostics capture/reset separation.
 
 The exact kj_g3_diag_capture(), kj_g3_diag_reset() and dl_profile_top()
-functions are extracted from kj_g3.c and compiled with stub counters. The real
+functions are extracted from kj_g3.c and its parts and compiled with stub counters. The real
 kj_g3_diag.c formatter is compiled against a stub NitroPort_Log, so the test
 sees exactly which log lines a profile and a normal build emit.
 """
@@ -14,7 +14,9 @@ import tempfile
 from string import Template
 
 ROOT = Path(__file__).resolve().parents[2]
-G3 = (ROOT / "src/runtime/kj_g3.c").read_text(encoding="utf-8")
+G3 = "".join(path.read_text(encoding="utf-8")
+             for path in (ROOT / "src/runtime/kj_g3_sample_internal.h",
+                          ROOT / "src/runtime/kj_g3.c"))
 
 
 def function(source, signature):

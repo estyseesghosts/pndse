@@ -152,6 +152,14 @@ def main():
         ref = tmp / 'reference.c'
         ref.write_text(subprocess.check_output(['git', 'show', f'{args.reference}:{CHIP}'],
                                                cwd=ROOT, text=True))
+        # The reference's private headers, so its includes resolve beside it.
+        names = subprocess.check_output(['git', 'ls-tree', '--name-only', args.reference, '--',
+                                         f'{Path(CHIP).parent.as_posix()}/'],
+                                        cwd=ROOT, text=True).split()
+        for name in names:
+            if name.endswith('.h'):
+                (tmp / Path(name).name).write_text(subprocess.check_output(
+                    ['git', 'show', f'{args.reference}:{name}'], cwd=ROOT, text=True))
         variants = [('reference', ref, args.reference_define), ('working', ROOT / CHIP, args.define)]
         if not args.skip_coverage:
             digests = []

@@ -1,0 +1,253 @@
+/*
+ * kj_g3_stacks_internal.h: the matrices, their stacks and the matrix commands.
+ *
+ * Part of kj_g3.c's translation unit: include it from there only. The hot
+ * paths cross these parts, so they stay one unit and keep their state static.
+ */
+#ifndef KJ_G3_STACKS_INTERNAL_H
+#define KJ_G3_STACKS_INTERNAL_H
+
+#include "kj_g3_internal.h"
+
+/* ------------------------------------------------------------- matrices */
+
+#define POSVEC_STACK 32
+
+static kj_g3_mtx s_proj, s_pos, s_vec, s_tex;
+static kj_g3_mtx s_proj_stack[1], s_tex_stack[1];
+static kj_g3_mtx s_pos_stack[POSVEC_STACK], s_vec_stack[POSVEC_STACK];
+static int s_proj_sp, s_tex_sp, s_posvec_sp;
+static int s_mtx_mode;
+static bool s_stack_error;
+static kj_g3_mtx s_clip;
+static bool s_clip_dirty = true;
+static uint32_t s_clip_version = 1; /* bumps on every clip change */
+
+static void normals_changed(void);
+static void vec_changed(void);
+
+static void clip_changed(void) {
+    s_clip_dirty = true;
+    ++s_clip_version;
+}
+
+static const kj_g3_mtx *clip_matrix(void) {
+    if (s_clip_dirty) {
+        kj_g3_mtx_mul(&s_clip, &s_pos, &s_proj);
+        s_clip_dirty = false;
+    }
+    return &s_clip;
+}
+
+/* The matrix MTX_LOAD/MULT/SCALE/TRANS act on, for mode 0/1/3. */
+static kj_g3_mtx *selected(void) {
+    switch (s_mtx_mode) {
+    case 0:
+        return &s_proj;
+    case 3:
+        return &s_tex;
+    default:
+        return &s_pos;
+    }
+}
+
+static void read_matrix(kj_g3_mtx *m, unsigned op, const uint32_t *p) {
+    kj_g3_mtx_identity(m);
+    if (op == 0x16 || op == 0x18) {
+        for (int i = 0; i < 16; ++i) {
+            m->m[i / 4][i % 4] = (int32_t)p[i];
+        }
+    } else if (op == 0x17 || op == 0x19) {
+        for (int i = 0; i < 12; ++i) {
+            m->m[i / 3][i % 3] = (int32_t)p[i];
+        }
+    } else { /* 0x1A: 3x3 */
+        for (int i = 0; i < 9; ++i) {
+            m->m[i / 3][i % 3] = (int32_t)p[i];
+        }
+    }
+}
+
+static void load_matrix(const kj_g3_mtx *m) {
+    if (s_mtx_mode == 2) {
+        s_pos = *m;
+        s_vec = *m;
+        vec_changed();
+    } else {
+        *selected() = *m;
+    }
+    if (s_mtx_mode != 3) {
+        clip_changed();
+    }
+}
+
+static void translate_matrix(const uint32_t *p);
+
+static void mult_matrix(const kj_g3_mtx *m, unsigned op) {
+    if (op == 0x1A && kj_g3_mtx_is_rotation_identity(m)) {
+        return;
+    }
+    if (op == 0x19 && kj_g3_mtx_is_rotation_identity(m)) {
+        const uint32_t translation[3] = {(uint32_t)m->m[3][0], (uint32_t)m->m[3][1],
+                                         (uint32_t)m->m[3][2]};
+        translate_matrix(translation);
+        return;
+    }
+    if (s_mtx_mode == 2) {
+        if (op == 0x18) {
+            kj_g3_mtx_mul(&s_pos, m, &s_pos);
+            kj_g3_mtx_mul(&s_vec, m, &s_vec);
+        } else {
+            kj_g3_mtx_mul_affine(&s_pos, m, &s_pos, op == 0x1A);
+            kj_g3_mtx_mul_affine(&s_vec, m, &s_vec, op == 0x1A);
+        }
+        vec_changed();
+    } else {
+        kj_g3_mtx *t = selected();
+        if (op == 0x18) {
+            kj_g3_mtx_mul(t, m, t);
+        } else {
+            kj_g3_mtx_mul_affine(t, m, t, op == 0x1A);
+        }
+    }
+    if (s_mtx_mode != 3) {
+        clip_changed();
+    }
+}
+
+/* MTX_SCALE: S * M with S = diag(sx, sy, sz, 1) scales rows 0-2 of M; the
+ * full product's other terms are exact multiples of 4096 (identical after
+ * >> 12). Mode 2 scales the position matrix only (GBATEK). 12 products
+ * instead of 64 (O3DS: 1.1 ms per game frame, o3ds-log-0). */
+static void scale_rows(kj_g3_mtx *t, const uint32_t *p) {
+    for (int i = 0; i < 3; ++i) {
+        const int64_t f = (int32_t)p[i];
+        for (int j = 0; j < 4; ++j) {
+            t->m[i][j] = (int32_t)((f * t->m[i][j]) >> 12);
+        }
+    }
+}
+
+static void scale_matrix(const uint32_t *p) {
+    if (p[0] == KJ_G3_FX_ONE && p[1] == KJ_G3_FX_ONE && p[2] == KJ_G3_FX_ONE) {
+        return;
+    }
+    scale_rows(s_mtx_mode == 2 ? &s_pos : selected(), p);
+    if (s_mtx_mode != 3) {
+        clip_changed();
+    }
+}
+
+/* MTX_TRANS: T * M changes row 3 only: row3 = t . rows0-2 + row3. */
+static void translate_rows(kj_g3_mtx *t, const uint32_t *p) {
+    for (int j = 0; j < 4; ++j) {
+        const int64_t acc = (int64_t)(int32_t)p[0] * t->m[0][j] +
+                            (int64_t)(int32_t)p[1] * t->m[1][j] +
+                            (int64_t)(int32_t)p[2] * t->m[2][j] + (int64_t)4096 * t->m[3][j];
+        t->m[3][j] = (int32_t)(acc >> 12);
+    }
+}
+
+static void translate_matrix(const uint32_t *p) {
+    if ((p[0] | p[1] | p[2]) == 0) {
+        return;
+    }
+    if (s_mtx_mode == 2) {
+        translate_rows(&s_pos, p);
+        translate_rows(&s_vec, p); /* row 3 of the vector matrix: lighting never reads it */
+    } else {
+        translate_rows(selected(), p);
+    }
+    if (s_mtx_mode != 3) {
+        clip_changed();
+    }
+}
+
+#ifdef KJ_G3_ZERO_TRACE
+static void execute_body(unsigned op, const uint32_t *p);
+#endif
+
+static void stack_op(unsigned op, uint32_t param) {
+    if (s_mtx_mode == 0) {
+        switch (op) {
+        case 0x11:
+            if (s_proj_sp >= 1) {
+                s_stack_error = true;
+            }
+            s_proj_stack[0] = s_proj;
+            s_proj_sp = 1;
+            break;
+        case 0x12:
+            s_proj_sp = 0;
+            s_proj = s_proj_stack[0];
+            clip_changed();
+            break;
+        case 0x13:
+            s_proj_stack[0] = s_proj;
+            break;
+        case 0x14:
+            s_proj = s_proj_stack[0];
+            clip_changed();
+            break;
+        }
+        return;
+    }
+    if (s_mtx_mode == 3) {
+        switch (op) {
+        case 0x11:
+        case 0x13:
+            s_tex_stack[0] = s_tex;
+            s_tex_sp = 1;
+            break;
+        case 0x12:
+        case 0x14:
+            s_tex = s_tex_stack[0];
+            s_tex_sp = 0;
+            break;
+        }
+        return;
+    }
+    switch (op) {
+    case 0x11: /* PUSH */
+        if (s_posvec_sp >= 31) {
+            s_stack_error = true;
+        }
+        s_pos_stack[s_posvec_sp & 31] = s_pos;
+        s_vec_stack[s_posvec_sp & 31] = s_vec;
+        s_posvec_sp = (s_posvec_sp + 1) & 63;
+        break;
+    case 0x12: { /* POP n (signed 6 bit) */
+        s_posvec_sp = (s_posvec_sp - sign_bits(param, 6)) & 63;
+        if (s_posvec_sp >= 31) {
+            s_stack_error = true;
+        }
+        s_pos = s_pos_stack[s_posvec_sp & 31];
+        s_vec = s_vec_stack[s_posvec_sp & 31];
+        clip_changed();
+        vec_changed();
+        break;
+    }
+    case 0x13: { /* STORE */
+        const unsigned i = param & 31;
+        if (i == 31) {
+            s_stack_error = true;
+        }
+        s_pos_stack[i] = s_pos;
+        s_vec_stack[i] = s_vec;
+        break;
+    }
+    case 0x14: { /* RESTORE */
+        const unsigned i = param & 31;
+        if (i == 31) {
+            s_stack_error = true;
+        }
+        s_pos = s_pos_stack[i];
+        s_vec = s_vec_stack[i];
+        clip_changed();
+        vec_changed();
+        break;
+    }
+    }
+}
+
+#endif

@@ -297,7 +297,9 @@ $(LIB): $(SDK_OBJS) $(PORT_OBJS) $(ARM7_OBJS)
 
 # Pure-C chip tests link no NitroSDK or platform code.
 SOUND_CHIP_TEST_BIN := $(OUT)/test_sound_chip
-$(SOUND_CHIP_TEST_BIN): tests/test_sound_chip.c tests/sound_chip_reference.c src/port_sound_chip.c include/nitro_port_sound_chip.h
+# The private headers port_sound_chip.c is made of.
+SOUND_CHIP_PARTS := $(wildcard src/port_sound_*.h)
+$(SOUND_CHIP_TEST_BIN): tests/test_sound_chip.c tests/sound_chip_reference.c src/port_sound_chip.c $(SOUND_CHIP_PARTS) include/nitro_port_sound_chip.h
 	@mkdir -p $(dir $@)
 	$(CC) $(PORT_CFLAGS) $(LDFLAGS) -Iinclude tests/test_sound_chip.c tests/sound_chip_reference.c src/port_sound_chip.c -o $@
 
@@ -325,7 +327,7 @@ sdat_render_release: $(SDAT_RENDER_RELEASE_BIN)
 # NNS_SndMain has no definition for it.
 SDAT_VOLUME_TABLE := $(ENGINE)/src/compat/hgss/src/nns_volume_table.c
 
-$(SDAT_RENDER_BIN): tests/sdat_render.c src/port_sound_chip.c include/nitro_port_sound_chip.h $(LIB) $(SDAT_NNS_LIB) $(SDAT_VOLUME_TABLE)
+$(SDAT_RENDER_BIN): tests/sdat_render.c src/port_sound_chip.c $(SOUND_CHIP_PARTS) include/nitro_port_sound_chip.h $(LIB) $(SDAT_NNS_LIB) $(SDAT_VOLUME_TABLE)
 	@test "$(TARGET)" = host32 || { echo "sdat_render needs TARGET=host32"; exit 1; }
 	@test -n "$(SDAT_NNS_LIB)" || { echo "set SDAT_NNS_LIB=<libnitrosystem.a> (tools/hgss_nitro.py sdat-render does)"; exit 1; }
 	@mkdir -p $(dir $@)
