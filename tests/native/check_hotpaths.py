@@ -250,6 +250,16 @@ with tempfile.TemporaryDirectory(prefix='pndse-test-') as tmp:
         state[variant] = run([exe])
     assert len(set(state.values())) == 1, ('pure state-list snapshot changed DS state or pictures', state)
     print(f"PASS pure state lists: {state['cached']}, snapshot restores match execution (cached/CPU/verify/uncached)", flush=True)
+    box = {}
+    for variant, mode in [('cached', []), ('CPU lighting', ['-DKJ_G3_CPU_LIGHTING']),
+                          ('verify', ['-DKJ_DL_VERIFY']), ('uncached', ['-DKJ_DL_NO_CACHE'])]:
+        exe=tmp/'g3_box_test.exe'
+        flags = [x for x in common if x != '-DKJ_G3_CPU_LIGHTING']
+        run([*flags,'-DHGSS_PROFILE_OFF',*mode,f'-DSOURCE="{source.as_posix()}"',root/'tests/native/g3_box_test.c','-o',exe])
+        for how in ('commands', 'direct'):
+            box[variant, how] = run([exe, how])
+    assert len(set(box.values())) == 1, ('a direct box test differs from its commands', box)
+    print(f"PASS direct box tests: {box['cached', 'direct']}, same answers, state and pictures as the commands", flush=True)
     texgen = {}
     for variant, mode in [('cached', ['-DHGSS_PROFILE_OFF']), ('profile', []),
                           ('verify', ['-DHGSS_PROFILE_OFF', '-DKJ_DL_VERIFY']),

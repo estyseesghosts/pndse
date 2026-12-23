@@ -32,6 +32,7 @@
 #include "kj_g3_tests_internal.h"
 #include "kj_g3_exec_internal.h"
 #include "kj_g3_decode_internal.h"
+#include "kj_g3_box_internal.h"
 #include "kj_g3_record_internal.h"
 #include "kj_g3_key_internal.h"
 #include "kj_g3_sample_internal.h"
@@ -498,6 +499,7 @@ static void fifo_words_impl(const uint32_t *words, size_t count) {
 }
 
 void NitroPort_GxFifoWords(const uint32_t *words, size_t count) {
+    settle_before_words(words, count);
 #ifndef HGSS_PROFILE_OFF
     s_capture_frame_fifo += (uint32_t)count;
     const bool outer = s_coarse_depth++ == 0;

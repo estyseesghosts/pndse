@@ -1,9 +1,9 @@
 /*
  * nitro_port_gx3d.h: the geometry-engine hooks the patched NitroSDK and the
- * compat layer call. kohjoh implements them in src/runtime/kj_g3.c (a new
+ * compat layer call. The engine implements them in src/runtime/kj_g3.c (a new
  * engine: matrices, lighting and tests on the CPU, positions transformed on
  * the PICA). This replaces the vendored header, whose engine (CPU transform,
- * clipping and rasterisation) is not part of kohjoh.
+ * clipping and rasterisation) is not part of this one.
  */
 
 #ifndef NITRO_PORT_GX3D_H_
@@ -21,6 +21,15 @@ extern "C" {
 void NitroPort_GxDirectWrite(int opcode, uint32_t value);
 void NitroPort_GxFifoWord(uint32_t value);
 void NitroPort_GxFifoWords(const uint32_t *words, size_t count);
+/* A packed command word and the `num` words after it: its parameters, and
+ * any further command words with theirs. */
+void NitroPort_GxCommands(uint32_t op, const uint32_t *args, uint32_t num);
+/* Whether a box is in view once the library's global state (the words
+ * NNS_G3dGlbFlushP sends) and then `scale` (MTX_SCALE) apply. `box` is
+ * BOX_TEST's parameters. Leaves the geometry engine as sending those
+ * commands, with MTX_PUSH and MTX_POP around the scale, would. The arguments
+ * are borrowed for the call. */
+int NitroPort_GxBoxTest(const uint32_t *state, const uint32_t *scale, const uint32_t *box);
 /* The next packed list sent lies inside a loaded model, which the game only
  * replaces by loading over it or freeing it. `list` is not kept past the
  * send and is only compared by address. */
@@ -45,7 +54,7 @@ void NitroPort_Gx3dSyncResults(void);
 void NitroPort_Gx3dClearStackError(void);
 
 /* Whether a swapped scene is still waiting to be drawn when the V-blank
- * does the game's queued 3D texture transfers (kohjoh: never). */
+ * does the game's queued 3D texture transfers (this port: never). */
 int NitroPort_Gx3dEarlierSceneUnread(void);
 
 #ifdef __cplusplus

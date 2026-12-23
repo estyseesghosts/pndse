@@ -424,6 +424,7 @@ static uint32_t s_direct_params[32];
 static int s_direct_have;
 
 void NitroPort_GxDirectWrite(int opcode, uint32_t value) {
+    settle_state();
     const unsigned op = (unsigned)opcode & 0xFF;
     const int need = param_count(op);
 
@@ -478,6 +479,7 @@ static void fifo_next_command(void) {
 }
 
 void NitroPort_GxFifoWord(uint32_t value) {
+    settle_state();
     if (s_fifo_need > 0) {
         s_fifo_params[s_fifo_have++] = value;
         if (s_fifo_have >= s_fifo_need) {

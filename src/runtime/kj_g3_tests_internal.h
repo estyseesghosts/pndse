@@ -21,7 +21,10 @@ static uint32_t get32(unsigned offset) {
     return v;
 }
 
+static inline void settle_state(void);
+
 void NitroPort_Gx3dSyncResults(void) {
+    settle_state();
     const kj_g3_mtx *c = clip_matrix();
 
     for (int i = 0; i < 16; ++i) {
@@ -87,11 +90,12 @@ static void box_view_refresh(void) {
     s_box_view_gen = v->view_generation;
 }
 
-static void box_test(const uint32_t *p) {
+/* Which of the six view planes all eight corners of the box are outside of;
+ * 0 when the box may be in view. */
+static unsigned box_outside(const kj_g3_mtx *c, const uint32_t *p) {
     const int32_t x = sign_bits(p[0], 16), y = sign_bits(p[0] >> 16, 16);
     const int32_t z = sign_bits(p[1], 16), w = sign_bits(p[1] >> 16, 16);
     const int32_t h = sign_bits(p[2], 16), d = sign_bits(p[2] >> 16, 16);
-    const kj_g3_mtx *c = clip_matrix();
     unsigned all_out = 0x3F;
     /* The corners are sums of the box origin's row and the three edge
      * rows: 16 products instead of 128, same exact 64-bit sums (O3DS: 5,300
@@ -104,11 +108,11 @@ static void box_test(const uint32_t *p) {
         ey[j] = (int64_t)h * c->m[1][j];
         ez[j] = (int64_t)d * c->m[2][j];
     }
-
-#ifndef HGSS_PROFILE_OFF
-    ++s_stats.box_tests;
-#endif
-    for (int i = 0; i < 8; ++i) {
+    /* Widen both axes from the effective field view. The 16-denominator
+     * fixed point keeps this exact and division-free; legacy is 5/4 x and
+     * 4/4 y, i.e. byte-identical to the original behaviour. */
+    box_view_refresh();
+    for (int i = 0; i < 8 && all_out != 0; ++i) {
         int64_t o[4];
         for (int j = 0; j < 4; ++j) {
             int64_t v = base[j];
@@ -123,10 +127,6 @@ static void box_test(const uint32_t *p) {
             }
             o[j] = v >> 12;
         }
-        /* Widen both axes from the effective field view. The 16-denominator
-         * fixed point keeps this exact and division-free; legacy is 5/4 x and
-         * 4/4 y, i.e. byte-identical to the original behaviour. */
-        box_view_refresh();
         const int64_t w5 = o[3] * s_box_x16;
         const int64_t h4 = o[3] * s_box_y16;
         const int64_t wx = s_wide ? (w5 + (w5 < 0 ? 15 : 0)) >> 4 : o[3];
@@ -140,7 +140,14 @@ static void box_test(const uint32_t *p) {
         out |= (o[2] > o[3]) ? 0x20u : 0u;
         all_out &= out;
     }
+    return all_out;
+}
+
+static void report_box_test(unsigned all_out) {
     uint32_t stat = get32(0x600) & ~0x3u;
+#ifndef HGSS_PROFILE_OFF
+    ++s_stats.box_tests;
+#endif
     frame_buf *fb = build();
     ++fb->frame.box_tests;
     /* Four-way pop-in diagnosis (pixel-perfect-2 Task 4A). Development-only:
@@ -161,6 +168,10 @@ static void box_test(const uint32_t *p) {
         }
     }
     put32(0x600, stat);
+}
+
+static void box_test(const uint32_t *p) {
+    report_box_test(box_outside(clip_matrix(), p));
 }
 
 static void pos_test(const uint32_t *p) {
