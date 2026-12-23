@@ -37,7 +37,7 @@
  * - `_ZSt7nothrow` is `std::nothrow`; the game declares it `extern char
  *   _ZSt7nothrow[]` and only passes its address, so one byte suffices.
  *
- * These are program objects (tools/game/hgss_game.py app_sources), not archive
+ * These are program objects (the port's app_sources), not archive
  * members: they must only exist in the linked program, next to the game code
  * that calls the mangled names.
  */

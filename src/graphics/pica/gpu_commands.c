@@ -4,7 +4,7 @@
  * citro3d records a few thousand commands a picture, nearly all of one or a
  * few words. libctru's function loops over 256-word pieces, reloads its three
  * globals at every step and calls memcpy for the words. The link sends every
- * GPUCMD_Add here instead (--wrap in tools/game/hgss_game.py); anything
+ * GPUCMD_Add here instead (--wrap in the port's link command); anything
  * unusual, including a full buffer, goes on to libctru.
  */
 #include <3ds.h>

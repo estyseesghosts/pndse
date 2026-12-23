@@ -37,7 +37,7 @@
  * HGSS headers and lib/NitroSDK disagree about the types, and this file only
  * needs the DS-width integer types.
  *
- * Linked into the program only (tools/game/hgss_game.py app_sources), never into
+ * Linked into the program only (the port's app_sources), never into
  * libnitro.a: lib/NitroSDK/src/mb is real hardware code and must not be
  * reachable.
  */
