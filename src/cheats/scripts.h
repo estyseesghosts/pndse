@@ -17,7 +17,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#define KJ_SCRIPTS_MAX 64
+#define KJ_SCRIPTS_MAX 96
 #define KJ_SCRIPT_NAME_MAX 31
 
 typedef struct {
@@ -37,6 +37,24 @@ bool kj_scripts_run(const char *name, const char *source, size_t length, const c
 
 /* Whether a script's file is running now, before the game has started. */
 bool kj_scripts_loading(void);
+
+/* Whether the event being handled lets scripts change the bag, the money and the
+ * party. */
+bool kj_scripts_in_field(void);
+
+/* Pages that scripts add to the menu with page("Title", function() ... end). */
+#define KJ_PAGE_TEXT 32
+
+typedef struct {
+    char left[KJ_PAGE_TEXT], right[KJ_PAGE_TEXT];
+} kj_page_row;
+
+int kj_scripts_page_count(void);
+/* Borrowed until the scripts are closed. `page` is below the count. */
+const char *kj_scripts_page_title(int page);
+/* Asks the script for its rows and returns how many there are, up to `max`. A
+ * script that fails is turned off, and then the counts change. */
+int kj_scripts_page_rows(int page, kj_page_row *rows, int max);
 
 /* Gives each script the `save` it had in `data`, from kj_scripts_keep. What a
  * script's file put there is the start for anything missing. With no data every

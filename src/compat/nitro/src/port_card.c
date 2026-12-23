@@ -8,6 +8,7 @@
 #include <nitro_port.h>
 #include "card_common.h"
 #include "port_platform.h"
+#include "port_save_backup.h"
 #include "port_save_import.h"
 
 #include <errno.h>
@@ -280,6 +281,71 @@ static BOOL verify_save(u32 offset, const void *source, u32 length) {
     return memcmp(sImage + offset, source, length) == 0 ? TRUE : FALSE;
 }
 
+/* ------------------------------------------------------ for the backups */
+
+void PortCard_Lock(void) {
+    lock();
+}
+
+void PortCard_Unlock(void) {
+    unlock();
+}
+
+const char *PortCard_SavePath(void) {
+    return sSavePath;
+}
+
+BOOL PortCard_HasData(void) {
+    if (!open_save()) {
+        return FALSE;
+    }
+    for (u32 i = 0; i < SAVE_BYTES; ++i) {
+        if (sImage[i] != 0xFF) {
+            return TRUE;
+        }
+    }
+    return FALSE;
+}
+
+BOOL PortCard_CopyTo(const char *path) {
+    if (!open_save()) {
+        return FALSE;
+    }
+    FILE *file = fopen(path, "wb");
+    if (file == NULL) {
+        return FALSE;
+    }
+    (void)setvbuf(file, NULL, _IONBF, 0);
+    const BOOL written = fwrite(sImage, 1, SAVE_BYTES, file) == SAVE_BYTES;
+    if (fclose(file) != 0 || !written) {
+        (void)unlink(path);
+        return FALSE;
+    }
+    return TRUE;
+}
+
+BOOL PortCard_ReplaceFrom(const char *path) {
+    long size = 0;
+    FILE *file = open_save() ? fopen(path, "rb") : NULL;
+    if (file == NULL) {
+        return FALSE;
+    }
+    (void)setvbuf(file, NULL, _IONBF, 0);
+    if (fseek(file, 0, SEEK_END) != 0 || (size = ftell(file)) != (long)SAVE_BYTES ||
+        fseek(file, 0, SEEK_SET) != 0) {
+        (void)fclose(file);
+        return FALSE;
+    }
+    const BOOL read = fread(sImage, 1, SAVE_BYTES, file) == SAVE_BYTES;
+    (void)fclose(file);
+    if (!read) {
+        close_save(); /* the image is read again from the save's own file */
+        return FALSE;
+    }
+    note_pending(0, SAVE_BYTES);
+    return flush_pending();
+}
+
 static BOOL erase_save(u32 offset, u32 length) {
     if (!range_ok(offset, length) || !open_save()) {
         return FALSE;
@@ -289,11 +355,28 @@ static BOOL erase_save(u32 offset, u32 length) {
     return flush_pending();
 }
 
+static BOOL changes_save(CARDRequest request) {
+    switch (request) {
+    case CARD_REQ_WRITE_BACKUP:
+    case CARD_REQ_PROGRAM_BACKUP:
+    case CARD_REQ_ERASE_PAGE_BACKUP:
+    case CARD_REQ_ERASE_SECTOR_BACKUP:
+    case CARD_REQ_ERASE_SUBSECTOR_BACKUP:
+    case CARD_REQ_ERASE_CHIP_BACKUP:
+        return TRUE;
+    default:
+        return FALSE;
+    }
+}
+
 static CARDResult execute_card_command(CARDRequest request) {
     CARDiCommandArg *cmd = sCommand;
     BOOL okay = FALSE, later = FALSE;
     if (!cmd) {
         return CARD_RESULT_NO_RESPONSE;
+    }
+    if (changes_save(request)) {
+        PortSaveBackup_BeforeWrite();
     }
     if (request == CARD_REQ_WRITE_BACKUP) {
         /* A page of a longer write (CARDi_RequestStreamCommandCore, the

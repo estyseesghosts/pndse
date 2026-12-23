@@ -20,6 +20,7 @@ import sys
 import tempfile
 
 import case_pool
+import run_host
 
 ROOT = Path(__file__).resolve().parents[2]
 CC = os.environ.get("CC", "gcc")
@@ -32,10 +33,12 @@ CASES = [
     ("san_config", ["tests/native/config_test.c", "src/app/config.c", "src/app/keyvalue.c"],
      ["src"]),
     ("san_cheats",
-     ["tests/native/cheats_test.c", "src/app/cheats.c", "src/app/keyvalue.c",
-      "src/cheats/ask.c", "src/cheats/events.c", "src/cheats/heap.c", "src/cheats/lua_unit.c",
-      "src/cheats/name_find.c", "src/cheats/names.c",
-      "src/cheats/scripts.c", "src/cheats/facts.c", "src/cheats/keep.c", "src/cheats/state.c"],
+     ["tests/native/cheats_test.c", "tests/native/cheats_game.c",
+      *run_host.CHEATS_SOURCES],
+     ["src"], ["-lm"]),
+    ("san_cheats_menu",
+     ["tests/native/cheats_menu_test.c", "tests/native/cheats_game.c",
+      "src/cheats/menu.c", *run_host.CHEATS_SOURCES],
      ["src"], ["-lm"]),
     ("san_cheats_heap", ["tests/native/cheats_heap_test.c", "src/cheats/heap.c"], ["src"]),
     ("san_matrix", ["tests/native/kj_g3_matrix_test.c", "src/runtime/kj_g3_matrix.c"],

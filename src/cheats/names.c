@@ -391,6 +391,26 @@ static const kj_name s_side[] = {
     {"ALLY",2}, {"FOE",1}, {"PLAYER",0},
 };
 
+static const kj_name s_origin[] = {
+    {"EGG",2}, {"GIFT",1}, {"TRAINER",3}, {"WILD",0},
+};
+
+static const kj_name s_status[] = {
+    {"BAD_POISON",5}, {"BURN",2}, {"FREEZE",3}, {"PARALYSIS",4}, {"POISON",1}, {"SLEEP",0},
+};
+
+static const kj_name s_button[] = {
+    {"L",0}, {"R",1}, {"SELECT",2},
+};
+
+static const kj_name s_sky[] = {
+    {"CLEAR",0}, {"FOG",5}, {"HAIL",3}, {"RAIN",1}, {"SANDSTORM",4}, {"SNOW",2},
+};
+
+static const kj_name s_kind[] = {
+    {"PHYSICAL",0}, {"SPECIAL",1}, {"STATUS",2},
+};
+
 static const kj_name s_stat[] = {
     {"ATTACK",1}, {"DEFENSE",2}, {"HP",0}, {"SPEED",3}, {"SP_ATTACK",4}, {"SP_DEFENSE",5},
 };
@@ -405,5 +425,10 @@ const kj_name_table kj_name_tables[KJ_NAME_TABLES] = {
     {"method", s_method, sizeof(s_method) / sizeof(s_method[0])},
     {"result", s_result, sizeof(s_result) / sizeof(s_result[0])},
     {"side", s_side, sizeof(s_side) / sizeof(s_side[0])},
+    {"origin", s_origin, sizeof(s_origin) / sizeof(s_origin[0])},
+    {"status", s_status, sizeof(s_status) / sizeof(s_status[0])},
+    {"button", s_button, sizeof(s_button) / sizeof(s_button[0])},
+    {"sky", s_sky, sizeof(s_sky) / sizeof(s_sky[0])},
+    {"kind", s_kind, sizeof(s_kind) / sizeof(s_kind[0])},
     {"stat", s_stat, sizeof(s_stat) / sizeof(s_stat[0])},
 };

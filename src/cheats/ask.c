@@ -6,14 +6,12 @@
  */
 
 #include "compat/nitro/include/nitro_port_cheats.h"
+#include "compat/nitro/include/nitro_port_menu.h"
 
 #include <stdint.h>
 
 #define COUNT(values) ((int)(sizeof(values) / sizeof((values)[0])))
 #define NATURES 25
-#define SHINY_BELOW 8
-/* One try in 25 has the wanted nature, so this many never fail in practice. */
-#define PERSONALITY_TRIES 4000
 
 int NitroPort_AskRepel(int active) {
     int values[] = {active != 0};
@@ -33,40 +31,16 @@ void NitroPort_AskWildPick(int *species, int *level, int area, int method) {
     *level = values[1];
 }
 
-static int is_shiny(uint32_t trainer_id, uint32_t personality) {
-    const uint32_t mixed = trainer_id ^ personality;
-    return ((mixed >> 16) ^ (mixed & 0xFFFFu)) < SHINY_BELOW;
-}
-
-/* A personality with the wanted looks. The low byte decides gender and Ability
- * and is kept. The random numbers are its own: the game's must not move. */
-static uint32_t find_personality(uint32_t trainer_id, uint32_t old, int shiny, int nature) {
-    uint32_t random = old != 0 ? old : 1;
-    for (int i = 0; i < PERSONALITY_TRIES; ++i) {
-        random ^= random << 13;
-        random ^= random >> 17;
-        random ^= random << 5;
-        uint32_t found = (random & 0xFFFFFF00u) | (old & 0xFFu);
-        if (shiny) {
-            const uint32_t low = found & 0xFFFFu;
-            const uint32_t trainer = (trainer_id >> 16) ^ (trainer_id & 0xFFFFu);
-            found = ((trainer ^ low ^ ((random >> 16) % SHINY_BELOW)) << 16) | low;
-        }
-        if ((int)(found % NATURES) == nature && is_shiny(trainer_id, found) == shiny) {
-            return found;
-        }
-    }
-    return old;
-}
-
 int NitroPort_AskWildMade(int species, int level, unsigned int trainer_id,
                           unsigned int *personality) {
     const uint32_t old = *personality;
-    int values[] = {species, level, is_shiny(trainer_id, old), (int)(old % NATURES)};
+    int values[] = {species, level, NitroPort_IsShiny(trainer_id, old), (int)(old % NATURES)};
     if (!NitroPort_CheatEvent(NITRO_PORT_EVENT_WILD_MADE, values, COUNT(values))) {
         return 0;
     }
-    *personality = find_personality(trainer_id, old, values[2], values[3]);
+    /* The lowest byte, for gender and Ability, never has to change here. */
+    *personality =
+        NitroPort_FindPersonality(trainer_id, old, values[2], 0, values[3], (int)(old & 1));
     return *personality != old;
 }
 

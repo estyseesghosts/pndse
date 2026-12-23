@@ -2,7 +2,8 @@
 # sdmc:/3ds/kohjoh/cheats/ or sdmc:/3ds/sinjoh/cheats/
 # and change off to on. Read once, when the game starts.
 
-# Built into the game
+# Built into the game. menu: SELECT opens a menu while you walk around
+menu = off
 fast_text = off
 fast_hp_bars = off
 no_low_hp_beep = off
@@ -12,6 +13,17 @@ hm_without_move = off
 fast_heal = off
 set_mode = off
 type_hints = off
+repel_prompt = off
+use_another = off
+bike_anywhere = off
+fly_anywhere = off
+light_caves = off
+fast_walk = off
+forget_hms = off
+fast_forward = off
+skip_scenes = off
+battle_info = off
+save_backups = off
 
 # Scripts
 exp_all = off
@@ -55,6 +67,52 @@ friendship = off
 friendship.percent = 300
 shop_sale = off
 shop_sale.percent = 50
+trade_evolutions = off
+trade_evolutions.level = 36
+any_tm = off
+any_tm.hms = on
+good_ivs = off
+good_ivs.at_least = 31
+good_ivs.trainers = off
+random_items = off
+random_items.seed = 1
+random_items.gifts = off
+random_moves = off
+random_moves.seed = 1
+inverse_battles = off
+sleep_clause = off
+sure_effects = off
+custom_starters = off
+custom_starters.first = 133
+custom_starters.second = 147
+custom_starters.third = 246
+smarter_trainers = off
+smarter_trainers.items = on
+smarter_trainers.medicine = off
+rematches = off
+modern_moves = off
+weather = off
+weather.sky = clear
+time_of_day = off
+time_of_day.hour = 21
+no_badges = off
+coin_rate = off
+coin_rate.percent = 300
+berry_rate = off
+berry_rate.percent = 25
+safari_balls = off
+safari_balls.count = 99
+find_roamers = off
+pick_swarm = off
+pick_swarm.number = 1
+shortcuts = off
+shortcuts.l = bicycle
+shortcuts.r = repel
+auto_save = off
+auto_save.steps = 300
+event_pokemon = off
+event_pokemon.one_in = 300
+event_pokemon.badges = 8
 leader_cap = off
 leader_cap.extra = 0
 nuzlocke = off

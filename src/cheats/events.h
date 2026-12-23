@@ -12,7 +12,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#define KJ_EVENT_MAX_FIELDS 10
+#define KJ_EVENT_MAX_FIELDS 13
 
 typedef struct {
     const char *name;
@@ -25,6 +25,8 @@ typedef struct {
     const char *name;
     kj_event_field fields[KJ_EVENT_MAX_FIELDS]; /* in the game's order */
     bool quiet; /* a pause is already on screen, so memory is tidied after it */
+    bool field; /* the player stands in the field with no menu open, so scripts
+                 * may hand out items and the like */
 } kj_event;
 
 /* The event numbered as in NitroPortCheatEvent. `index` must be in range. */

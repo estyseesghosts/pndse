@@ -7,7 +7,8 @@
 --   nuzlocke.shinies   shiny Pokemon don't count and may always be caught
 --   nuzlocke.nicknames everyone gets a name
 --   nuzlocke.set_mode  no free switch after a foe faints
--- For more, add no_battle_items and leader_cap.
+-- For more, add no_battle_items and leader_cap. With menu = on, the menu shows
+-- which areas are used up and who has died.
 save.areas = {}
 save.families = {}
 save.dead = {}
@@ -15,7 +16,7 @@ save.started = false
 
 if option.set_mode ~= false then set.set_mode = true end
 
-local allowed, met = true, nil
+local allowed, met, first_here = true, nil, nil
 
 local function started()
   save.started = save.started or bag.has_ball()
@@ -33,7 +34,7 @@ local function had_family(species)
 end
 
 on.wild_battle(function(e)
-  allowed, met = true, e.species
+  allowed, met, first_here = true, e.species, nil
   if not e.catchable or not started() then return end
   if e.shiny and option.shinies ~= false then return end
   if save.areas[e.area] then
@@ -41,7 +42,8 @@ on.wild_battle(function(e)
   elseif option.dupes ~= false and had_family(e.species) then
     allowed = false
   elseif bag.has_ball() then
-    save.areas[e.area] = true
+    save.areas[e.area] = e.species
+    first_here = e.area
   end
 end)
 
@@ -55,8 +57,11 @@ on.catch_roll(function(e)
 end)
 
 on.battle_end(function(e)
-  if e.result == result.CAUGHT and met then save.families[first_stage(met)] = true end
-  allowed, met = true, nil
+  if e.result == result.CAUGHT and met then
+    save.families[first_stage(met)] = true
+    if first_here then save.areas[first_here] = -met end
+  end
+  allowed, met, first_here = true, nil, nil
 end)
 
 on.gift(function(e)
@@ -69,7 +74,7 @@ end)
 
 on.fainted(function(e)
   local mon = e.side == side.PLAYER and party[e.slot]
-  if mon and started() then save.dead[mon.id] = true end
+  if mon and started() then save.dead[mon.id] = mon.name end
 end)
 
 -- Poison kills outside of battle too.
@@ -77,7 +82,7 @@ local function find_dead()
   if not save.started then return end
   for i = 1, #party do
     local mon = party[i]
-    if mon and mon.hp == 0 and not mon.egg then save.dead[mon.id] = true end
+    if mon and mon.hp == 0 and not mon.egg then save.dead[mon.id] = mon.name end
   end
 end
 
@@ -91,4 +96,23 @@ on.map_enter(function(e)
     local mon = party[i]
     if mon and save.dead[mon.id] then party.to_box(i) end
   end
+end)
+
+-- Older versions only kept `true` for an area or a death.
+page("Nuzlocke", function()
+  local rows, dead = {}, {}
+  for _, name in pairs(save.dead) do
+    dead[#dead + 1] = { name == true and "?" or name, "Fallen" }
+  end
+  for area, met_there in pairs(save.areas) do
+    local note = "Used"
+    if met_there ~= true then
+      note = (met_there < 0 and "Caught " or "Missed ") .. species[math.abs(met_there)]
+    end
+    rows[#rows + 1] = { area_name(area), note }
+  end
+  table.sort(rows, function(a, b) return a[1] < b[1] end)
+  for _, row in ipairs(dead) do rows[#rows + 1] = row end
+  if #rows == 0 then rows[1] = save.started and "Nothing yet" or "Starts with your first Ball" end
+  return rows
 end)

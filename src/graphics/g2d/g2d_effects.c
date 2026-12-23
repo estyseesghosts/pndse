@@ -340,7 +340,7 @@ void kj_g2d_fill_rects(int screen, const kj_g2d_rect *rects, int count) {
     }
     begin_physical(screen, t);
     kj_gpu_tev_vertex_color();
-    C3D_DepthTest(false, GPU_ALWAYS, 0);
+    C3D_DepthTest(false, GPU_ALWAYS, GPU_WRITE_COLOR);
     C3D_AlphaTest(false, GPU_ALWAYS, 0);
     kj_gpu_draw_quads(first, n);
 }

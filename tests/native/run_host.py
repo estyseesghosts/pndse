@@ -23,10 +23,12 @@ import case_pool
 
 ROOT = Path(__file__).resolve().parents[2]
 CC = os.environ.get("CC", "gcc")
-CHEATS_SOURCES = ("src/app/cheats.c", "src/app/keyvalue.c", "src/cheats/ask.c", "src/cheats/events.c",
-                  "src/cheats/heap.c", "src/cheats/lua_unit.c", "src/cheats/name_find.c", "src/cheats/names.c",
-                  "src/cheats/scripts.c", "src/cheats/facts.c", "src/cheats/keep.c",
-                  "src/cheats/state.c")
+CHEATS_SOURCES = tuple(
+    [f"src/cheats/{name}.c" for name in (
+        "ask", "ask_data", "ask_kept", "battle_info", "events", "facts", "heap",
+        "keep", "lua_unit", "name_find", "names", "personality", "repel",
+        "scripts", "state", "text")]
+    + ["src/app/cheats.c", "src/app/keyvalue.c"])
 
 
 def build_and_run(log, name, sources, includes, extra=(), link_extra=()):
@@ -107,8 +109,14 @@ def native_cases():
 
     native("config_test", ["tests/native/config_test.c", "src/app/config.c",
                            "src/app/keyvalue.c"], ["src"])
-    native("cheats_test", ["tests/native/cheats_test.c", *CHEATS_SOURCES],
+    native("cheats_test",
+           ["tests/native/cheats_test.c", "tests/native/cheats_game.c", *CHEATS_SOURCES],
            ["src"], link_extra=["-lm"])
+    native("cheats_menu_test",
+           ["tests/native/cheats_menu_test.c", "tests/native/cheats_game.c",
+            "src/cheats/menu.c", *CHEATS_SOURCES],
+           ["src"], link_extra=["-lm"])
+    native("speed_test", ["tests/native/speed_test.c", "src/app/speed.c"], ["src"])
     native("cheats_heap_test",
            ["tests/native/cheats_heap_test.c", "src/cheats/heap.c"], ["src"])
     native("field_view_test",

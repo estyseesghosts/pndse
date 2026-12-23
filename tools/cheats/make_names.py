@@ -51,6 +51,13 @@ FIXED_LISTS = {
     "method": {"GRASS": 0, "SURF": 1, "FISHING": 2, "ROCK_SMASH": 3, "HEADBUTT": 4},
     "result": {"WON": 1, "LOST": 2, "DRAW": 3, "CAUGHT": 4, "FLED": 5, "FOE_FLED": 6},
     "side": {"PLAYER": 0, "FOE": 1, "ALLY": 2},
+    "origin": {"WILD": 0, "GIFT": 1, "EGG": 2, "TRAINER": 3},
+    "status": {
+        "SLEEP": 0, "POISON": 1, "BURN": 2, "FREEZE": 3, "PARALYSIS": 4, "BAD_POISON": 5
+    },
+    "button": {"L": 0, "R": 1, "SELECT": 2},
+    "sky": {"CLEAR": 0, "RAIN": 1, "SNOW": 2, "HAIL": 3, "SANDSTORM": 4, "FOG": 5},
+    "kind": {"PHYSICAL": 0, "SPECIAL": 1, "STATUS": 2},
     "stat": {
         "HP": 0, "ATTACK": 1, "DEFENSE": 2, "SPEED": 3, "SP_ATTACK": 4, "SP_DEFENSE": 5
     },

@@ -11,6 +11,7 @@
 #include "compat/nitro/include/nitro_port_cheats.h"
 #include "diagnostics/log.h"
 
+#include <ctype.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -19,10 +20,12 @@
 #define MAX_HANDLERS 96
 #define LOAD_STEPS 200000
 #define EVENT_STEPS 20000
+#define MAX_PAGES 16
 #define MAX_LOG_LINES 100 /* a script may log on every event of a long session */
 #define LOG_LINE_BYTES 200
 #define NO_CHEAT (-1)
-#define START_BYTES 512 /* for what a script's file puts in `save` */
+#define PLATINUM_LAST_ITEM 467 /* the Secret Key */
+#define START_BYTES 512        /* for what a script's file puts in `save` */
 
 typedef struct {
     char name[KJ_SCRIPT_NAME_MAX + 1];
@@ -37,6 +40,18 @@ typedef struct {
     int cheat;
     int function; /* registry reference */
 } handler;
+
+typedef struct {
+    char title[KJ_PAGE_TEXT];
+    int cheat;
+    int function; /* registry reference */
+} menu_page;
+
+typedef struct {
+    const menu_page *page;
+    kj_page_row *rows;
+    int max, count;
+} page_call;
 
 typedef struct {
     const kj_event *event;
@@ -60,8 +75,11 @@ static struct {
     int script_count;
     handler handlers[MAX_HANDLERS]; /* in the order scripts were loaded */
     int handler_count;
+    menu_page pages[MAX_PAGES];
+    int page_count;
     uint64_t listening; /* one bit per event */
     int current;        /* the script that is running, or NO_CHEAT */
+    bool in_field;      /* the event being raised lets scripts act */
     bool loading;
     uint32_t random;
     int log_lines;
@@ -138,6 +156,24 @@ static int api_listen(lua_State *L) {
     return 0;
 }
 
+static int api_page(lua_State *L) {
+    const char *title = luaL_checkstring(L, 1);
+    luaL_checktype(L, 2, LUA_TFUNCTION);
+    if (!s.loading) {
+        return luaL_error(L, "page must be outside of any handler");
+    }
+    if (s.page_count == MAX_PAGES) {
+        return luaL_error(L, "too many pages");
+    }
+    menu_page *page = &s.pages[s.page_count];
+    page->cheat = s.current;
+    snprintf(page->title, sizeof(page->title), "%s", title);
+    lua_settop(L, 2);
+    page->function = luaL_ref(L, LUA_REGISTRYINDEX);
+    ++s.page_count;
+    return 0;
+}
+
 static int listen_to_nothing(lua_State *L) {
     (void)L;
     return 0;
@@ -190,8 +226,15 @@ static int name_index(lua_State *L) {
         lua_pushstring(L, kj_name_of(table, (int)luaL_checkinteger(L, 2)));
         return 1;
     }
+    /* Settings are in lower case: item[option.l] with `l = bicycle`. */
     const char *name = luaL_checkstring(L, 2);
-    const int number = kj_name_find(table, name);
+    char upper[40];
+    size_t n = 0;
+    for (; name[n] != '\0' && n < sizeof(upper) - 1; ++n) {
+        upper[n] = (char)toupper((unsigned char)name[n]);
+    }
+    upper[n] = '\0';
+    const int number = name[n] == '\0' ? kj_name_find(table, upper) : -1;
     if (number < 0) {
         return luaL_error(L, "there is no %s called %s", table->lua_name, name);
     }
@@ -278,6 +321,9 @@ static int build_sandbox(lua_State *L) {
     lua_setfield(L, -2, "print");
     lua_pushcfunction(L, api_roll);
     lua_setfield(L, -2, "roll");
+
+    lua_pushcfunction(L, api_page);
+    lua_setfield(L, -2, "page");
 
     push_proxy(L, on_index, NULL, read_only);
     lua_setfield(L, -2, "on");
@@ -398,6 +444,11 @@ static void push_event(lua_State *L, const event_call *call) {
     }
 }
 
+/* The names cover all three games, but HeartGold and SoulSilver added items. */
+static int32_t last_item(void) {
+    return strcmp(s.game, "platinum") == 0 ? PLATINUM_LAST_ITEM : INT32_MAX;
+}
+
 /* The value on top of the stack as the game's number for `field`. */
 static int32_t check_answer(lua_State *L, const kj_event_field *field) {
     if (field->is_bool) {
@@ -435,6 +486,9 @@ static void read_answers(lua_State *L, int index, event_call *call) {
         }
         if (!field->writable) {
             luaL_error(L, "%s can't be changed", field->name);
+        }
+        if (strcmp(field->name, "item") == 0 && answer > last_item() && answer <= field->max) {
+            luaL_error(L, "Platinum has no item %d", (int)answer);
         }
         if (answer < field->min || answer > field->max) {
             luaL_error(L, "%s must be from %d to %d, not %d", field->name, (int)field->min,
@@ -511,6 +565,7 @@ int NitroPort_CheatEvent(NitroPortCheatEvent event, int *values, int count) {
     }
 
     int changed = 0;
+    s.in_field = info->field;
     for (int i = 0; i < s.handler_count; ++i) {
         const handler *listener = &s.handlers[i];
         if (listener->event != (int)event || s.scripts[listener->cheat].stopped) {
@@ -529,10 +584,79 @@ int NitroPort_CheatEvent(NitroPortCheatEvent event, int *values, int count) {
             values[v] = call.values[v];
         }
     }
+    s.in_field = false;
     if (info->quiet) {
         lua_gc(s.lua, LUA_GCCOLLECT);
     }
     return changed;
+}
+
+/* ------------------------------------------------------- pages in the menu */
+
+static const menu_page *find_page(int wanted) {
+    for (int i = 0; i < s.page_count; ++i) {
+        if (!s.scripts[s.pages[i].cheat].stopped && wanted-- == 0) {
+            return &s.pages[i];
+        }
+    }
+    return NULL;
+}
+
+int kj_scripts_page_count(void) {
+    int count = 0;
+    while (find_page(count) != NULL) {
+        ++count;
+    }
+    return count;
+}
+
+const char *kj_scripts_page_title(int page) {
+    return find_page(page)->title;
+}
+
+/* Copies item `index` of the row on top of the stack. */
+static void read_cell(lua_State *L, int index, char out[KJ_PAGE_TEXT]) {
+    if (lua_geti(L, -1, index) != LUA_TNIL) {
+        snprintf(out, KJ_PAGE_TEXT, "%s", luaL_tolstring(L, -1, NULL));
+        lua_pop(L, 1);
+    }
+    lua_pop(L, 1);
+}
+
+/* Runs in a protected call, with a page_call as its argument. */
+static int run_page(lua_State *L) {
+    page_call *call = lua_touserdata(L, 1);
+
+    lua_rawgeti(L, LUA_REGISTRYINDEX, call->page->function);
+    lua_sethook(L, out_of_steps, LUA_MASKCOUNT, EVENT_STEPS);
+    lua_call(L, 0, 1);
+    luaL_argexpected(L, lua_istable(L, -1), 1, "a table of rows");
+    while (call->count < call->max && lua_geti(L, 2, call->count + 1) != LUA_TNIL) {
+        kj_page_row *row = &call->rows[call->count++];
+        *row = (kj_page_row){0};
+        if (lua_istable(L, -1)) {
+            read_cell(L, 1, row->left);
+            read_cell(L, 2, row->right);
+        } else {
+            snprintf(row->left, sizeof(row->left), "%s", luaL_tolstring(L, -1, NULL));
+        }
+        lua_settop(L, 2);
+    }
+    return 0;
+}
+
+int kj_scripts_page_rows(int page, kj_page_row *rows, int max) {
+    page_call call = {.page = find_page(page), .rows = rows, .max = max};
+    if (call.page == NULL || s.current != NO_CHEAT) {
+        return 0;
+    }
+    const int cheat = call.page->cheat;
+    if (!protected_call(cheat, run_page, &call)) {
+        stop_script(cheat);
+        return 0;
+    }
+    lua_gc(s.lua, LUA_GCCOLLECT);
+    return call.count;
 }
 
 /* ---------------------------------------------------------------- lifetime */
@@ -582,6 +706,7 @@ bool kj_scripts_run(const char *name, const char *source, size_t length, const c
         .settings_length = settings_length,
     };
     const int handlers_before = s.handler_count;
+    const int pages_before = s.page_count;
     s.loading = true;
     const bool ok = protected_call(index, load_script, &load);
     s.loading = false;
@@ -589,6 +714,9 @@ bool kj_scripts_run(const char *name, const char *source, size_t length, const c
         /* Its handlers would otherwise use up the slots of the next scripts. */
         while (s.handler_count > handlers_before) {
             luaL_unref(s.lua, LUA_REGISTRYINDEX, s.handlers[--s.handler_count].function);
+        }
+        while (s.page_count > pages_before) {
+            luaL_unref(s.lua, LUA_REGISTRYINDEX, s.pages[--s.page_count].function);
         }
         stop_script(index);
     }
@@ -598,6 +726,10 @@ bool kj_scripts_run(const char *name, const char *source, size_t length, const c
                (unsigned)(s.heap.size / 1024));
     }
     return ok;
+}
+
+bool kj_scripts_in_field(void) {
+    return s.in_field;
 }
 
 bool kj_scripts_loading(void) {

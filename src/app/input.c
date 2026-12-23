@@ -8,6 +8,7 @@
 #include "app/input.h"
 
 #include "app/script.h"
+#include "app/speed.h"
 #include "runtime/kj_bridge.h"
 
 #include <3ds.h>
@@ -43,7 +44,7 @@ void kj_input_sample(void) {
         uint16_t keys, tx = 0, ty = 0;
         if (kj_script_input(s_vblank++, &keys, &touch, &tx, &ty)) {
             /* Scripted runs own input, including frames with no press. */
-            s_input.keys = keys;
+            s_input.keys = kj_speed_buttons(keys);
             s_input.touch = touch;
             s_input.touch_x = tx;
             s_input.touch_y = ty;
@@ -65,7 +66,7 @@ void kj_input_sample(void) {
     keys |= (held & KEY_L) ? DS_L : 0;
     keys |= (held & KEY_X) ? DS_X : 0;
     keys |= (held & KEY_Y) ? DS_Y : 0;
-    s_input.keys = keys;
+    s_input.keys = kj_speed_buttons(keys);
 
     if (held & KEY_TOUCH) {
         touchPosition t;

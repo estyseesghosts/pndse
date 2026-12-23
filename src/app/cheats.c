@@ -1,5 +1,6 @@
 /*
- * cheats.c: the list of cheats to turn on, read from the SD card at startup.
+ * cheats.c: the list of cheats to turn on, read from the SD card at startup
+ * and written again when the player changes it in the menu.
  *
  *   sdmc:/3ds/<port>/cheats/cheats.txt
  *       hm_without_move = on       a built-in switch
@@ -18,11 +19,12 @@
 #include "diagnostics/log.h"
 
 #include <ctype.h>
+#include <dirent.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
-#define CHEATS_MAX_FILE 4096
+#define CHEATS_MAX_FILE 8192
 #define SCRIPT_MAX_FILE (32 * 1024)
 
 static const char *const s_names[NITRO_PORT_CHEAT_COUNT] = {
@@ -35,6 +37,18 @@ static const char *const s_names[NITRO_PORT_CHEAT_COUNT] = {
     [NITRO_PORT_CHEAT_FAST_HEAL] = "fast_heal",
     [NITRO_PORT_CHEAT_SET_MODE] = "set_mode",
     [NITRO_PORT_CHEAT_TYPE_HINTS] = "type_hints",
+    [NITRO_PORT_CHEAT_REPEL_PROMPT] = "repel_prompt",
+    [NITRO_PORT_CHEAT_MENU] = "menu",
+    [NITRO_PORT_CHEAT_BIKE_ANYWHERE] = "bike_anywhere",
+    [NITRO_PORT_CHEAT_FLY_ANYWHERE] = "fly_anywhere",
+    [NITRO_PORT_CHEAT_LIGHT_CAVES] = "light_caves",
+    [NITRO_PORT_CHEAT_FAST_WALK] = "fast_walk",
+    [NITRO_PORT_CHEAT_FORGET_HMS] = "forget_hms",
+    [NITRO_PORT_CHEAT_FAST_FORWARD] = "fast_forward",
+    [NITRO_PORT_CHEAT_SKIP_SCENES] = "skip_scenes",
+    [NITRO_PORT_CHEAT_BATTLE_INFO] = "battle_info",
+    [NITRO_PORT_CHEAT_SAVE_BACKUPS] = "save_backups",
+    [NITRO_PORT_CHEAT_USE_ANOTHER] = "use_another",
 };
 
 _Static_assert(NITRO_PORT_CHEAT_COUNT <= 32, "the switches are kept in one 32-bit word");
@@ -43,6 +57,19 @@ _Static_assert(KJ_CHEATS_MAX <= KJ_SCRIPTS_MAX && KJ_CHEAT_NAME_MAX <= KJ_SCRIPT
 
 static uint32_t s_on;
 static bool s_paused;
+
+/* What kj_cheats_load was given, to do it again. */
+static struct {
+    char folder[200];
+    char game[16];
+    uint32_t seed;
+} s_source;
+
+/* The save the player is in, for scripts that start later. */
+static struct {
+    kj_state_key key;
+    bool known;
+} s_save;
 
 int NitroPort_Cheat(NitroPortCheat cheat) {
     return !s_paused && ((s_on >> cheat) & 1u) != 0;
@@ -152,8 +179,15 @@ void kj_cheats_load(const char *folder, const char *game, uint32_t seed) {
     size_t length = 0;
 
     s_on = 0;
+    NitroPort_CheatForget();
     kj_scripts_close();
     kj_state_close();
+    /* A reload passes these very strings. */
+    if (folder != s_source.folder) {
+        snprintf(s_source.folder, sizeof(s_source.folder), "%s", folder);
+        snprintf(s_source.game, sizeof(s_source.game), "%s", game);
+    }
+    s_source.seed = seed;
     snprintf(path, sizeof(path), "%s/cheats.txt", folder);
     char *text = read_file(path, CHEATS_MAX_FILE, &length);
     if (text == NULL) {
@@ -191,16 +225,163 @@ void kj_cheats_load(const char *folder, const char *game, uint32_t seed) {
     }
 }
 
+/* ------------------------------------------------------------ changing it */
+
+char *kj_cheats_edit(const char *text, size_t length, const char *name, bool on,
+                     size_t *new_length) {
+    kj_keyvalue_reader reader;
+    const char *key, *value, *old = NULL;
+    size_t key_n, value_n, old_n = 0;
+    const char *const word = on ? "on" : "off";
+
+    kj_keyvalue_init(&reader, text, length);
+    while (kj_keyvalue_next(&reader, &key, &key_n, &value, &value_n)) {
+        if (kj_keyvalue_equals(key, key_n, name) && (kj_keyvalue_equals(value, value_n, "on") ||
+                                                     kj_keyvalue_equals(value, value_n, "off"))) {
+            old = value;
+            old_n = value_n;
+        }
+    }
+
+    const size_t room = length + strlen(name) + 16;
+    char *out = malloc(room);
+    if (out == NULL) {
+        return NULL;
+    }
+    if (old != NULL) {
+        const size_t before = (size_t)(old - text);
+        const size_t after = length - before - old_n;
+        memcpy(out, text, before);
+        memcpy(out + before, word, strlen(word));
+        memcpy(out + before + strlen(word), old + old_n, after);
+        *new_length = before + strlen(word) + after;
+    } else {
+        const bool open_line = length > 0 && text[length - 1] != '\n';
+        memcpy(out, text, length);
+        const int added =
+            snprintf(out + length, room - length, "%s%s = %s\n", open_line ? "\n" : "", name, word);
+        *new_length = length + (size_t)added;
+    }
+    return out;
+}
+
+static bool in_list(const kj_cheats_list *list, const char *name) {
+    for (int i = 0; i < list->count; ++i) {
+        if (strcmp(list->cheats[i].name, name) == 0) {
+            return true;
+        }
+    }
+    return false;
+}
+
+static void add_scripts(kj_cheats_list *list) {
+    DIR *folder = opendir(s_source.folder);
+    if (folder == NULL) {
+        return;
+    }
+    const struct dirent *entry;
+    while ((entry = readdir(folder)) != NULL) {
+        char name[KJ_CHEAT_NAME_MAX + 1];
+        const char *dot = strrchr(entry->d_name, '.');
+        if (dot != NULL && kj_keyvalue_equals(dot, strlen(dot), ".lua") &&
+            read_name(entry->d_name, (size_t)(dot - entry->d_name), name) && !in_list(list, name)) {
+            set_in_list(list, name, false);
+        }
+    }
+    closedir(folder);
+}
+
+bool kj_cheats_list_all(kj_cheats_list *list) {
+    char path[256];
+    size_t length = 0;
+
+    memset(list, 0, sizeof(*list));
+    if (s_source.folder[0] == '\0') {
+        return false;
+    }
+    snprintf(path, sizeof(path), "%s/cheats.txt", s_source.folder);
+    char *text = read_file(path, CHEATS_MAX_FILE, &length);
+    if (text != NULL) {
+        kj_cheats_parse(text, length, list);
+        free(text);
+    }
+    for (int i = 0; i < NITRO_PORT_CHEAT_COUNT; ++i) {
+        if (!in_list(list, s_names[i])) {
+            set_in_list(list, s_names[i], false);
+        }
+    }
+    add_scripts(list);
+    return true;
+}
+
+/* The SD card can't replace a file in one step, so the new one is complete
+ * before the old one goes. */
+static bool replace_file(const char *path, const char *text, size_t length) {
+    char other[260];
+
+    snprintf(other, sizeof(other), "%s.new", path);
+    FILE *file = fopen(other, "wb");
+    if (file == NULL) {
+        return false;
+    }
+    const bool written = fwrite(text, 1, length, file) == length;
+    if (fclose(file) != 0 || !written) {
+        remove(other);
+        return false;
+    }
+    remove(path);
+    return rename(other, path) == 0;
+}
+
+static bool write_changes(const kj_cheats_list *changes) {
+    char path[256];
+    size_t length = 0;
+
+    snprintf(path, sizeof(path), "%s/cheats.txt", s_source.folder);
+    char *text = read_file(path, CHEATS_MAX_FILE, &length);
+    for (int i = 0; text != NULL && i < changes->count; ++i) {
+        char *edited =
+            kj_cheats_edit(text, length, changes->cheats[i].name, changes->cheats[i].on, &length);
+        free(text);
+        text = edited;
+    }
+    /* A longer file would not be read back. */
+    const bool ok = text != NULL && length <= CHEATS_MAX_FILE && replace_file(path, text, length);
+    free(text);
+    return ok;
+}
+
+static uint8_t s_kept[KJ_STATE_BYTES];
+
+bool kj_cheats_change(const kj_cheats_list *changes) {
+    if (!write_changes(changes)) {
+        kj_log("[cheats] the changes can't be written to cheats.txt");
+        return false;
+    }
+    const size_t length = kj_scripts_keep(s_kept, sizeof(s_kept));
+    kj_cheats_load(s_source.folder, s_source.game, s_source.seed);
+    if (length > 0) {
+        kj_scripts_restore(s_kept, length);
+    } else if (s_save.known) {
+        /* No script ran until now: what they knew is still on the card. */
+        NitroPort_CheatStateLoad(s_save.key.trainer, s_save.key.counter, s_save.key.checksum);
+    }
+    return true;
+}
+
+/* ------------------------------------------------------ what scripts keep */
+
 void NitroPort_CheatStateSave(unsigned int trainer, unsigned int counter, unsigned int checksum) {
-    static uint8_t bytes[KJ_STATE_BYTES];
     const kj_state_key key = {trainer, counter, checksum};
-    const size_t length = kj_scripts_keep(bytes, sizeof(bytes));
+    const size_t length = kj_scripts_keep(s_kept, sizeof(s_kept));
     const uint8_t *before;
     size_t before_length;
     /* An empty record matters only when it takes the place of a fuller one. */
     if (length > 0 || kj_state_find(&key, &before, &before_length) != KJ_STATE_NONE) {
-        kj_state_store(&key, bytes, length);
+        kj_state_store(&key, s_kept, length);
     }
+    s_save.key = key;
+    s_save.known = true;
 }
 
 void NitroPort_CheatStateLoad(unsigned int trainer, unsigned int counter, unsigned int checksum) {
@@ -214,8 +395,11 @@ void NitroPort_CheatStateLoad(unsigned int trainer, unsigned int counter, unsign
         kj_log("[cheats] this save is older than anything they remember; they start over");
     }
     kj_scripts_restore(bytes, length);
+    s_save.key = key;
+    s_save.known = true;
 }
 
 void NitroPort_CheatStateNew(void) {
+    s_save.known = false;
     kj_scripts_restore(NULL, 0);
 }

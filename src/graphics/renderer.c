@@ -19,6 +19,7 @@
 #include "app/app.h"
 #include "app/config.h"
 #include "app/script.h"
+#include "app/speed.h"
 #include "diagnostics/dump.h"
 #include "diagnostics/log.h"
 #include "diagnostics/perf.h"
@@ -89,10 +90,17 @@ static uint32_t s_held_presents; /* waited for the previous picture to be shown 
 static bool s_skipped_last; /* the previous publish skipped its picture */
 static bool s_skip_capture; /* committed before this picture's game work */
 
+/* A frame of the game is two V-blanks, so at 4x only every other one can be
+ * shown without waiting for the screen. */
+static bool fast_forward_skips(void) {
+    return kj_speed_now() > 2u && !s_skipped_last;
+}
+
 bool kj_ctr_capture_next_frame(void) {
     /* Coffeepot frame-pacing.md: skip building an unstarted picture, keep
      * the tick, never twice in a row. Scripts require every captured frame. */
-    s_skip_capture = kj_pacing_behind() >= 2u && !s_skipped_last && !kj_script_active();
+    s_skip_capture = (kj_pacing_behind() >= 2u && !s_skipped_last && !kj_script_active()) ||
+                     fast_forward_skips();
 #ifdef KJ_TEST_SKIP_CAPTURE
     /* Alternating dry ticks for scripted producer correctness QA. */
     s_skip_capture = !s_skipped_last;
@@ -255,8 +263,36 @@ static void renderer_prepare_frame(const present_frame *f) {
 }
 
 /* Engine A (and the 3D layer) is on the screen POWCNT1 says. */
+/* One arrow for 2x and two for 4x, in the corner of the upper screen. */
+static void draw_speed_marker(void) {
+    enum { LEFT = 8, TOP = 8, HALF = 7, STEP = 10, EDGE = 1 };
+    const uint32_t k_white = 0xFFFFFFFFu, k_black = 0xFF000000u;
+    const unsigned speed = kj_speed_now();
+    kj_g2d_rect rects[2 * 2 * (HALF + EDGE)];
+    int count = 0;
+
+    if (speed < 2u) {
+        return;
+    }
+    const int arrows = speed > 2u ? 2 : 1;
+    for (int pass = 0; pass < 2; ++pass) {
+        const int edge = pass == 0 ? EDGE : 0;
+        for (int arrow = 0; arrow < arrows; ++arrow) {
+            const int x = LEFT + arrow * STEP;
+            for (int column = -edge; column < HALF; ++column) {
+                const int height = HALF - (column > 0 ? column : 0) + edge;
+                rects[count++] =
+                    (kj_g2d_rect){x + column, TOP + HALF - height, x + column + 1 + edge,
+                                  TOP + HALF + height, pass == 0 ? k_black : k_white};
+            }
+        }
+    }
+    kj_g2d_fill_rects(KJ_SCREEN_TOP, rects, count);
+}
+
 static void renderer_draw_screens(const present_frame *f) {
     kj_screen_draw(KJ_SCREEN_TOP, f->top_engine, f->in);
+    draw_speed_marker();
     if (kj_port.draw_lower_screen == NULL || !kj_port.draw_lower_screen(f->in, f->top_engine ^ 1)) {
         kj_screen_draw(KJ_SCREEN_BOTTOM, f->top_engine ^ 1, f->in);
     }

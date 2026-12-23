@@ -5,6 +5,7 @@ Compiles the production port_card.c and port_save_import.c for the host with
 small NitroSDK stubs, then exercises NitroPort_SetSavePath against temporary
 files: new save creation, an existing valid image, an importable container,
 a missing parent, an unusable path, a failed reopen, and repeated calls.
+Then it makes, rotates and puts back save backups with port_save_backup.c.
 
 Run from the repository root: python tests/native/test_save_backend.py
 """
@@ -97,11 +98,33 @@ TEST_C = r"""
 #include <nitro.h>
 #include "port_platform.h"
 
+#include <nitro_port_cheats.h>
+#include <nitro_port_menu.h>
+#include <dirent.h>
+#include <time.h>
+
+void NitroPort_HandleCard(int tag, u32 data, BOOL err);
 BOOL NitroPort_SetSavePath(const char *path);
 
 static const size_t SAVE_BYTES = 512u * 1024u;
 
 CardCommon cardi_common;
+
+static int s_backups_on;
+static time_t s_now = 1766516400;
+
+int NitroPort_Cheat(NitroPortCheat cheat)
+{
+    return cheat == NITRO_PORT_CHEAT_SAVE_BACKUPS && s_backups_on;
+}
+
+time_t time(time_t *out)
+{
+    if (out != NULL) {
+        *out = s_now;
+    }
+    return s_now;
+}
 
 uint64_t NitroPortPlatform_Nanoseconds(void)
 {
@@ -266,8 +289,128 @@ static void test_reopen_after_failure(const char *root)
     printf("PASS a later SetSavePath recovers and NULL clears\n");
 }
 
+/* The game changes its save. An erase, because a write has a 32-bit address of
+ * the data, which a pointer here doesn't fit in. */
+static void game_erases(u32 offset)
+{
+    static CARDiCommandArg command;
+    command = (CARDiCommandArg){ .type = CARD_BACKUP_TYPE_FLASH_4MBITS,
+        .dst = offset, .len = 256 };
+    cardi_common.cmd = &command;
+    NitroPort_HandleCard(PXI_FIFO_TAG_FS, CARD_REQ_ERASE_SUBSECTOR_BACKUP, TRUE);
+    assert(command.result == CARD_RESULT_SUCCESS);
+}
+
+static int first_byte_of(const char *path)
+{
+    unsigned char *bytes = read_file(path, SAVE_BYTES);
+    const int first = bytes[0];
+    free(bytes);
+    return first;
+}
+
+static void test_backups(const char *root)
+{
+    char folder[1024], path[1024], name[32];
+    path_join(folder, sizeof(folder), root, "back");
+    mkdir(folder, 0777);
+    path_join(path, sizeof(path), folder, "platinum.sav");
+    assert(NitroPort_SetSavePath(path) == TRUE);
+    assert(NitroPort_BackupCount() == 0 && !NitroPort_BackupMake()); /* empty */
+
+    unsigned char *image = malloc(SAVE_BYTES);
+    assert(image != NULL);
+    memset(image, 1, SAVE_BYTES);
+    assert(NitroPort_SetSavePath(NULL) == TRUE);
+    write_file(path, image, SAVE_BYTES);
+    assert(NitroPort_SetSavePath(path) == TRUE);
+    assert(NitroPort_BackupMake() && NitroPort_BackupCount() == 1);
+    assert(!NitroPort_BackupMake()); /* the same minute */
+    NitroPort_BackupName(0, name, sizeof(name));
+    assert(strlen(name) == 16 && name[4] == '-' && name[13] == ':');
+    assert(!NitroPort_BackupIsAutomatic(0));
+
+    /* Someone else's files are not backups. */
+    path_join(folder, sizeof(folder), root, "back/backups/platinum-notes.sav");
+    write_file(folder, image, 16);
+    path_join(folder, sizeof(folder), root, "back/backups/soulsilver-20251223-1915.sav");
+    write_file(folder, image, 16);
+    assert(NitroPort_BackupCount() == 1);
+
+    /* Only the first change of a session makes one, and before the change. */
+    game_erases(4096);
+    assert(NitroPort_BackupCount() == 1); /* turned off */
+    s_backups_on = 1;
+    s_now += 60;
+    game_erases(0);
+    s_now += 60;
+    game_erases(8192);
+    assert(NitroPort_BackupCount() == 2 && NitroPort_BackupIsAutomatic(0));
+    assert(first_byte_of(path) == 0xFF);
+
+    /* Back to the oldest, and what was there is the newest backup now. */
+    s_now += 60;
+    assert(NitroPort_BackupPutBack(1));
+    assert(first_byte_of(path) == 1);
+    assert(NitroPort_BackupCount() == 3 && NitroPort_BackupIsAutomatic(0));
+    assert(!NitroPort_BackupPutBack(2)); /* can't back up twice in a minute */
+    s_now += 60;
+    assert(NitroPort_BackupPutBack(1) == TRUE && first_byte_of(path) == 1);
+    s_now += 60;
+    assert(NitroPort_BackupCount() == 4 && NitroPort_BackupPutBack(1));
+    assert(first_byte_of(path) == 0xFF);
+
+    /* A file of another size is refused and the save stays. */
+    path_join(folder, sizeof(folder), root, "back/backups/platinum-20990101-0000.sav");
+    write_file(folder, image, 16);
+    s_now += 60;
+    assert(NitroPort_BackupCount() == 6 && !NitroPort_BackupPutBack(0));
+    assert(first_byte_of(path) == 0xFF);
+    free(image);
+    printf("PASS backups are made, listed and put back\n");
+}
+
+/* A session is one run of the program, so this needs its own. */
+static void test_rotation(const char *root)
+{
+    char folder[1024], path[1024];
+    path_join(folder, sizeof(folder), root, "turn");
+    mkdir(folder, 0777);
+    path_join(path, sizeof(path), folder, "heartgold.sav");
+    path_join(folder, sizeof(folder), root, "turn/backups");
+    mkdir(folder, 0777);
+    unsigned char *image = calloc(1, SAVE_BYTES);
+    assert(image != NULL);
+    write_file(path, image, SAVE_BYTES);
+    for (int i = 0; i < 45; ++i) {
+        char leaf[64], full[1100];
+        snprintf(leaf, sizeof(leaf), "heartgold-200001%02d-12%02d%s.sav", i % 28 + 1, i,
+            i % 2 != 0 ? "-auto" : "");
+        path_join(full, sizeof(full), folder, leaf);
+        write_file(full, image, 16);
+    }
+    assert(NitroPort_SetSavePath(path) == TRUE);
+    assert(NitroPort_BackupCount() == 40); /* the newest 40 */
+    s_backups_on = 1;
+    game_erases(0);
+    int automatic = 0;
+    const int count = NitroPort_BackupCount();
+    for (int i = 0; i < count; ++i) {
+        automatic += NitroPort_BackupIsAutomatic(i);
+    }
+    /* The list was full, so the oldest few go next time. */
+    assert(NitroPort_BackupIsAutomatic(0) && automatic >= 5 && automatic <= 8);
+    assert(count - automatic == 23); /* the player's own are all there */
+    free(image);
+    printf("PASS old automatic backups go, the player's stay\n");
+}
+
 int main(int argc, char **argv)
 {
+    if (argc == 3) {
+        test_rotation(argv[1]);
+        return 0;
+    }
     assert(argc == 2);
     test_new_save(argv[1]);
     test_existing_valid(argv[1]);
@@ -275,6 +418,7 @@ int main(int argc, char **argv)
     test_missing_parent(argv[1]);
     test_unusable_path(argv[1]);
     test_reopen_after_failure(argv[1]);
+    test_backups(argv[1]);
     printf("PASS save backend: all cases\n");
     return 0;
 }
@@ -293,13 +437,17 @@ def main():
         args = [cc, "-std=gnu11", "-O1", "-g", "-Wall", "-Wextra",
                 "-I", tmp.as_posix(),
                 "-I", (ROOT / "src/compat/nitro/src").as_posix(),
+                "-idirafter", (ROOT / "src/compat/nitro/include").as_posix(),
                 (ROOT / "src/compat/nitro/src/port_card.c").as_posix(),
                 (ROOT / "src/compat/nitro/src/port_save_import.c").as_posix(),
+                (ROOT / "src/compat/nitro/src/port_save_backup.c").as_posix(),
                 (tmp / "test.c").as_posix(),
                 "-o", exe.as_posix()]
         subprocess.run(args, cwd=ROOT, check=True)
         with tempfile.TemporaryDirectory(prefix="pndse-save-data-") as data:
             subprocess.run([exe.as_posix(), data], cwd=ROOT, check=True)
+            subprocess.run([exe.as_posix(), data, "rotation"], cwd=ROOT,
+                           check=True)
 
 
 if __name__ == "__main__":

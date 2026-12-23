@@ -15,6 +15,7 @@
 #include "app/config.h"
 #include "app/input.h"
 #include "app/script.h"
+#include "app/speed.h"
 #include "audio/audio.h"
 #include "diagnostics/crash.h"
 #include "diagnostics/log.h"
@@ -120,6 +121,11 @@ bool kj_ctr_vblank(void) {
 #endif
     /* One emulated DS V-blank per physical top-screen V-blank, locked to
      * the real V-blank count. */
+    if (!kj_speed_waits()) { /* fast-forward: no screen refresh for this one */
+        ++s_vblank_count;
+        kj_perf_vblank_end();
+        return true;
+    }
     u32 real = real_vblanks();
     if (real > s_emulated + RESYNC_VBLANKS) {
         s_base += real - s_emulated - 1u;
