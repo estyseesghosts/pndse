@@ -24,7 +24,8 @@ import case_pool
 ROOT = Path(__file__).resolve().parents[2]
 CC = os.environ.get("CC", "gcc")
 SANITIZE = os.environ.get("KJ_SANITIZER_FLAGS",
-                          "-fsanitize=address,undefined -fno-omit-frame-pointer -g -O1").split()
+                          "-fsanitize=address,undefined -fno-sanitize-recover=all "
+                          "-fno-omit-frame-pointer -g -O1").split()
 BASE = ["-std=gnu11", "-Wall", "-Wextra", *SANITIZE]
 
 CASES = [

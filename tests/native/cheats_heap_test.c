@@ -9,7 +9,7 @@
 #define BLOCKS 200
 #define HEAP_SIZE 16384
 
-static _Alignas(8) uint8_t s_memory[HEAP_SIZE + 8];
+static _Alignas(max_align_t) uint8_t s_memory[HEAP_SIZE + 8];
 
 typedef struct {
     uint8_t *data;
@@ -49,7 +49,7 @@ int main(void) {
         b->fill = (uint8_t)step;
         if (size != 0) {
             assert(moved >= s_memory && moved + size <= s_memory + HEAP_SIZE);
-            assert(((uintptr_t)moved & 7) == 0);
+            assert((uintptr_t)moved % _Alignof(max_align_t) == 0);
             memset(moved, b->fill, size);
         }
     }

@@ -22,8 +22,8 @@ typedef struct {
 
 #define KJ_HEAP_NONE UINT32_MAX
 
-/* Manages `size` bytes at `base`, which must be 8-byte aligned and must outlive
- * the heap. The size is rounded down to a multiple of 8. */
+/* Manages `size` bytes at `base`, which must be aligned as malloc's blocks are
+ * and must outlive the heap. The size is rounded down to that alignment. */
 void kj_heap_init(kj_heap *heap, void *base, uint32_t size);
 
 /* Resizes `block` from `old_size` to `new_size` bytes and returns it, moved if

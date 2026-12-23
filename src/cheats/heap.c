@@ -13,7 +13,11 @@ typedef struct {
     uint32_t next;
 } free_block;
 
-#define GRAIN ((uint32_t)sizeof(free_block))
+/* Every block is a multiple of this, which keeps any type aligned: 8 bytes on
+ * the 3DS, 16 on a 64-bit computer. */
+#define GRAIN ((uint32_t) _Alignof(max_align_t))
+
+_Static_assert(sizeof(free_block) <= _Alignof(max_align_t), "a free block fits the smallest one");
 
 static free_block *block_at(const kj_heap *heap, uint32_t offset) {
     return (free_block *)(void *)(heap->base + offset);
