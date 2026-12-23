@@ -519,8 +519,8 @@ static void draw_batch_direct(const kj_g3_frame *f, const kj_g3_batch *b, bool t
  * return its length. 0: fewer than two fit, nothing was drawn (a batch is
  * never split). */
 static unsigned draw_joined(const kj_g3_frame *f, const kj_g3_batch **members, unsigned n,
-                        bool translucent, uint32_t disp3dcnt, uint32_t dbg, bool wbuffer,
-                        const kj_target *target, uint32_t *last_vp, float fix[4][4]) {
+                            bool translucent, uint32_t disp3dcnt, uint32_t dbg, bool wbuffer,
+                            const kj_target *target, uint32_t *last_vp, float fix[4][4]) {
     const kj_g3_batch *b0 = members[0];
     const unsigned cap = (b0->flags & KJ_G3_BATCH_LIT) ? KJ_G3_LIT_PALETTE : KJ_G3_PALETTE;
     kj_g3_matrix u[KJ_G3_PALETTE];
@@ -683,8 +683,8 @@ static void draw_pass(const kj_target *target, bool translucent_pass, uint32_t d
             members[n] = &f->batches[i + n];
             ++n;
         }
-        const bool may_join = !(dbg & (KJ_DEBUG_NO_JOIN |
-                                       ((b->flags & KJ_G3_BATCH_LIT) ? KJ_DEBUG_NO_JOIN_LIT : 0)));
+        const bool may_join =
+            !(dbg & (KJ_DEBUG_NO_JOIN | ((b->flags & KJ_G3_BATCH_LIT) ? KJ_DEBUG_NO_JOIN_LIT : 0)));
         for (unsigned start = 0; start < n;) {
             unsigned drawn = 0;
             if (may_join && n - start > 1) {

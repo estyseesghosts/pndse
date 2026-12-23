@@ -20,8 +20,8 @@
 #include <string.h>
 
 #define MANIFEST_MAX_BYTES (2u * 1024u * 1024u)
-#define PORT_CARD_READ_START_CYCLES 3351u   /* ~100 us */
-#define PORT_CARD_CYCLES_PER_BYTE   16u     /* ~2 MB/s */
+#define PORT_CARD_READ_START_CYCLES 3351u /* ~100 us */
+#define PORT_CARD_CYCLES_PER_BYTE 16u     /* ~2 MB/s */
 #define PATH_MAX_BYTES 1024u
 
 typedef struct {
@@ -34,16 +34,18 @@ static Pak *sPak;
 static RomPath *sPaths;
 static size_t sPathCount;
 
-static void free_paths(RomPath *paths, size_t count)
-{
+static void free_paths(RomPath *paths, size_t count) {
     size_t i;
-    if (!paths) return;
-    for (i = 0; i < count; ++i) free(paths[i].path);
+    if (!paths) {
+        return;
+    }
+    for (i = 0; i < count; ++i) {
+        free(paths[i].path);
+    }
     free(paths);
 }
 
-void NitroPort_ClosePak(void)
-{
+void NitroPort_ClosePak(void) {
     pak_close(sPak);
     sPak = NULL;
     free_paths(sPaths, sPathCount);
@@ -51,40 +53,46 @@ void NitroPort_ClosePak(void)
     sPathCount = 0;
 }
 
-BOOL NitroPort_IsPakOpen(void)
-{
+BOOL NitroPort_IsPakOpen(void) {
     return sPak != NULL ? TRUE : FALSE;
 }
 
-static const char *space(const char *p)
-{
-    while (*p == ' ' || *p == '\t' || *p == '\r' || *p == '\n') ++p;
+static const char *space(const char *p) {
+    while (*p == ' ' || *p == '\t' || *p == '\r' || *p == '\n') {
+        ++p;
+    }
     return p;
 }
 
-static int expect(const char **p, char ch)
-{
+static int expect(const char **p, char ch) {
     *p = space(*p);
-    if (**p != ch) return 0;
+    if (**p != ch) {
+        return 0;
+    }
     ++*p;
     return 1;
 }
 
 /* Parse only JSON strings representable as ASCII paths/keys, as generated
  * by the builder. Escaped ASCII and \u00XX escapes are handled as well. */
-static int parse_string(const char **p, char **out)
-{
+static int parse_string(const char **p, char **out) {
     char *buf;
     size_t len = 0;
     const char *s;
-    if (!expect(p, '"')) return 0;
+    if (!expect(p, '"')) {
+        return 0;
+    }
     s = *p;
     buf = (char *)malloc(PATH_MAX_BYTES + 1);
-    if (!buf) return 0;
+    if (!buf) {
+        return 0;
+    }
     while (*s && *s != '"') {
         unsigned int c = (unsigned char)*s++;
         if (c == '\\') {
-            if (!*s) goto invalid;
+            if (!*s) {
+                goto invalid;
+            }
             c = (unsigned char)*s++;
             if (c == '"' || c == '\\' || c == '/') {
                 /* literal escaped character */
@@ -93,22 +101,33 @@ static int parse_string(const char **p, char **out)
                 c = 0;
                 for (n = 0; n < 4; ++n) {
                     unsigned int digit;
-                    if (!*s) goto invalid;
+                    if (!*s) {
+                        goto invalid;
+                    }
                     digit = (unsigned char)*s++;
-                    if (digit >= '0' && digit <= '9') digit -= '0';
-                    else if (digit >= 'a' && digit <= 'f') digit = digit - 'a' + 10;
-                    else if (digit >= 'A' && digit <= 'F') digit = digit - 'A' + 10;
-                    else goto invalid;
+                    if (digit >= '0' && digit <= '9') {
+                        digit -= '0';
+                    } else if (digit >= 'a' && digit <= 'f') {
+                        digit = digit - 'a' + 10;
+                    } else if (digit >= 'A' && digit <= 'F') {
+                        digit = digit - 'A' + 10;
+                    } else {
+                        goto invalid;
+                    }
                     c = (c << 4) | digit;
                 }
             } else {
                 goto invalid;
             }
         }
-        if (c < 32 || c > 127 || len >= PATH_MAX_BYTES) goto invalid;
+        if (c < 32 || c > 127 || len >= PATH_MAX_BYTES) {
+            goto invalid;
+        }
         buf[len++] = (char)c;
     }
-    if (*s != '"') goto invalid;
+    if (*s != '"') {
+        goto invalid;
+    }
     buf[len] = '\0';
     *p = s + 1;
     *out = buf;
@@ -118,46 +137,61 @@ invalid:
     return 0;
 }
 
-static int parse_u32(const char **p, u32 *out)
-{
+static int parse_u32(const char **p, u32 *out) {
     unsigned long long value = 0;
     const char *s = space(*p);
-    if (*s < '0' || *s > '9') return 0;
-    if (*s == '0' && s[1] >= '0' && s[1] <= '9') return 0;
+    if (*s < '0' || *s > '9') {
+        return 0;
+    }
+    if (*s == '0' && s[1] >= '0' && s[1] <= '9') {
+        return 0;
+    }
     do {
         value = value * 10 + (unsigned int)(*s++ - '0');
-        if (value > UINT32_MAX) return 0;
+        if (value > UINT32_MAX) {
+            return 0;
+        }
     } while (*s >= '0' && *s <= '9');
     *out = (u32)value;
     *p = s;
     return 1;
 }
 
-static int safe_path(const char *path)
-{
+static int safe_path(const char *path) {
     const char *p = path;
-    if (!*p || *p == '/' || *p == '\\') return 0;
+    if (!*p || *p == '/' || *p == '\\') {
+        return 0;
+    }
     while (*p) {
         const char *component = p;
         size_t len;
         while (*p && *p != '/') {
-            if (*p == '\\' || *p == ':' || (unsigned char)*p < 32) return 0;
+            if (*p == '\\' || *p == ':' || (unsigned char)*p < 32) {
+                return 0;
+            }
             ++p;
         }
         len = (size_t)(p - component);
         if (len == 0 || (len == 1 && component[0] == '.') ||
-            (len == 2 && component[0] == '.' && component[1] == '.')) return 0;
-        if (*p == '/') ++p;
-        if (*p == '\0' && p[-1] == '/') return 0;
+            (len == 2 && component[0] == '.' && component[1] == '.')) {
+            return 0;
+        }
+        if (*p == '/') {
+            ++p;
+        }
+        if (*p == '\0' && p[-1] == '/') {
+            return 0;
+        }
     }
     return 1;
 }
 
-static int parse_entry(const char **p, RomPath *out)
-{
+static int parse_entry(const char **p, RomPath *out) {
     unsigned int fields = 0;
     memset(out, 0, sizeof(*out));
-    if (!expect(p, '{')) return 0;
+    if (!expect(p, '{')) {
+        return 0;
+    }
     do {
         char *key = NULL;
         if (!parse_string(p, &key) || !expect(p, ':')) {
@@ -166,42 +200,61 @@ static int parse_entry(const char **p, RomPath *out)
         }
         if (strcmp(key, "id") == 0 && !(fields & 1u)) {
             fields |= 1u;
-            if (!parse_u32(p, &out->id)) { free(key); return 0; }
+            if (!parse_u32(p, &out->id)) {
+                free(key);
+                return 0;
+            }
         } else if (strcmp(key, "path") == 0 && !(fields & 2u)) {
             fields |= 2u;
-            if (!parse_string(p, &out->path)) { free(key); return 0; }
+            if (!parse_string(p, &out->path)) {
+                free(key);
+                return 0;
+            }
         } else if (strcmp(key, "size") == 0 && !(fields & 4u)) {
             fields |= 4u;
-            if (!parse_u32(p, &out->size)) { free(key); return 0; }
+            if (!parse_u32(p, &out->size)) {
+                free(key);
+                return 0;
+            }
         } else {
             free(key);
             return 0;
         }
         free(key);
         *p = space(*p);
-        if (**p != ',') break;
+        if (**p != ',') {
+            break;
+        }
         ++*p;
     } while (1);
     return fields == 7u && expect(p, '}') && safe_path(out->path);
 }
 
-static int equal_path(const char *candidate, const char *wanted)
-{
-    while (*wanted == '/' || *wanted == '\\') ++wanted;
+static int equal_path(const char *candidate, const char *wanted) {
+    while (*wanted == '/' || *wanted == '\\') {
+        ++wanted;
+    }
     while (*candidate && *wanted) {
         unsigned int a = (unsigned char)*candidate++;
         unsigned int b = (unsigned char)*wanted++;
-        if (b == '\\') b = '/';
-        if (a >= 'A' && a <= 'Z') a += 'a' - 'A';
-        if (b >= 'A' && b <= 'Z') b += 'a' - 'A';
-        if (a != b) return 0;
+        if (b == '\\') {
+            b = '/';
+        }
+        if (a >= 'A' && a <= 'Z') {
+            a += 'a' - 'A';
+        }
+        if (b >= 'A' && b <= 'Z') {
+            b += 'a' - 'A';
+        }
+        if (a != b) {
+            return 0;
+        }
     }
     return !*candidate && !*wanted;
 }
 
-static PakResult load_paths(const char *manifest_path, Pak *pak,
-                            RomPath **out_paths, size_t *out_count)
-{
+static PakResult load_paths(const char *manifest_path, Pak *pak, RomPath **out_paths,
+                            size_t *out_count) {
     FILE *file;
     char *json = NULL;
     long length;
@@ -213,12 +266,18 @@ static PakResult load_paths(const char *manifest_path, Pak *pak,
     *out_paths = NULL;
     *out_count = 0;
     file = fopen(manifest_path, "rb");
-    if (!file) return PAK_ERR_IO;
+    if (!file) {
+        return PAK_ERR_IO;
+    }
     if (fseek(file, 0, SEEK_END) || (length = ftell(file)) < 0 ||
-        (unsigned long)length > MANIFEST_MAX_BYTES ||
-        fseek(file, 0, SEEK_SET)) goto done;
+        (unsigned long)length > MANIFEST_MAX_BYTES || fseek(file, 0, SEEK_SET)) {
+        goto done;
+    }
     json = (char *)malloc((size_t)length + 1u);
-    if (!json) { result = PAK_ERR_MEMORY; goto done; }
+    if (!json) {
+        result = PAK_ERR_MEMORY;
+        goto done;
+    }
     if (fread(json, 1, (size_t)length, file) != (size_t)length) {
         result = PAK_ERR_IO;
         goto done;
@@ -228,9 +287,13 @@ static PakResult load_paths(const char *manifest_path, Pak *pak,
     /* The builder writes a top-level "files" array; look only for that
      * literal field and validate every object, not arbitrary text lines. */
     p = strstr(json, "\"files\"");
-    if (!p) goto done;
+    if (!p) {
+        goto done;
+    }
     p += sizeof("\"files\"") - 1;
-    if (!expect(&p, ':') || !expect(&p, '[')) goto done;
+    if (!expect(&p, ':') || !expect(&p, '[')) {
+        goto done;
+    }
     p = space(p);
     while (*p != ']') {
         RomPath entry;
@@ -267,10 +330,16 @@ static PakResult load_paths(const char *manifest_path, Pak *pak,
         }
         paths[count++] = entry;
         p = space(p);
-        if (*p == ']') break;
-        if (!expect(&p, ',')) goto done;
+        if (*p == ']') {
+            break;
+        }
+        if (!expect(&p, ',')) {
+            goto done;
+        }
     }
-    if (!expect(&p, ']')) goto done;
+    if (!expect(&p, ']')) {
+        goto done;
+    }
     result = PAK_OK;
     *out_paths = paths;
     *out_count = count;
@@ -286,22 +355,24 @@ done:
 /* A file the game asked for isn't in the pack: with a pack made from the
  * game's own cartridge that shouldn't happen, so say which. Weak: a
  * program can stop there instead. */
-__attribute__((weak)) void NitroPort_FileMissing(const char *path)
-{
+__attribute__((weak)) void NitroPort_FileMissing(const char *path) {
     NitroPort_Log("[nitro] the game asked for a file that isn't in the data pack: %s", path);
 }
 
 PakResult NitroPort_OpenPak(const char *pak_path, const char *manifest_path,
-                            const char *expected_build_id)
-{
+                            const char *expected_build_id) {
     Pak *pak = NULL;
     RomPath *paths = NULL;
     size_t count = 0;
     PakResult result;
-    if (!manifest_path) return PAK_ERR_ARGUMENT;
+    if (!manifest_path) {
+        return PAK_ERR_ARGUMENT;
+    }
     /* Keep the old pack on failure, so a typo cannot break a working mount. */
     result = pak_open(pak_path, expected_build_id, &pak);
-    if (result != PAK_OK) return result;
+    if (result != PAK_OK) {
+        return result;
+    }
     result = load_paths(manifest_path, pak, &paths, &count);
     if (result != PAK_OK) {
         pak_close(pak);
@@ -317,8 +388,7 @@ PakResult NitroPort_OpenPak(const char *pak_path, const char *manifest_path,
 /* The port's own files in the pack (docs/PAK_FORMAT.md, "The port's own
  * files": the follower Pokémon's sprites), at IDs no NitroFS file has: the
  * size of one (0: not in the pack), and its bytes [offset, offset + size). */
-uint32_t NitroPort_PakOwnFileSize(uint32_t id)
-{
+uint32_t NitroPort_PakOwnFileSize(uint32_t id) {
     uint32_t size = 0;
 
     if (sPak == NULL || pak_find(sPak, id, &size) != PAK_OK) {
@@ -327,8 +397,7 @@ uint32_t NitroPort_PakOwnFileSize(uint32_t id)
     return size;
 }
 
-BOOL NitroPort_PakOwnFileRead(uint32_t id, uint32_t offset, void *dest, uint32_t size)
-{
+BOOL NitroPort_PakOwnFileRead(uint32_t id, uint32_t offset, void *dest, uint32_t size) {
     uint32_t total = NitroPort_PakOwnFileSize(id);
 
     if (total == 0 || offset > total || size > total - offset) {
@@ -343,26 +412,34 @@ BOOL NitroPort_PakOwnFileRead(uint32_t id, uint32_t offset, void *dest, uint32_t
 static uint32_t sStatReads;
 static uint64_t sStatBytes, sStatNanos;
 
-void NitroPort_FsReadStats(uint32_t *reads, uint64_t *bytes, uint64_t *micros)
-{
-    if (reads) *reads = sStatReads;
-    if (bytes) *bytes = sStatBytes;
-    if (micros) *micros = sStatNanos / 1000u;
+void NitroPort_FsReadStats(uint32_t *reads, uint64_t *bytes, uint64_t *micros) {
+    if (reads) {
+        *reads = sStatReads;
+    }
+    if (bytes) {
+        *bytes = sStatBytes;
+    }
+    if (micros) {
+        *micros = sStatNanos / 1000u;
+    }
 }
 
-FSResult NitroPort_PakArchiveProc(FSFile *file, FSCommandType command)
-{
+FSResult NitroPort_PakArchiveProc(FSFile *file, FSCommandType command) {
     size_t i;
     u32 size;
     if (command == FS_COMMAND_ACTIVATE || command == FS_COMMAND_IDLE ||
-        command == FS_COMMAND_SUSPEND || command == FS_COMMAND_RESUME)
+        command == FS_COMMAND_SUSPEND || command == FS_COMMAND_RESUME) {
         return FS_RESULT_SUCCESS;
-    if (!sPak || !file) return FS_RESULT_FAILURE;
+    }
+    if (!sPak || !file) {
+        return FS_RESULT_FAILURE;
+    }
     switch (command) {
     case FS_COMMAND_FINDPATH:
-        if (file->arg.findpath.find_directory ||
-            !file->arg.findpath.path || !file->arg.findpath.result.file)
+        if (file->arg.findpath.find_directory || !file->arg.findpath.path ||
+            !file->arg.findpath.result.file) {
             return FS_RESULT_FAILURE;
+        }
         for (i = 0; i < sPathCount; ++i) {
             if (equal_path(sPaths[i].path, file->arg.findpath.path)) {
                 file->arg.findpath.result.file->arc = file->arc;
@@ -373,8 +450,9 @@ FSResult NitroPort_PakArchiveProc(FSFile *file, FSCommandType command)
         NitroPort_FileMissing(file->arg.findpath.path);
         return FS_RESULT_FAILURE;
     case FS_COMMAND_OPENFILEFAST:
-        if (pak_find(sPak, file->arg.openfilefast.id.file_id, &size) != PAK_OK)
+        if (pak_find(sPak, file->arg.openfilefast.id.file_id, &size) != PAK_OK) {
             return FS_RESULT_FAILURE;
+        }
         file->prop.file.own_id = file->arg.openfilefast.id.file_id;
         file->prop.file.top = 0;
         file->prop.file.pos = 0;
@@ -384,14 +462,15 @@ FSResult NitroPort_PakArchiveProc(FSFile *file, FSCommandType command)
         u32 position = file->prop.file.pos;
         u32 length = file->arg.readfile.len;
         u64 start = NitroPortPlatform_Nanoseconds();
-        PakResult read = pak_read(sPak, file->prop.file.own_id, position,
-                                  file->arg.readfile.dst, length);
+        PakResult read =
+            pak_read(sPak, file->prop.file.own_id, position, file->arg.readfile.dst, length);
         NitroPort_MemoryWritten(file->arg.readfile.dst, length);
         sStatNanos += NitroPortPlatform_Nanoseconds() - start;
         sStatReads++;
         sStatBytes += length;
-        if (read != PAK_OK)
+        if (read != PAK_OK) {
             return FS_RESULT_FAILURE;
+        }
         file->prop.file.pos = position + length;
         /* The DS card takes its time: about 2 MB/s (16 bus cycles a byte)
          * after ~100 us to start a read. An estimate; what matters is that

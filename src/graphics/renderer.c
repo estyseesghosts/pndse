@@ -256,8 +256,7 @@ static void renderer_prepare_frame(const present_frame *f) {
 /* Engine A (and the 3D layer) is on the screen POWCNT1 says. */
 static void renderer_draw_screens(const present_frame *f) {
     kj_screen_draw(KJ_SCREEN_TOP, f->top_engine, f->in);
-    if (kj_port.draw_lower_screen == NULL ||
-        !kj_port.draw_lower_screen(f->in, f->top_engine ^ 1)) {
+    if (kj_port.draw_lower_screen == NULL || !kj_port.draw_lower_screen(f->in, f->top_engine ^ 1)) {
         kj_screen_draw(KJ_SCREEN_BOTTOM, f->top_engine ^ 1, f->in);
     }
 }

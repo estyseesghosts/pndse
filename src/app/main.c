@@ -163,8 +163,9 @@ static void restore_forwarder_loader(int argc, char **argv) {
             unsigned long long tid = strtoull(value, &end, 16);
             s64 version;
             if (*value && *end == '\0' && tid &&
-                R_SUCCEEDED(svcGetSystemInfo(&version, 0x10000, 0)))
+                R_SUCCEEDED(svcGetSystemInfo(&version, 0x10000, 0))) {
                 *(volatile u64 *)(OS_SHAREDCFG_VADDR + 0x808) = (u64)tid;
+            }
             break;
         }
     }

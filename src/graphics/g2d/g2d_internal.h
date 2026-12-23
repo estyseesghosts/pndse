@@ -211,8 +211,7 @@ uint32_t kj_g2d_objs(const kj_g2d_span *c, int prio, bool semi, kj_g2d_run *out)
 /* A text BG's edge tiles stretched over the side bands, into `v` (room for
  * `cap` quads). Returns the quad count; sets *incomplete when a tile found
  * no atlas slot. */
-uint32_t kj_g2d_edge_bands(const kj_g2d_span *c, int bg, kj_v2d *v, uint32_t cap,
-                           bool *incomplete);
+uint32_t kj_g2d_edge_bands(const kj_g2d_span *c, int bg, kj_v2d *v, uint32_t cap, bool *incomplete);
 
 /* Reset the per-engine palette snapshots. Called from kj_g2d_init. */
 void kj_g2d_layers_reset(void);

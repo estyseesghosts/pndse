@@ -41,8 +41,7 @@ PakResult pak_find(const Pak *pak, uint32_t file_id, uint32_t *out_size);
 /* Read len bytes at a file-relative offset. len==0 is permitted, even if
  * buf==NULL; nonzero reads require a valid buffer. Never reads past a file.
  */
-PakResult pak_read(Pak *pak, uint32_t file_id, uint32_t offset,
-                   void *buf, size_t len);
+PakResult pak_read(Pak *pak, uint32_t file_id, uint32_t offset, void *buf, size_t len);
 
 /* Accepts NULL. */
 void pak_close(Pak *pak);

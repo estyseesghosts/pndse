@@ -58,13 +58,11 @@ static const char *const sTagNames[PXI_MAX_FIFO_TAG] = {
     [PXI_FIFO_TAG_CTRDG_PHI] = "ARM7 service: GBA cartridge (PHI)",
 };
 
-void PXI_Init(void)
-{
+void PXI_Init(void) {
     PXI_InitFifo();
 }
 
-void PXI_InitFifo(void)
-{
+void PXI_InitFifo(void) {
     OSSystemWork *p = OS_GetSystemWork();
     OSIntrMode enabled = OS_DisableInterrupts();
 
@@ -89,8 +87,7 @@ void PXI_InitFifo(void)
     (void)OS_RestoreInterrupts(enabled);
 }
 
-void PXI_SetFifoRecvCallback(int fifotag, PXIFifoCallback callback)
-{
+void PXI_SetFifoRecvCallback(int fifotag, PXIFifoCallback callback) {
     OSSystemWork *p = OS_GetSystemWork();
     OSIntrMode enabled = OS_DisableInterrupts();
 
@@ -103,21 +100,18 @@ void PXI_SetFifoRecvCallback(int fifotag, PXIFifoCallback callback)
     (void)OS_RestoreInterrupts(enabled);
 }
 
-BOOL PXI_IsCallbackReady(int fifotag, PXIProc proc)
-{
+BOOL PXI_IsCallbackReady(int fifotag, PXIProc proc) {
     OSSystemWork *p = OS_GetSystemWork();
 
     return (p->pxiHandleChecker[proc] & (1UL << fifotag)) ? TRUE : FALSE;
 }
 
-void PXI_SetFifoSendCallback(PXIFifoEmtpyCallback callback)
-{
+void PXI_SetFifoSendCallback(PXIFifoEmtpyCallback callback) {
     /* Our FIFO is never full, so "space available" never needs signalling. */
     (void)callback;
 }
 
-int PXI_SendWordByFifo(int fifotag, u32 data, BOOL err)
-{
+int PXI_SendWordByFifo(int fifotag, u32 data, BOOL err) {
     if (fifotag < 0 || fifotag >= PXI_MAX_FIFO_TAG) {
         return PXI_FIFO_FAIL_SEND_ERR;
     }
@@ -129,8 +123,7 @@ int PXI_SendWordByFifo(int fifotag, u32 data, BOOL err)
     return PXI_FIFO_SUCCESS;
 }
 
-void PXIi_HandlerRecvFifoNotEmpty(void)
-{
+void PXIi_HandlerRecvFifoNotEmpty(void) {
     /* The FIFO-receive interrupt: hand every waiting message to its tag's
      * callback, in arrival order. */
     for (;;) {
@@ -156,15 +149,13 @@ void PXIi_HandlerRecvFifoNotEmpty(void)
 
 /* ------------------------------------------------------- port side */
 
-void NitroPort_SetArm7Handler(int tag, NitroPortArm7Handler handler)
-{
+void NitroPort_SetArm7Handler(int tag, NitroPortArm7Handler handler) {
     if (tag >= 0 && tag < PXI_MAX_FIFO_TAG) {
         sArm7Handlers[tag] = handler;
     }
 }
 
-void NitroPort_Arm7Reply(int tag, u32 data, BOOL err)
-{
+void NitroPort_Arm7Reply(int tag, u32 data, BOOL err) {
     PXIFifoMessage msg;
     OSIntrMode enabled;
 

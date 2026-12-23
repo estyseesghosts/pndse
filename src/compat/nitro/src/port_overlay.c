@@ -43,8 +43,7 @@ static BOOL *sLoaded;
  * its answer until it changes). */
 static uint32_t sSerial;
 
-void NitroPort_SetOverlays(const NitroPortOverlay *overlays, u32 count)
-{
+void NitroPort_SetOverlays(const NitroPortOverlay *overlays, u32 count) {
     u32 i;
 
     free(sInitialData);
@@ -78,18 +77,15 @@ void NitroPort_SetOverlays(const NitroPortOverlay *overlays, u32 count)
     __atomic_add_fetch(&sSerial, 1, __ATOMIC_RELEASE);
 }
 
-u32 NitroPort_OverlayCount(void)
-{
+u32 NitroPort_OverlayCount(void) {
     return sCount;
 }
 
-BOOL NitroPort_IsOverlayLoaded(u32 id)
-{
+BOOL NitroPort_IsOverlayLoaded(u32 id) {
     return id < sCount && sLoaded[id];
 }
 
-int NitroPort_OverlayLoadedNamed(const char *name)
-{
+int NitroPort_OverlayLoadedNamed(const char *name) {
     u32 i;
 
     for (i = 0; i < sCount; i++) {
@@ -100,8 +96,7 @@ int NitroPort_OverlayLoadedNamed(const char *name)
     return 0;
 }
 
-static u32 LabelAddress(u32 id)
-{
+static u32 LabelAddress(u32 id) {
     switch (sOverlays[id].region) {
     case NITRO_PORT_OVERLAY_ITCM:
         return HW_ITCM;
@@ -114,15 +109,14 @@ static u32 LabelAddress(u32 id)
     }
 }
 
-BOOL NitroPort_OverlayInfo(FSOverlayInfo *p_ovi, MIProcessor target, FSOverlayID id)
-{
+BOOL NitroPort_OverlayInfo(FSOverlayInfo *p_ovi, MIProcessor target, FSOverlayID id) {
     if (target != MI_PROCESSOR_ARM9 || id >= sCount) {
         return FALSE;
     }
     memset(p_ovi, 0, sizeof(*p_ovi));
     p_ovi->header.id = id;
     p_ovi->header.ram_address = (u8 *)(uintptr_t)LabelAddress(id);
-    p_ovi->header.ram_size = 0x100;   /* any size under 1 MB keeps them apart */
+    p_ovi->header.ram_size = 0x100; /* any size under 1 MB keeps them apart */
     p_ovi->header.bss_size = 0;
     p_ovi->header.file_id = id;
     if (sOverlays[id].sinitEnd > sOverlays[id].sinitStart) {
@@ -133,8 +127,7 @@ BOOL NitroPort_OverlayInfo(FSOverlayInfo *p_ovi, MIProcessor target, FSOverlayID
     return TRUE;
 }
 
-void NitroPort_OverlayClearBss(const FSOverlayInfo *p_ovi)
-{
+void NitroPort_OverlayClearBss(const FSOverlayInfo *p_ovi) {
     const NitroPortOverlay *o;
 
     if (p_ovi->header.id >= sCount) {
@@ -147,8 +140,7 @@ void NitroPort_OverlayClearBss(const FSOverlayInfo *p_ovi)
     }
 }
 
-BOOL NitroPort_OverlayLoadImage(const FSOverlayInfo *p_ovi)
-{
+BOOL NitroPort_OverlayLoadImage(const FSOverlayInfo *p_ovi) {
     u32 id = p_ovi->header.id;
     const NitroPortOverlay *o;
 
@@ -167,8 +159,7 @@ BOOL NitroPort_OverlayLoadImage(const FSOverlayInfo *p_ovi)
     return TRUE;
 }
 
-void NitroPort_OverlayUnloaded(const FSOverlayInfo *p_ovi)
-{
+void NitroPort_OverlayUnloaded(const FSOverlayInfo *p_ovi) {
     u32 id = p_ovi->header.id;
 
     if (id < sCount) {
@@ -177,7 +168,6 @@ void NitroPort_OverlayUnloaded(const FSOverlayInfo *p_ovi)
     }
 }
 
-uint32_t NitroPort_OverlaySerial(void)
-{
+uint32_t NitroPort_OverlaySerial(void) {
     return __atomic_load_n(&sSerial, __ATOMIC_ACQUIRE);
 }

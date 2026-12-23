@@ -17,11 +17,11 @@
 #define SOUND_CLOCK 16756991ull
 #define PHASE_ONE (1ull << 32)
 #define CHANNEL_BASE(ch) (0x400u + (unsigned)(ch) * 16u)
-#define REG_CNT     0u
-#define REG_SAD     4u
-#define REG_TIMER   8u
-#define REG_LOOP    10u
-#define REG_LENGTH  12u
+#define REG_CNT 0u
+#define REG_SAD 4u
+#define REG_TIMER 8u
+#define REG_LOOP 10u
+#define REG_LENGTH 12u
 
 #ifdef NITRO_SOUND_STATS
 /* Test-only frame hook (sdat_render): the mixer runs one frame per block, so
@@ -32,9 +32,19 @@ static NitroSoundFrameFn sFrameFn;
 static void *sFrameArg;
 static NitroSoundFrame sFrame;
 static uint32_t sFrameIndex;
-#define STATS_EVENT(channel, bit) do { if (sFrameFn) sFrame.event[(channel)] |= (uint8_t)(bit); } while (0)
+#define STATS_EVENT(channel, bit)                                                                  \
+    do {                                                                                           \
+        if (sFrameFn) {                                                                            \
+            sFrame.event[(channel)] |= (uint8_t)(bit);                                             \
+        }                                                                                          \
+    } while (0)
 #define STATS_CHANNEL_OF(base) (((base) - 0x400u) / 16u)
-#define STATS_TAP(c, i, v) do { if ((c)->tap) (c)->tap[(i)] = (v); } while (0)
+#define STATS_TAP(c, i, v)                                                                         \
+    do {                                                                                           \
+        if ((c)->tap) {                                                                            \
+            (c)->tap[(i)] = (v);                                                                   \
+        }                                                                                          \
+    } while (0)
 #else
 /* Frames per block. port_snd.c mixes in stretches up to the next sequencer
  * tick, 170-171 frames; a 192-frame block takes a whole stretch at once
@@ -52,7 +62,6 @@ static uint32_t sFrameIndex;
 #define STATS_CHANNEL_OF(base) 0u
 #define STATS_TAP(c, i, v) ((void)0)
 #endif
-
 
 #ifndef HGSS_PROFILE_OFF
 /*
@@ -85,11 +94,19 @@ static unsigned sProfSources;
 static uint64_t sProfSourceTotalBytes;
 static unsigned sProfSourceOverflow;
 #define PROF_NOW() (sProfTiming ? sProfClock() : 0u)
-#define PROF_ADD(stage, start) do { if (sProfTiming) sProfStage[(stage)] += sProfClock() - (start); } while (0)
-#define PROF_DECODE(clean) do { ++sProfDecoded; sProfDecodedClean += (clean) ? 1u : 0u; } while (0)
+#define PROF_ADD(stage, start)                                                                     \
+    do {                                                                                           \
+        if (sProfTiming) {                                                                         \
+            sProfStage[(stage)] += sProfClock() - (start);                                         \
+        }                                                                                          \
+    } while (0)
+#define PROF_DECODE(clean)                                                                         \
+    do {                                                                                           \
+        ++sProfDecoded;                                                                            \
+        sProfDecodedClean += (clean) ? 1u : 0u;                                                    \
+    } while (0)
 
-static void prof_note_keyon(uint32_t addr, uint32_t bytes)
-{
+static void prof_note_keyon(uint32_t addr, uint32_t bytes) {
     unsigned slot = (addr >> 2) % PROF_SOURCE_SLOTS;
     unsigned probe;
 
@@ -119,36 +136,30 @@ static void prof_note_keyon(uint32_t addr, uint32_t bytes)
 #define PROF_DECODE(clean) ((void)0)
 #endif
 
-static unsigned char reg8(unsigned offset)
-{
+static unsigned char reg8(unsigned offset) {
     return NitroPort_SoundRegisters[offset];
 }
 
-static uint16_t reg16(unsigned offset)
-{
+static uint16_t reg16(unsigned offset) {
     return (uint16_t)(reg8(offset) | ((uint16_t)reg8(offset + 1) << 8));
 }
 
-static uint32_t reg32(unsigned offset)
-{
+static uint32_t reg32(unsigned offset) {
     return (uint32_t)reg16(offset) | ((uint32_t)reg16(offset + 2) << 16);
 }
 
-static void put8(unsigned offset, uint8_t value)
-{
+static void put8(unsigned offset, uint8_t value) {
     NitroPort_SoundRegisters[offset] = value;
 }
 
-static void put32(unsigned offset, uint32_t value)
-{
+static void put32(unsigned offset, uint32_t value) {
     put8(offset, (uint8_t)value);
     put8(offset + 1, (uint8_t)(value >> 8));
     put8(offset + 2, (uint8_t)(value >> 16));
     put8(offset + 3, (uint8_t)(value >> 24));
 }
 
-static int16_t saturate(int32_t value)
-{
+static int16_t saturate(int32_t value) {
 #ifdef HGSS_SND_ADPCM
     /* Ternary form so ARM builds emit predicated movs (verified: SSAT,
      * no branches, in the device object); bit-identical to the branched
@@ -158,32 +169,32 @@ static int16_t saturate(int32_t value)
     v = v > INT16_MAX ? INT16_MAX : v;
     return (int16_t)v;
 #else
-    if (value < INT16_MIN) return INT16_MIN;
-    if (value > INT16_MAX) return INT16_MAX;
+    if (value < INT16_MIN) {
+        return INT16_MIN;
+    }
+    if (value > INT16_MAX) {
+        return INT16_MAX;
+    }
     return (int16_t)value;
 #endif
 }
 
-static int8_t pcm8(const uint8_t *data, uint32_t offset)
-{
+static int8_t pcm8(const uint8_t *data, uint32_t offset) {
     return (int8_t)data[offset];
 }
 
-static int16_t pcm16(const uint8_t *data, uint32_t offset)
-{
+static int16_t pcm16(const uint8_t *data, uint32_t offset) {
     return (int16_t)((unsigned)data[offset] | ((unsigned)data[offset + 1] << 8));
 }
 
 static const uint16_t sStep[89] = {
-    7, 8, 9, 10, 11, 12, 13, 14, 16, 17, 19, 21, 23, 25, 28, 31,
-    34, 37, 41, 45, 50, 55, 60, 66, 73, 80, 88, 97, 107, 118,
-    130, 143, 157, 173, 190, 209, 230, 253, 279, 307, 337, 371,
-    408, 449, 494, 544, 598, 658, 724, 796, 876, 963, 1060, 1166,
-    1282, 1411, 1552, 1707, 1878, 2066, 2272, 2499, 2749, 3024,
-    3327, 3660, 4026, 4428, 4871, 5358, 5894, 6484, 7132, 7845,
-    8630, 9493, 10442, 11487, 12635, 13899, 15289, 16818,
-    18500, 20350, 22385, 24623, 27086, 29794, 32767
-};
+    7,     8,     9,     10,    11,    12,    13,    14,    16,    17,    19,   21,    23,
+    25,    28,    31,    34,    37,    41,    45,    50,    55,    60,    66,   73,    80,
+    88,    97,    107,   118,   130,   143,   157,   173,   190,   209,   230,  253,   279,
+    307,   337,   371,   408,   449,   494,   544,   598,   658,   724,   796,  876,   963,
+    1060,  1166,  1282,  1411,  1552,  1707,  1878,  2066,  2272,  2499,  2749, 3024,  3327,
+    3660,  4026,  4428,  4871,  5358,  5894,  6484,  7132,  7845,  8630,  9493, 10442, 11487,
+    12635, 13899, 15289, 16818, 18500, 20350, 22385, 24623, 27086, 29794, 32767};
 /* Exact sums of the separately truncated ADPCM shifts. 1,424 bytes
  * replaces three bit tests and additions per decoded sample. See Coffeepot
  * ctr/engineering/cpu-optimization.md (small tables and branch costs).
@@ -279,6 +290,6 @@ static const uint16_t sAdpcmDelta[89][8] = {
     {3724, 11172, 18621, 26069, 33518, 40966, 48415, 55863},
     {4095, 12286, 20478, 28669, 36862, 45053, 53245, 61436},
 };
-static const int8_t sIndexDelta[8] = {-1,-1,-1,-1,2,4,6,8};
+static const int8_t sIndexDelta[8] = {-1, -1, -1, -1, 2, 4, 6, 8};
 
 #endif

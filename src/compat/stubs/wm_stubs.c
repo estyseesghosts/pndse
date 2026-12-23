@@ -88,97 +88,82 @@ typedef struct WMOtherElementResults {
 extern int NitroPort_Unimplemented(const char *what);
 
 /* An ARM7 round-trip the port cannot run: report "wireless off". */
-static int WirelessOff(const char *name)
-{
+static int WirelessOff(const char *name) {
     NitroPort_Unimplemented(name);
     return WM_ERRCODE_WM_DISABLE;
 }
 
 /* Local-only calls: succeed, as real WM does without initialisation. */
-static int WirelessLocalOk(const char *name)
-{
+static int WirelessLocalOk(const char *name) {
     NitroPort_Unimplemented(name);
     return WM_ERRCODE_SUCCESS;
 }
 
-int WM_Init(void *buffer, u32 dma)
-{
+int WM_Init(void *buffer, u32 dma) {
     (void)buffer;
     (void)dma;
     return WirelessLocalOk("WM_Init");
 }
 
-int WM_Finish(void)
-{
+int WM_Finish(void) {
     return WirelessLocalOk("WM_Finish");
 }
 
-int WM_SetIndCallback(WmCallback callback)
-{
+int WM_SetIndCallback(WmCallback callback) {
     (void)callback;
     return WirelessLocalOk("WM_SetIndCallback");
 }
 
-int WM_SetPortCallback(u16 port, WmCallback callback, void *arg)
-{
+int WM_SetPortCallback(u16 port, WmCallback callback, void *arg) {
     (void)port;
     (void)callback;
     (void)arg;
     return WirelessLocalOk("WM_SetPortCallback");
 }
 
-int WM_ReadStatus(WmStatus *status)
-{
+int WM_ReadStatus(WmStatus *status) {
     (void)status;
     return WirelessOff("WM_ReadStatus");
 }
 
-int WM_GetMPSendBufferSize(void)
-{
+int WM_GetMPSendBufferSize(void) {
     NitroPort_Unimplemented("WM_GetMPSendBufferSize");
     return 0;
 }
 
-int WM_GetMPReceiveBufferSize(void)
-{
+int WM_GetMPReceiveBufferSize(void) {
     NitroPort_Unimplemented("WM_GetMPReceiveBufferSize");
     return 0;
 }
 
-void *WM_ReadMPData(WmMPReceiveBuffer *buffer, u16 aid)
-{
+void *WM_ReadMPData(WmMPReceiveBuffer *buffer, u16 aid) {
     (void)buffer;
     (void)aid;
     NitroPort_Unimplemented("WM_ReadMPData");
     return NULL;
 }
 
-u16 WM_GetAllowedChannel(void)
-{
+u16 WM_GetAllowedChannel(void) {
     NitroPort_Unimplemented("WM_GetAllowedChannel");
     return 0x8000;
 }
 
-u16 WM_GetLinkLevel(void)
-{
+u16 WM_GetLinkLevel(void) {
     NitroPort_Unimplemented("WM_GetLinkLevel");
     return 0;
 }
 
-u16 WM_GetDispersionBeaconPeriod(void)
-{
+u16 WM_GetDispersionBeaconPeriod(void) {
     NitroPort_Unimplemented("WM_GetDispersionBeaconPeriod");
     return 0;
 }
 
-u16 WM_GetDispersionScanPeriod(void)
-{
+u16 WM_GetDispersionScanPeriod(void) {
     NitroPort_Unimplemented("WM_GetDispersionScanPeriod");
     return 0;
 }
 
-WMOtherElementResults WM_GetOtherElements(WMBssDesc *bss)
-{
+WMOtherElementResults WM_GetOtherElements(WMBssDesc *bss) {
     WMOtherElementResults empty;
     int i;
     (void)bss;
@@ -197,58 +182,49 @@ WMOtherElementResults WM_GetOtherElements(WMBssDesc *bss)
     return empty;
 }
 
-u16 WM_GetNextTgid(void)
-{
+u16 WM_GetNextTgid(void) {
     NitroPort_Unimplemented("WM_GetNextTgid");
     return 0;
 }
 
-u16 WM_GetAID(void)
-{
+u16 WM_GetAID(void) {
     NitroPort_Unimplemented("WM_GetAID");
     return 0;
 }
 
-u16 WM_GetConnectedAIDs(void)
-{
+u16 WM_GetConnectedAIDs(void) {
     NitroPort_Unimplemented("WM_GetConnectedAIDs");
     return 0;
 }
 
-int WM_Enable(WmCallback callback)
-{
+int WM_Enable(WmCallback callback) {
     (void)callback;
     return WirelessOff("WM_Enable");
 }
 
-int WM_Disable(WmCallback callback)
-{
+int WM_Disable(WmCallback callback) {
     (void)callback;
     return WirelessOff("WM_Disable");
 }
 
-int WM_PowerOn(WmCallback callback)
-{
+int WM_PowerOn(WmCallback callback) {
     (void)callback;
     return WirelessOff("WM_PowerOn");
 }
 
-int WM_PowerOff(WmCallback callback)
-{
+int WM_PowerOff(WmCallback callback) {
     (void)callback;
     return WirelessOff("WM_PowerOff");
 }
 
-int WM_Initialize(void *buffer, WmCallback callback, u32 dma)
-{
+int WM_Initialize(void *buffer, WmCallback callback, u32 dma) {
     (void)buffer;
     (void)callback;
     (void)dma;
     return WirelessOff("WM_Initialize");
 }
 
-int WM_InitializeForListening(void *buffer, WmCallback callback, u32 dma, int unk)
-{
+int WM_InitializeForListening(void *buffer, WmCallback callback, u32 dma, int unk) {
     (void)buffer;
     (void)callback;
     (void)dma;
@@ -256,27 +232,23 @@ int WM_InitializeForListening(void *buffer, WmCallback callback, u32 dma, int un
     return WirelessOff("WM_InitializeForListening");
 }
 
-int WM_Reset(WmCallback callback)
-{
+int WM_Reset(WmCallback callback) {
     (void)callback;
     return WirelessOff("WM_Reset");
 }
 
-int WM_End(WmCallback callback)
-{
+int WM_End(WmCallback callback) {
     (void)callback;
     return WirelessOff("WM_End");
 }
 
-int WM_SetParentParameter(WmCallback callback, WmParentParam *param)
-{
+int WM_SetParentParameter(WmCallback callback, WmParentParam *param) {
     (void)callback;
     (void)param;
     return WirelessOff("WM_SetParentParameter");
 }
 
-int WM_StartParent(WmCallback callback)
-{
+int WM_StartParent(WmCallback callback) {
     (void)callback;
     return WirelessOff("WM_StartParent");
 }
@@ -286,41 +258,36 @@ int WM_StartParent(WmCallback callback)
  * around it), so without a stand-in the linker pulls the real wm_requests.o
  * and then wm_core.o, whose WM_* definitions collide with this file. Same
  * signature as wm_requests.c: WMErrCode WMi_StartParentEx(WmCallback, u32). */
-int WMi_StartParentEx(WmCallback callback, u32 unk)
-{
+int WMi_StartParentEx(WmCallback callback, u32 unk) {
     (void)callback;
     (void)unk;
     return WirelessOff("WMi_StartParentEx");
 }
 
-int WM_EndParent(WmCallback callback)
-{
+int WM_EndParent(WmCallback callback) {
     (void)callback;
     return WirelessOff("WM_EndParent");
 }
 
-int WM_StartScan(WmCallback callback, WmScanParam *param)
-{
+int WM_StartScan(WmCallback callback, WmScanParam *param) {
     (void)callback;
     (void)param;
     return WirelessOff("WM_StartScan");
 }
 
-int WM_StartScanEx(WmCallback callback, WmScanExParam *param)
-{
+int WM_StartScanEx(WmCallback callback, WmScanExParam *param) {
     (void)callback;
     (void)param;
     return WirelessOff("WM_StartScanEx");
 }
 
-int WM_EndScan(WmCallback callback)
-{
+int WM_EndScan(WmCallback callback) {
     (void)callback;
     return WirelessOff("WM_EndScan");
 }
 
-int WM_StartConnectEx(WmCallback callback, const u16 *bssDesc, const void *data, u32 unk, u16 unk2)
-{
+int WM_StartConnectEx(WmCallback callback, const u16 *bssDesc, const void *data, u32 unk,
+                      u16 unk2) {
     (void)callback;
     (void)bssDesc;
     (void)data;
@@ -329,17 +296,15 @@ int WM_StartConnectEx(WmCallback callback, const u16 *bssDesc, const void *data,
     return WirelessOff("WM_StartConnectEx");
 }
 
-int WM_Disconnect(WmCallback callback, u16 aid)
-{
+int WM_Disconnect(WmCallback callback, u16 aid) {
     (void)callback;
     (void)aid;
     return WirelessOff("WM_Disconnect");
 }
 
-int WM_StartMPEx(WmCallback callback, void *recvBuf, u16 recvBufSize, void *sendBuf, u16 sendBufSize,
-    u16 frequency, u16 defaultRetryCount, u32 minPollBmpMode, u32 singlePacketMode, int fixFrequency,
-    u32 ignoreFatalErrorMode)
-{
+int WM_StartMPEx(WmCallback callback, void *recvBuf, u16 recvBufSize, void *sendBuf,
+                 u16 sendBufSize, u16 frequency, u16 defaultRetryCount, u32 minPollBmpMode,
+                 u32 singlePacketMode, int fixFrequency, u32 ignoreFatalErrorMode) {
     (void)callback;
     (void)recvBuf;
     (void)recvBufSize;
@@ -355,8 +320,7 @@ int WM_StartMPEx(WmCallback callback, void *recvBuf, u16 recvBufSize, void *send
 }
 
 int WM_StartMP(WmCallback callback, void *recvBuf, u16 recvBufSize, void *sendBuf, u16 sendBufSize,
-    u16 frequency)
-{
+               u16 frequency) {
     (void)callback;
     (void)recvBuf;
     (void)recvBufSize;
@@ -366,9 +330,8 @@ int WM_StartMP(WmCallback callback, void *recvBuf, u16 recvBufSize, void *sendBu
     return WirelessOff("WM_StartMP");
 }
 
-int WM_SetMPDataToPortEx(WmCallback callback, void *arg, const void *data, u16 length, u16 aidBitmap,
-    u16 port, u16 priority)
-{
+int WM_SetMPDataToPortEx(WmCallback callback, void *arg, const void *data, u16 length,
+                         u16 aidBitmap, u16 port, u16 priority) {
     (void)callback;
     (void)arg;
     (void)data;
@@ -379,22 +342,19 @@ int WM_SetMPDataToPortEx(WmCallback callback, void *arg, const void *data, u16 l
     return WirelessOff("WM_SetMPDataToPortEx");
 }
 
-int WM_EndMP(WmCallback callback)
-{
+int WM_EndMP(WmCallback callback) {
     (void)callback;
     return WirelessOff("WM_EndMP");
 }
 
-int WM_StartDCF(WmCallback callback, void *recvBuf, u32 recvBufSize)
-{
+int WM_StartDCF(WmCallback callback, void *recvBuf, u32 recvBufSize) {
     (void)callback;
     (void)recvBuf;
     (void)recvBufSize;
     return WirelessOff("WM_StartDCF");
 }
 
-int WM_SetDCFData(WmCallback callback, const u8 *destAdr, const u16 *sendData, u16 sendDataSize)
-{
+int WM_SetDCFData(WmCallback callback, const u8 *destAdr, const u16 *sendData, u16 sendDataSize) {
     (void)callback;
     (void)destAdr;
     (void)sendData;
@@ -402,15 +362,13 @@ int WM_SetDCFData(WmCallback callback, const u8 *destAdr, const u16 *sendData, u
     return WirelessOff("WM_SetDCFData");
 }
 
-int WM_EndDCF(WmCallback callback)
-{
+int WM_EndDCF(WmCallback callback) {
     (void)callback;
     return WirelessOff("WM_EndDCF");
 }
 
 int WM_StartDataSharing(WMDataSharingInfo *info, u16 port, u16 aidBitmap, u16 dataLength,
-    int doubleMode)
-{
+                        int doubleMode) {
     (void)info;
     (void)port;
     (void)aidBitmap;
@@ -419,22 +377,19 @@ int WM_StartDataSharing(WMDataSharingInfo *info, u16 port, u16 aidBitmap, u16 da
     return WirelessOff("WM_StartDataSharing");
 }
 
-int WM_EndDataSharing(WMDataSharingInfo *info)
-{
+int WM_EndDataSharing(WMDataSharingInfo *info) {
     (void)info;
     return WirelessOff("WM_EndDataSharing");
 }
 
-int WM_StepDataSharing(WMDataSharingInfo *info, const void *sendData, void *receiveData)
-{
+int WM_StepDataSharing(WMDataSharingInfo *info, const void *sendData, void *receiveData) {
     (void)info;
     (void)sendData;
     (void)receiveData;
     return WirelessOff("WM_StepDataSharing");
 }
 
-void *WM_GetSharedDataAddress(WMDataSharingInfo *info, WMDataSet *dataSet, int aid)
-{
+void *WM_GetSharedDataAddress(WMDataSharingInfo *info, WMDataSet *dataSet, int aid) {
     (void)info;
     (void)dataSet;
     (void)aid;
@@ -442,29 +397,25 @@ void *WM_GetSharedDataAddress(WMDataSharingInfo *info, WMDataSet *dataSet, int a
     return NULL;
 }
 
-int WM_StartKeySharing(WMKeySetBuf *buf, u16 port)
-{
+int WM_StartKeySharing(WMKeySetBuf *buf, u16 port) {
     (void)buf;
     (void)port;
     return WirelessOff("WM_StartKeySharing");
 }
 
-int WM_EndKeySharing(WMKeySetBuf *buf)
-{
+int WM_EndKeySharing(WMKeySetBuf *buf) {
     (void)buf;
     return WirelessOff("WM_EndKeySharing");
 }
 
-int WM_SetWEPKey(WmCallback callback, u32 mode, const void *key)
-{
+int WM_SetWEPKey(WmCallback callback, u32 mode, const void *key) {
     (void)callback;
     (void)mode;
     (void)key;
     return WirelessOff("WM_SetWEPKey");
 }
 
-int WM_SetWEPKeyEx(WmCallback callback, u32 mode, u32 keyId, const void *key)
-{
+int WM_SetWEPKeyEx(WmCallback callback, u32 mode, u32 keyId, const void *key) {
     (void)callback;
     (void)mode;
     (void)keyId;
@@ -472,8 +423,8 @@ int WM_SetWEPKeyEx(WmCallback callback, u32 mode, u32 keyId, const void *key)
     return WirelessOff("WM_SetWEPKeyEx");
 }
 
-int WM_SetGameInfo(WmCallback callback, const void *gameInfo, u16 size, u32 unk, u16 unk2, u8 unk3)
-{
+int WM_SetGameInfo(WmCallback callback, const void *gameInfo, u16 size, u32 unk, u16 unk2,
+                   u8 unk3) {
     (void)callback;
     (void)gameInfo;
     (void)size;
@@ -483,15 +434,13 @@ int WM_SetGameInfo(WmCallback callback, const void *gameInfo, u16 size, u32 unk,
     return WirelessOff("WM_SetGameInfo");
 }
 
-int WM_SetBeaconIndication(WmCallback callback, u32 flag)
-{
+int WM_SetBeaconIndication(WmCallback callback, u32 flag) {
     (void)callback;
     (void)flag;
     return WirelessOff("WM_SetBeaconIndication");
 }
 
-int WM_SetLifeTime(WmCallback callback, u16 unk, u16 unk2, u16 unk3, u16 unk4)
-{
+int WM_SetLifeTime(WmCallback callback, u16 unk, u16 unk2, u16 unk3, u16 unk4) {
     (void)callback;
     (void)unk;
     (void)unk2;
@@ -500,8 +449,7 @@ int WM_SetLifeTime(WmCallback callback, u16 unk, u16 unk2, u16 unk3, u16 unk4)
     return WirelessOff("WM_SetLifeTime");
 }
 
-int WM_MeasureChannel(WmCallback callback, u16 unk, u16 unk2, u16 unk3, u16 unk4)
-{
+int WM_MeasureChannel(WmCallback callback, u16 unk, u16 unk2, u16 unk3, u16 unk4) {
     (void)callback;
     (void)unk;
     (void)unk2;
@@ -510,8 +458,7 @@ int WM_MeasureChannel(WmCallback callback, u16 unk, u16 unk2, u16 unk3, u16 unk4
     return WirelessOff("WM_MeasureChannel");
 }
 
-int WM_SetEntry(WmCallback callback, u32 flag)
-{
+int WM_SetEntry(WmCallback callback, u32 flag) {
     (void)callback;
     (void)flag;
     return WirelessOff("WM_SetEntry");
@@ -520,8 +467,7 @@ int WM_SetEntry(WmCallback callback, u32 flag)
 /* Internal WM helper the game calls directly (wireless_manager.c): NULL, as
  * real WM answers before WM_Init. Reachable only from the parent-parameter
  * callback, which never fires (see above). */
-void *WMi_GetStatusAddress(void)
-{
+void *WMi_GetStatusAddress(void) {
     NitroPort_Unimplemented("WMi_GetStatusAddress");
     return NULL;
 }

@@ -17,8 +17,7 @@
 #include <nitro_port.h>
 #include <stdint.h>
 
-static u32 readHeader(const u8 **src)
-{
+static u32 readHeader(const u8 **src) {
     const u8 *p = *src;
     u32 header = (u32)p[0] | ((u32)p[1] << 8) | ((u32)p[2] << 16) | ((u32)p[3] << 24);
 
@@ -27,8 +26,7 @@ static u32 readHeader(const u8 **src)
 }
 
 /* Report the finished output: `end` is one past the last byte stored. */
-static void outputWritten(const void *start, const void *end)
-{
+static void outputWritten(const void *start, const void *end) {
     NitroPort_MemoryWritten(start, (unsigned)((const u8 *)end - (const u8 *)start));
 }
 
@@ -37,8 +35,7 @@ static void outputWritten(const void *start, const void *end)
  * earlier output. Normal copies: 3-18 bytes from up to 4096 bytes back.
  * Header parameter != 0 selects the extended format with longer copies. */
 
-void MI_UncompressLZ8(const void *srcp, void *destp)
-{
+void MI_UncompressLZ8(const void *srcp, void *destp) {
     const u8 *src = srcp;
     u8 *dest = destp;
     u32 header = readHeader(&src);
@@ -87,8 +84,7 @@ void MI_UncompressLZ8(const void *srcp, void *destp)
     outputWritten(destp, dest);
 }
 
-void MI_UncompressLZ16(const void *srcp, void *destp)
-{
+void MI_UncompressLZ16(const void *srcp, void *destp) {
     MI_UncompressLZ8(srcp, destp);
 }
 
@@ -96,8 +92,7 @@ void MI_UncompressLZ16(const void *srcp, void *destp)
 /* Flag byte: bit 7 set = the next byte repeated (flag & 0x7F) + 3 times;
  * clear = (flag & 0x7F) + 1 literal bytes follow. */
 
-void MI_UncompressRL8(const void *srcp, void *destp)
-{
+void MI_UncompressRL8(const void *srcp, void *destp) {
     const u8 *src = srcp;
     u8 *dest = destp;
     s32 remaining = (s32)(readHeader(&src) >> 8);
@@ -124,8 +119,7 @@ void MI_UncompressRL8(const void *srcp, void *destp)
     outputWritten(destp, dest);
 }
 
-void MI_UncompressRL16(const void *srcp, void *destp)
-{
+void MI_UncompressRL16(const void *srcp, void *destp) {
     MI_UncompressRL8(srcp, destp);
 }
 
@@ -137,8 +131,7 @@ void MI_UncompressRL16(const void *srcp, void *destp)
  * is a leaf. Leaves hold 4- or 8-bit values (header parameter), packed into
  * the output words from the low bits up. */
 
-void MI_UncompressHuffman(const void *srcp, void *destp)
-{
+void MI_UncompressHuffman(const void *srcp, void *destp) {
     const u8 *src = srcp;
     u32 *dest = destp;
     u32 header = readHeader(&src);
@@ -162,7 +155,8 @@ void MI_UncompressHuffman(const void *srcp, void *destp)
             u32 nodeByte = *node;
             u32 leafMask = bit ? 0x40 : 0x80;
             /* Children pair: next even address after this node, plus offset. */
-            const u8 *child = (const u8 *)((uintptr_t)node & ~(uintptr_t)1) + ((nodeByte & 0x3F) + 1) * 2 + bit;
+            const u8 *child =
+                (const u8 *)((uintptr_t)node & ~(uintptr_t)1) + ((nodeByte & 0x3F) + 1) * 2 + bit;
 
             if (nodeByte & leafMask) {
                 out = (out >> dataBits) | ((u32)*child << (32 - dataBits));
@@ -182,8 +176,7 @@ void MI_UncompressHuffman(const void *srcp, void *destp)
 
 /* ------------------------------------------------------- filters */
 
-void MI_UnfilterDiff8(const void *srcp, void *destp)
-{
+void MI_UnfilterDiff8(const void *srcp, void *destp) {
     const u8 *src = srcp;
     u8 *dest = destp;
     u32 size = readHeader(&src) >> 8;
@@ -197,8 +190,7 @@ void MI_UnfilterDiff8(const void *srcp, void *destp)
     outputWritten(destp, dest + size);
 }
 
-void MI_UnfilterDiff16(const void *srcp, void *destp)
-{
+void MI_UnfilterDiff16(const void *srcp, void *destp) {
     const u8 *src = srcp;
     u16 *dest = destp;
     u32 size = readHeader(&src) >> 8;
@@ -217,8 +209,7 @@ void MI_UnfilterDiff16(const void *srcp, void *destp)
  * byte upward) to destBitNum bits, adding destOffset to non-zero values
  * (or to all of them if destOffset0_on), packing results into 32-bit words. */
 
-void MI_UnpackBits(const void *srcp, void *destp, MIUnpackBitsParam *paramp)
-{
+void MI_UnpackBits(const void *srcp, void *destp, MIUnpackBitsParam *paramp) {
     const u8 *src = srcp;
     u32 *dest = destp;
     u32 srcBits = paramp->srcBitNum;

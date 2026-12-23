@@ -20,25 +20,20 @@
 static const char *s_import_failure;
 static int s_import_errno;
 
-const char *port_save_import_failure(void)
-{
+const char *port_save_import_failure(void) {
     return s_import_failure;
 }
 
-int port_save_import_errno(void)
-{
+int port_save_import_errno(void) {
     return s_import_errno;
 }
 
-static uint32_t read_u32(const unsigned char *p)
-{
-    return (uint32_t)p[0] | (uint32_t)p[1] << 8 | (uint32_t)p[2] << 16 |
-           (uint32_t)p[3] << 24;
+static uint32_t read_u32(const unsigned char *p) {
+    return (uint32_t)p[0] | (uint32_t)p[1] << 8 | (uint32_t)p[2] << 16 | (uint32_t)p[3] << 24;
 }
 
 bool port_save_decode(const unsigned char *input, size_t size, unsigned char *output,
-                      const char **kind)
-{
+                      const char **kind) {
     static const char snip[] =
         "|<--Snip above here to create a raw sav by excluding this DeSmuME savedata footer:";
     static const char end[] = "|-DESMUME SAVE-|";
@@ -79,8 +74,7 @@ bool port_save_decode(const unsigned char *input, size_t size, unsigned char *ou
         *kind = "No$GBA uncompressed";
         return true;
     }
-    if (size < 0x50 || read_u32(input + 0x44) != 1 ||
-        read_u32(input + 0x4c) != PORT_SAVE_BYTES ||
+    if (size < 0x50 || read_u32(input + 0x44) != 1 || read_u32(input + 0x4c) != PORT_SAVE_BYTES ||
         read_u32(input + 0x48) > size - 0x4c) {
         return false;
     }
@@ -129,16 +123,13 @@ bool port_save_decode(const unsigned char *input, size_t size, unsigned char *ou
     return false;
 }
 
-static bool make_name(char *out, size_t cap, const char *path, const char *suffix,
-                      unsigned index)
-{
-    int n = index == 0 ? snprintf(out, cap, "%s%s", path, suffix) :
-                         snprintf(out, cap, "%s%s.%u", path, suffix, index);
+static bool make_name(char *out, size_t cap, const char *path, const char *suffix, unsigned index) {
+    int n = index == 0 ? snprintf(out, cap, "%s%s", path, suffix)
+                       : snprintf(out, cap, "%s%s.%u", path, suffix, index);
     return n >= 0 && (size_t)n < cap;
 }
 
-bool port_save_has_backup(const char *path)
-{
+bool port_save_has_backup(const char *path) {
     const char *base = strrchr(path, '/');
     const char *backslash = strrchr(path, '\\');
     if (backslash != NULL && (base == NULL || backslash > base)) {
@@ -202,8 +193,7 @@ bool port_save_has_backup(const char *path)
 }
 
 /* Create without truncating an existing backup or temp file. */
-static FILE *create_unique(char *name, size_t cap, const char *path, const char *suffix)
-{
+static FILE *create_unique(char *name, size_t cap, const char *path, const char *suffix) {
     for (unsigned i = 0; i < MAX_BACKUPS; ++i) {
         if (!make_name(name, cap, path, suffix, i)) {
             return NULL;
@@ -240,8 +230,7 @@ static FILE *create_unique(char *name, size_t cap, const char *path, const char 
     return NULL;
 }
 
-static bool write_checked(FILE *file, const unsigned char *data, size_t size, const char *phase)
-{
+static bool write_checked(FILE *file, const unsigned char *data, size_t size, const char *phase) {
     size_t write_size = size;
 #ifdef PORT_SAVE_IMPORT_TEST
     const char *fault = getenv("PORT_SAVE_IMPORT_TEST_FAULT");
@@ -261,8 +250,7 @@ static bool write_checked(FILE *file, const unsigned char *data, size_t size, co
     return ok;
 }
 
-static bool verify_file(const char *path, const unsigned char *data, size_t size)
-{
+static bool verify_file(const char *path, const unsigned char *data, size_t size) {
     unsigned char buffer[4096];
     FILE *file = fopen(path, "rb");
     bool ok = file != NULL;
@@ -280,8 +268,7 @@ static bool verify_file(const char *path, const unsigned char *data, size_t size
     return ok;
 }
 
-bool port_save_import(const char *path, unsigned char *image, const char **kind)
-{
+bool port_save_import(const char *path, unsigned char *image, const char **kind) {
     FILE *input = NULL, *file = NULL;
     unsigned char *bytes = NULL;
     size_t cap = strlen(path) + 32;

@@ -7,12 +7,10 @@
 #include <nitro/types.h>
 #include <nitro/mi/swap.h>
 
-u32 MI_SwapWord(u32 setData, volatile u32 *destp)
-{
+u32 MI_SwapWord(u32 setData, volatile u32 *destp) {
     return __atomic_exchange_n(destp, setData, __ATOMIC_SEQ_CST);
 }
 
-u8 MI_SwapByte(u32 setData, volatile u8 *destp)
-{
+u8 MI_SwapByte(u32 setData, volatile u8 *destp) {
     return __atomic_exchange_n(destp, (u8)setData, __ATOMIC_SEQ_CST);
 }

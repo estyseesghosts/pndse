@@ -21,9 +21,10 @@ volatile uint8_t NitroPort_SoundRegisters[NITRO_SOUND_REG_SIZE];
 #include "port_sound_chip_mix_internal.h"
 #include "port_sound_chip_output_internal.h"
 
-void NitroSound_Reset(NitroSoundChip *chip, uint32_t outputRate)
-{
-    if (!chip) return;
+void NitroSound_Reset(NitroSoundChip *chip, uint32_t outputRate) {
+    if (!chip) {
+        return;
+    }
     memset(chip, 0, sizeof(*chip));
     memset((void *)NitroPort_SoundRegisters, 0, sizeof(NitroPort_SoundRegisters));
     chip->outputRate = outputRate ? outputRate : NITRO_SOUND_RATE;
@@ -34,9 +35,10 @@ void NitroSound_Reset(NitroSoundChip *chip, uint32_t outputRate)
     put8(0x501u, 128u);
 }
 
-void NitroSound_KeyOn(NitroSoundChip *chip, unsigned channel)
-{
-    if (!chip || channel >= NITRO_SOUND_CHANNEL_COUNT) return;
+void NitroSound_KeyOn(NitroSoundChip *chip, unsigned channel) {
+    if (!chip || channel >= NITRO_SOUND_CHANNEL_COUNT) {
+        return;
+    }
     if (!(reg8(CHANNEL_BASE(channel) + 3u) & 0x80u)) {
         /* The next mix starts it again (start_channel). */
         chip->voice[channel].running = 0;
@@ -49,15 +51,15 @@ void NitroSound_KeyOn(NitroSoundChip *chip, unsigned channel)
  * touched. The mixer runs under the audio lock on one thread (tests are
  * single-threaded), so plain integers, no atomics. port_snd.c reads these
  * for its [sndprof] line via NitroSound_MixProfile below. */
-static uint64_t sProfMixCalls;      /* NitroSound_Mix calls that mixed (past the guard) */
-static uint64_t sProfMixFrames;     /* output frames, summed over those calls */
-static uint64_t sProfActiveCh;      /* active channels, summed over calls (mean: / calls) */
-static uint64_t sProfFormatCh[4];   /* active channels by sample format: 0 PCM8, 1 PCM16, 2 ADPCM, 3 PSG/noise */
-static uint64_t sProfCapturing;     /* capture instances running, summed over calls (0-2 each) */
-static uint64_t sProfDependentCh;   /* channels reading a capture buffer, summed over calls */
+static uint64_t sProfMixCalls;  /* NitroSound_Mix calls that mixed (past the guard) */
+static uint64_t sProfMixFrames; /* output frames, summed over those calls */
+static uint64_t sProfActiveCh;  /* active channels, summed over calls (mean: / calls) */
+static uint64_t
+    sProfFormatCh[4]; /* active channels by sample format: 0 PCM8, 1 PCM16, 2 ADPCM, 3 PSG/noise */
+static uint64_t sProfCapturing;   /* capture instances running, summed over calls (0-2 each) */
+static uint64_t sProfDependentCh; /* channels reading a capture buffer, summed over calls */
 
-void NitroSound_Mix(NitroSoundChip *chip, int16_t *stereo, size_t frames)
-{
+void NitroSound_Mix(NitroSoundChip *chip, int16_t *stereo, size_t frames) {
     Channel channels[NITRO_SOUND_CHANNEL_COUNT];
     unsigned count = 0, channel, k;
     unsigned control;
@@ -75,7 +77,9 @@ void NitroSound_Mix(NitroSoundChip *chip, int16_t *stereo, size_t frames)
     int32_t tapBuf[NITRO_SOUND_CHANNEL_COUNT][MIX_BLOCK];
 #endif
 
-    if (!chip || !stereo || !chip->outputRate || frames == 0) return;
+    if (!chip || !stereo || !chip->outputRate || frames == 0) {
+        return;
+    }
 #ifndef HGSS_PROFILE_OFF
     if (sProfClock && sProfCountdown-- == 0u) {
         sProfCountdown = PROF_SAMPLE_PERIOD - 1u;
@@ -85,16 +89,22 @@ void NitroSound_Mix(NitroSoundChip *chip, int16_t *stereo, size_t frames)
     stageStart = callStart;
 #endif
     for (channel = 0; channel < NITRO_SOUND_CHANNEL_COUNT; ++channel) {
-        if (start_channel(chip, channel, &channels[count])) ++count;
+        if (start_channel(chip, channel, &channels[count])) {
+            ++count;
+        }
     }
 #ifndef HGSS_PROFILE_OFF
     sProfMixCalls += 1u;
     sProfMixFrames += (uint64_t)frames;
     sProfActiveCh += (uint64_t)count;
-    for (k = 0; k < count; ++k) sProfFormatCh[channels[k].format] += 1u;
+    for (k = 0; k < count; ++k) {
+        sProfFormatCh[channels[k].format] += 1u;
+    }
 #endif
 #ifdef NITRO_SOUND_STATS
-    for (k = 0; k < count; ++k) channels[k].tap = tapBuf[channels[k].channel];
+    for (k = 0; k < count; ++k) {
+        channels[k].tap = tapBuf[channels[k].channel];
+    }
 #endif
     /* SOUNDCNT (0x500): bits 0-6 master volume, 8-9 / 10-11 what the left /
      * right output plays (the mixer, channel 1, channel 3 or both), 12 / 13
@@ -105,12 +115,13 @@ void NitroSound_Mix(NitroSoundChip *chip, int16_t *stereo, size_t frames)
     rightFrom = (control >> 2) & 3u;
     bypass1 = (control & 0x10u) != 0;
     bypass3 = (control & 0x20u) != 0;
-    capturing = ((reg8(0x508u) | reg8(0x509u)) & 128u) ||
-                chip->capture[0].running || chip->capture[1].running;
+    capturing = ((reg8(0x508u) | reg8(0x509u)) & 128u) || chip->capture[0].running ||
+                chip->capture[1].running;
 #ifndef HGSS_PROFILE_OFF
     for (channel = 0; channel < 2u; ++channel) {
-        if ((reg8(0x508u + channel) & 128u) || chip->capture[channel].running)
+        if ((reg8(0x508u + channel) & 128u) || chip->capture[channel].running) {
             sProfCapturing += 1u;
+        }
     }
 #endif
     outShift = chip->outputShift > 4u ? 4u : chip->outputShift;
@@ -125,7 +136,7 @@ void NitroSound_Mix(NitroSoundChip *chip, int16_t *stereo, size_t frames)
      */
     ordinary = !capturing && !bypass1 && !bypass3 && leftFrom == 0 && rightFrom == 0;
 #ifdef NITRO_SOUND_STATS
-    ordinary = 0;   /* the frame hook lives in the general path */
+    ordinary = 0; /* the frame hook lives in the general path */
 #endif
     if (capturing) {
         capture_prepare(chip, 0, &captureRun[0]);
@@ -142,10 +153,14 @@ void NitroSound_Mix(NitroSoundChip *chip, int16_t *stereo, size_t frames)
         for (slot = 0; slot < 2; ++slot) {
             uint32_t dst = reg32(0x510u + slot * 8u);
             uint32_t size = (uint32_t)reg16(0x514u + slot * 8u) * 4u;
-            if (!dst || !size) continue;
+            if (!dst || !size) {
+                continue;
+            }
             for (k = 0; k < count; ++k) {
                 Channel *c = &channels[k];
-                if (c->format == 3u || !c->source) continue;
+                if (c->format == 3u || !c->source) {
+                    continue;
+                }
                 if (c->sourceAddr < dst + size && dst < c->sourceAddr + c->endByte) {
                     c->dependent = 1;
 #ifndef HGSS_PROFILE_OFF
@@ -216,7 +231,7 @@ void NitroSound_Mix(NitroSoundChip *chip, int16_t *stereo, size_t frames)
 #endif
         for (at = 0; at < frames && !ordinary; at += BLOCK) {
             int32_t mixL[BLOCK], mixR[BLOCK], ch1L[BLOCK], ch1R[BLOCK], ch3L[BLOCK], ch3R[BLOCK];
-            int32_t value0[BLOCK], value2[BLOCK];   /* channels 0 and 2, for captures */
+            int32_t value0[BLOCK], value2[BLOCK]; /* channels 0 and 2, for captures */
             size_t n = frames - at < BLOCK ? frames - at : BLOCK;
 
             stageStart = PROF_NOW();
@@ -231,20 +246,32 @@ void NitroSound_Mix(NitroSoundChip *chip, int16_t *stereo, size_t frames)
                 memset(value2, 0, n * sizeof(int32_t));
             }
 #ifdef NITRO_SOUND_STATS
-            for (channel = 0; channel < NITRO_SOUND_CHANNEL_COUNT; ++channel)
-                for (i = 0; i < MIX_BLOCK; ++i) tapBuf[channel][i] = NITRO_SOUND_TAP_OFF;
+            for (channel = 0; channel < NITRO_SOUND_CHANNEL_COUNT; ++channel) {
+                for (i = 0; i < MIX_BLOCK; ++i) {
+                    tapBuf[channel][i] = NITRO_SOUND_TAP_OFF;
+                }
+            }
 #endif
             PROF_ADD(NITRO_SOUND_STAGE_CLEAR, stageStart);
             stageStart = PROF_NOW();
             for (k = 0; k < count; ++k) {
                 Channel *c = &channels[k];
 
-                if (!c->v->running || c->dependent) continue;
-                if (c->channel == 1) mix_block(c, ch1L, ch1R, NULL, n);
-                else if (c->channel == 3) mix_block(c, ch3L, ch3R, NULL, n);
-                else mix_block(c, mixL, mixR,
-                               !capturing ? NULL : c->channel == 0 ? value0
-                               : c->channel == 2 ? value2 : NULL, n);
+                if (!c->v->running || c->dependent) {
+                    continue;
+                }
+                if (c->channel == 1) {
+                    mix_block(c, ch1L, ch1R, NULL, n);
+                } else if (c->channel == 3) {
+                    mix_block(c, ch3L, ch3R, NULL, n);
+                } else {
+                    mix_block(c, mixL, mixR,
+                              !capturing        ? NULL
+                              : c->channel == 0 ? value0
+                              : c->channel == 2 ? value2
+                                                : NULL,
+                              n);
+                }
             }
             PROF_ADD(NITRO_SOUND_STAGE_CHANNELS, stageStart);
             stageStart = PROF_NOW();
@@ -259,7 +286,9 @@ void NitroSound_Mix(NitroSoundChip *chip, int16_t *stereo, size_t frames)
                         Channel *c = &channels[k];
                         int32_t value;
 
-                        if (!c->dependent || !c->v->running) continue;
+                        if (!c->dependent || !c->v->running) {
+                            continue;
+                        }
                         if (c->channel == 1) {
                             value = voice_mix(c, &ch1L[i], &ch1R[i]);
                             STATS_TAP(c, i, value);
@@ -269,8 +298,12 @@ void NitroSound_Mix(NitroSoundChip *chip, int16_t *stereo, size_t frames)
                         } else {
                             value = voice_mix(c, &mixL[i], &mixR[i]);
                             STATS_TAP(c, i, value);
-                            if (c->channel == 0) value0[i] = value;
-                            if (c->channel == 2) value2[i] = value;
+                            if (c->channel == 0) {
+                                value0[i] = value;
+                            }
+                            if (c->channel == 2) {
+                                value2[i] = value;
+                            }
                         }
                     }
                 }
@@ -287,10 +320,14 @@ void NitroSound_Mix(NitroSoundChip *chip, int16_t *stereo, size_t frames)
                     capture_frame(&captureRun[1], captureRun[1].fromChannel ? value2[i] : mixR[i]);
                 }
                 if (control & 128u) {
-                    int32_t left = leftFrom == 0 ? mixL[i] : leftFrom == 1 ? ch1L[i]
-                                 : leftFrom == 2 ? ch3L[i] : ch1L[i] + ch3L[i];
-                    int32_t right = rightFrom == 0 ? mixR[i] : rightFrom == 1 ? ch1R[i]
-                                  : rightFrom == 2 ? ch3R[i] : ch1R[i] + ch3R[i];
+                    int32_t left = leftFrom == 0   ? mixL[i]
+                                   : leftFrom == 1 ? ch1L[i]
+                                   : leftFrom == 2 ? ch3L[i]
+                                                   : ch1L[i] + ch3L[i];
+                    int32_t right = rightFrom == 0   ? mixR[i]
+                                    : rightFrom == 1 ? ch1R[i]
+                                    : rightFrom == 2 ? ch3R[i]
+                                                     : ch1R[i] + ch3R[i];
 
                     outputL = (left * masterVolume) / 127;
                     outputR = (right * masterVolume) / 127;
@@ -315,8 +352,9 @@ void NitroSound_Mix(NitroSoundChip *chip, int16_t *stereo, size_t frames)
                     sFrame.preR = preR;
                     sFrame.postL = outputL;
                     sFrame.postR = outputR;
-                    for (ch = 0; ch < NITRO_SOUND_CHANNEL_COUNT; ++ch)
+                    for (ch = 0; ch < NITRO_SOUND_CHANNEL_COUNT; ++ch) {
                         sFrame.tap[ch] = NITRO_SOUND_TAP_OFF;
+                    }
                     for (k = 0; k < count; ++k) {
                         const Channel *c = &channels[k];
                         sFrame.tap[c->channel] = c->tap[i];
@@ -352,30 +390,38 @@ void NitroSound_Mix(NitroSoundChip *chip, int16_t *stereo, size_t frames)
 /* Cumulative profile counters for port_snd.c's [sndprof] line (declared
  * there, not in the shared header, so no header changes). formatCh takes
  * 4 entries, one per sample format (see sProfFormatCh). */
-void NitroSound_MixProfile(uint64_t *calls, uint64_t *frames,
-                           uint64_t *activeCh, uint64_t formatCh[4],
-                           uint64_t *capturing, uint64_t *dependentCh)
-{
+void NitroSound_MixProfile(uint64_t *calls, uint64_t *frames, uint64_t *activeCh,
+                           uint64_t formatCh[4], uint64_t *capturing, uint64_t *dependentCh) {
     unsigned i;
-    if (calls) *calls = sProfMixCalls;
-    if (frames) *frames = sProfMixFrames;
-    if (activeCh) *activeCh = sProfActiveCh;
-    if (formatCh) {
-        for (i = 0; i < 4u; ++i) formatCh[i] = sProfFormatCh[i];
+    if (calls) {
+        *calls = sProfMixCalls;
     }
-    if (capturing) *capturing = sProfCapturing;
-    if (dependentCh) *dependentCh = sProfDependentCh;
+    if (frames) {
+        *frames = sProfMixFrames;
+    }
+    if (activeCh) {
+        *activeCh = sProfActiveCh;
+    }
+    if (formatCh) {
+        for (i = 0; i < 4u; ++i) {
+            formatCh[i] = sProfFormatCh[i];
+        }
+    }
+    if (capturing) {
+        *capturing = sProfCapturing;
+    }
+    if (dependentCh) {
+        *dependentCh = sProfDependentCh;
+    }
 }
 
 #ifndef HGSS_PROFILE_OFF
-void NitroSound_SetProfileClock(uint64_t (*now)(void))
-{
+void NitroSound_SetProfileClock(uint64_t (*now)(void)) {
     sProfClock = now;
     sProfCountdown = 0;
 }
 
-void NitroSound_StageProfile(NitroSoundStageProfile *out)
-{
+void NitroSound_StageProfile(NitroSoundStageProfile *out) {
     unsigned i;
 
     memset(out, 0, sizeof(*out));
@@ -404,8 +450,7 @@ void NitroSound_StageProfile(NitroSoundStageProfile *out)
 #endif
 }
 
-void NitroSound_ResetSourceWindow(void)
-{
+void NitroSound_ResetSourceWindow(void) {
     memset(sProfSourceAddr, 0, sizeof(sProfSourceAddr));
     memset(sProfSourceBytes, 0, sizeof(sProfSourceBytes));
     sProfSources = 0;
@@ -415,8 +460,7 @@ void NitroSound_ResetSourceWindow(void)
 #endif
 
 #ifdef NITRO_SOUND_STATS
-void NitroSound_SetFrameHook(NitroSoundFrameFn fn, void *arg)
-{
+void NitroSound_SetFrameHook(NitroSoundFrameFn fn, void *arg) {
     sFrameFn = fn;
     sFrameArg = arg;
     sFrameIndex = 0;

@@ -39,27 +39,28 @@ static u32 sNextDest[PORT_DMA_CHANNELS];
  * hb_dma_us that is one channel per line from several. */
 static u32 sHBlankDmaTransfers;
 
-static vu32 *ChannelRegs(u32 dmaNo)
-{
+static vu32 *ChannelRegs(u32 dmaNo) {
     /* Source, destination, control: three words per channel. */
     return (vu32 *)((u32)REG_DMA0SAD_ADDR + dmaNo * 12);
 }
 
-static s32 Step(u32 mode, u32 unit)
-{
+static s32 Step(u32 mode, u32 unit) {
     /* The source and destination address modes share one encoding
      * (increment, decrement, fixed); destination mode 3 is
      * "increment, then reload" and a source never uses 3. */
     switch (mode) {
-    case 0: return (s32)unit;
-    case 1: return -(s32)unit;
-    case 2: return 0;
-    default: return (s32)unit;
+    case 0:
+        return (s32)unit;
+    case 1:
+        return -(s32)unit;
+    case 2:
+        return 0;
+    default:
+        return (s32)unit;
     }
 }
 
-static void Transfer(u32 dmaNo, u32 cnt)
-{
+static void Transfer(u32 dmaNo, u32 cnt) {
     u32 unit = (cnt & MI_DMA_32BIT_BUS) ? 4 : 2;
     u32 count = (cnt & REG_MI_DMA0CNT_WORDCNT_MASK) >> REG_MI_DMA0CNT_WORDCNT_SHIFT;
     u32 srcMode = (cnt & REG_MI_DMA0CNT_SAR_MASK) >> REG_MI_DMA0CNT_SAR_SHIFT;
@@ -85,8 +86,8 @@ static void Transfer(u32 dmaNo, u32 cnt)
     /* One unit at a time, in order, like the hardware: a fixed destination
      * (an I/O port such as the 3D FIFO) sees every value, and overlapping
      * copies behave as on the DS. */
-    if (unit == 4 && destStep == 0 && srcStep == 4 &&
-        dest >= (u32)REG_GXFIFO_ADDR && dest < (u32)REG_GXFIFO_ADDR + 0x40) {
+    if (unit == 4 && destStep == 0 && srcStep == 4 && dest >= (u32)REG_GXFIFO_ADDR &&
+        dest < (u32)REG_GXFIFO_ADDR + 0x40) {
         /* Geometry into the 3D FIFO: in one go. */
         NitroPort_GxFifoWords((const u32 *)src, count);
         src += count * 4u;
@@ -96,8 +97,7 @@ static void Transfer(u32 dmaNo, u32 cnt)
             /* GXFIFO is a write-only stream, not a memory location. Every
              * DMA word must be consumed in order (including packed commands
              * whose parameters span multiple interrupt-sized bursts). */
-            if (dest >= (u32)REG_GXFIFO_ADDR &&
-                dest < (u32)REG_GXFIFO_ADDR + 0x40) {
+            if (dest >= (u32)REG_GXFIFO_ADDR && dest < (u32)REG_GXFIFO_ADDR + 0x40) {
                 NitroPort_GxFifoWord(word);
             } else {
                 *(vu32 *)dest = word;
@@ -117,8 +117,7 @@ static void Transfer(u32 dmaNo, u32 cnt)
     sNextDest[dmaNo] = (destMode == 3) ? ChannelRegs(dmaNo)[1] : dest;
 }
 
-static void Finish(u32 dmaNo, u32 cnt, BOOL repeats)
-{
+static void Finish(u32 dmaNo, u32 cnt, BOOL repeats) {
     /* A one-shot transfer is done: the hardware clears the enable bit.
      * A repeating one stays armed until the game stops it (MI_StopDma). */
     if (!repeats) {
@@ -129,8 +128,7 @@ static void Finish(u32 dmaNo, u32 cnt, BOOL repeats)
     }
 }
 
-void NitroPort_DmaStart(u32 dmaNo)
-{
+void NitroPort_DmaStart(u32 dmaNo) {
     vu32 *regs;
     u32 cnt;
 
@@ -151,7 +149,7 @@ void NitroPort_DmaStart(u32 dmaNo)
         /* The FIFO DMA really feeds the 3D engine in bursts as it drains;
          * the port's FIFO never fills, so it all goes at once. */
         Transfer(dmaNo, cnt);
-        NitroPort_GxRefresh();   /* the FIFO is empty again (port_gx.c) */
+        NitroPort_GxRefresh(); /* the FIFO is empty again (port_gx.c) */
         Finish(dmaNo, cnt, FALSE);
         break;
     case MI_DMA_TIMING_V_BLANK:
@@ -173,8 +171,7 @@ void NitroPort_DmaStart(u32 dmaNo)
     }
 }
 
-int NitroPort_DmaHBlankArmed(void)
-{
+int NitroPort_DmaHBlankArmed(void) {
     u32 dmaNo;
 
     for (dmaNo = 0; dmaNo < PORT_DMA_CHANNELS; dmaNo++) {
@@ -187,8 +184,7 @@ int NitroPort_DmaHBlankArmed(void)
     return 0;
 }
 
-void NitroPort_DmaHBlank(void)
-{
+void NitroPort_DmaHBlank(void) {
     u32 dmaNo;
 
     for (dmaNo = 0; dmaNo < PORT_DMA_CHANNELS; dmaNo++) {
@@ -202,13 +198,11 @@ void NitroPort_DmaHBlank(void)
     }
 }
 
-u32 NitroPort_DmaHBlankTransfers(void)
-{
+u32 NitroPort_DmaHBlankTransfers(void) {
     return sHBlankDmaTransfers;
 }
 
-void NitroPort_DmaVBlank(void)
-{
+void NitroPort_DmaVBlank(void) {
     u32 dmaNo;
 
     for (dmaNo = 0; dmaNo < PORT_DMA_CHANNELS; dmaNo++) {

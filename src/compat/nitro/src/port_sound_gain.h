@@ -25,16 +25,14 @@
 #define MIX_GAIN_SCALE 68169858u
 
 /* The gain of one side: volume and pan are 0..127, shift is 0, 1, 2 or 4. */
-static inline int32_t mix_gain(int32_t volume, int32_t pan, unsigned shift)
-{
+static inline int32_t mix_gain(int32_t volume, int32_t pan, unsigned shift) {
     const uint32_t product = (uint32_t)volume * (uint32_t)pan;
 
     return (int32_t)(((uint64_t)product * MIX_GAIN_SCALE) >> (16u + shift));
 }
 
 /* sum + sample * gain, with MIX_FRACTION_BITS kept. */
-static inline int32_t mix_accumulate(int32_t sum, int32_t gain, int16_t sample)
-{
+static inline int32_t mix_accumulate(int32_t sum, int32_t gain, int16_t sample) {
 #if defined(__ARM_FEATURE_DSP)
     return __smlawb(gain, sample, sum);
 #else

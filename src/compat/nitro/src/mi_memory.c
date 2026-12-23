@@ -19,8 +19,7 @@
 #include <nitro_port_gx3d.h>
 #include <stdint.h>
 
-void MIi_CpuClear16(u16 data, void *destp, u32 size)
-{
+void MIi_CpuClear16(u16 data, void *destp, u32 size) {
     NitroPort_MemoryWritten(destp, size);
     u16 *d = destp;
     u32 i;
@@ -30,8 +29,7 @@ void MIi_CpuClear16(u16 data, void *destp, u32 size)
     }
 }
 
-void MIi_CpuCopy16(const void *srcp, void *destp, u32 size)
-{
+void MIi_CpuCopy16(const void *srcp, void *destp, u32 size) {
     NitroPort_MemoryWritten(destp, size);
     const u16 *s = srcp;
     u16 *d = destp;
@@ -42,8 +40,7 @@ void MIi_CpuCopy16(const void *srcp, void *destp, u32 size)
     }
 }
 
-void MIi_CpuSend16(const void *srcp, volatile void *destp, u32 size)
-{
+void MIi_CpuSend16(const void *srcp, volatile void *destp, u32 size) {
     const u16 *s = srcp;
     volatile u16 *d = destp; /* a FIFO port: every value goes to one address */
     u32 i;
@@ -53,8 +50,7 @@ void MIi_CpuSend16(const void *srcp, volatile void *destp, u32 size)
     }
 }
 
-void MIi_CpuClear32(u32 data, void *destp, u32 size)
-{
+void MIi_CpuClear32(u32 data, void *destp, u32 size) {
     NitroPort_MemoryWritten(destp, size);
     u32 *d = destp;
     u32 i;
@@ -64,8 +60,7 @@ void MIi_CpuClear32(u32 data, void *destp, u32 size)
     }
 }
 
-void MIi_CpuCopy32(const void *srcp, void *destp, u32 size)
-{
+void MIi_CpuCopy32(const void *srcp, void *destp, u32 size) {
     NitroPort_MemoryWritten(destp, size);
     const u32 *s = srcp;
     u32 *d = destp;
@@ -76,8 +71,7 @@ void MIi_CpuCopy32(const void *srcp, void *destp, u32 size)
     }
 }
 
-void MIi_CpuSend32(const void *srcp, volatile void *destp, u32 size)
-{
+void MIi_CpuSend32(const void *srcp, volatile void *destp, u32 size) {
     const u32 *s = srcp;
     volatile u32 *d = destp;
     uintptr_t dest = (uintptr_t)destp;
@@ -93,24 +87,23 @@ void MIi_CpuSend32(const void *srcp, volatile void *destp, u32 size)
      */
     if (dest >= fifo && dest < fifo + 0x40u) {
         NitroPort_GxFifoWords(s, size / 4);
-    } else if (dest >= command && dest < command + 0x1c0u &&
-               ((dest - command) & 3u) == 0) {
+    } else if (dest >= command && dest < command + 0x1c0u && ((dest - command) & 3u) == 0) {
         int opcode = 0x10 + (int)((dest - command) / 4u);
-        for (i = 0; i < size; i += 4)
+        for (i = 0; i < size; i += 4) {
             NitroPort_GxDirectWrite(opcode, *s++);
+        }
     } else {
-        for (i = 0; i < size; i += 4)
+        for (i = 0; i < size; i += 4) {
             *d = *s++;
+        }
     }
 }
 
-void MIi_CpuClearFast(u32 data, void *destp, u32 size)
-{
+void MIi_CpuClearFast(u32 data, void *destp, u32 size) {
     MIi_CpuClear32(data, destp, size);
 }
 
-void MIi_CpuCopyFast(const void *srcp, void *destp, u32 size)
-{
+void MIi_CpuCopyFast(const void *srcp, void *destp, u32 size) {
     NitroPort_MemoryWritten(destp, size);
     const u32 *s = srcp;
     u32 *d = destp;
@@ -134,8 +127,7 @@ void MIi_CpuCopyFast(const void *srcp, void *destp, u32 size)
     }
 }
 
-void MI_CpuFill8(void *dest, u8 data, u32 size)
-{
+void MI_CpuFill8(void *dest, u8 data, u32 size) {
     NitroPort_MemoryWritten(dest, size);
     u8 *d = dest;
 
@@ -144,8 +136,7 @@ void MI_CpuFill8(void *dest, u8 data, u32 size)
     }
 }
 
-void MI_CpuCopy8(const void *src, void *dest, u32 size)
-{
+void MI_CpuCopy8(const void *src, void *dest, u32 size) {
     NitroPort_MemoryWritten(dest, size);
     const u8 *s = src;
     u8 *d = dest;
@@ -157,8 +148,7 @@ void MI_CpuCopy8(const void *src, void *dest, u32 size)
 
 /* Fixed-size block copies and clears. All sizes are whole words. */
 
-static void copyWords(const void *src, void *dest, u32 words)
-{
+static void copyWords(const void *src, void *dest, u32 words) {
     NitroPort_MemoryWritten(dest, words * 4);
     const u32 *s = src;
     u32 *d = dest;
@@ -174,14 +164,34 @@ static void copyWords(const void *src, void *dest, u32 words)
     }
 }
 
-void MI_Copy16B(const void *pSrc, void *pDest) { copyWords(pSrc, pDest, 4); }
-void MI_Copy32B(const void *pSrc, void *pDest) { copyWords(pSrc, pDest, 8); }
-void MI_Copy36B(const void *pSrc, void *pDest) { copyWords(pSrc, pDest, 9); }
-void MI_Copy48B(const void *pSrc, void *pDest) { copyWords(pSrc, pDest, 12); }
-void MI_Copy64B(const void *pSrc, void *pDest) { copyWords(pSrc, pDest, 16); }
-void MI_Copy128B(const void *pSrc, void *pDest) { copyWords(pSrc, pDest, 32); }
+void MI_Copy16B(const void *pSrc, void *pDest) {
+    copyWords(pSrc, pDest, 4);
+}
+void MI_Copy32B(const void *pSrc, void *pDest) {
+    copyWords(pSrc, pDest, 8);
+}
+void MI_Copy36B(const void *pSrc, void *pDest) {
+    copyWords(pSrc, pDest, 9);
+}
+void MI_Copy48B(const void *pSrc, void *pDest) {
+    copyWords(pSrc, pDest, 12);
+}
+void MI_Copy64B(const void *pSrc, void *pDest) {
+    copyWords(pSrc, pDest, 16);
+}
+void MI_Copy128B(const void *pSrc, void *pDest) {
+    copyWords(pSrc, pDest, 32);
+}
 
-void MI_Zero32B(void *pDest) { MIi_CpuClear32(0, pDest, 32); }
-void MI_Zero36B(void *pDest) { MIi_CpuClear32(0, pDest, 36); }
-void MI_Zero48B(void *pDest) { MIi_CpuClear32(0, pDest, 48); }
-void MI_Zero64B(void *pDest) { MIi_CpuClear32(0, pDest, 64); }
+void MI_Zero32B(void *pDest) {
+    MIi_CpuClear32(0, pDest, 32);
+}
+void MI_Zero36B(void *pDest) {
+    MIi_CpuClear32(0, pDest, 36);
+}
+void MI_Zero48B(void *pDest) {
+    MIi_CpuClear32(0, pDest, 48);
+}
+void MI_Zero64B(void *pDest) {
+    MIi_CpuClear32(0, pDest, 64);
+}

@@ -6,8 +6,7 @@
 #include <nitro_port.h>
 
 /* SDK_REFER_SYMBOL: makes sure the linker keeps a symbol. Nothing to do. */
-void OSi_ReferSymbol(void *symbol)
-{
+void OSi_ReferSymbol(void *symbol) {
     (void)symbol;
 }
 
@@ -26,8 +25,7 @@ __asm__(".globl SDK_OVERLAY_DIGEST_END\n"
 /* Decompresses an overlay compressed backwards from its end (the DS stores
  * overlays this way). The port links all overlays into the program, so
  * nothing should call this; report it if something does. */
-void MIi_UncompressBackward(void *bottom)
-{
+void MIi_UncompressBackward(void *bottom) {
     (void)bottom;
     NITRO_PORT_UNIMPLEMENTED();
 }

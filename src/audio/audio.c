@@ -352,7 +352,8 @@ bool kj_audio_init(void) {
             kj_log("[audio] NDSP unavailable; clocking the DS sound chip on a silent thread");
         } else {
             __atomic_store_n(&s_running, false, __ATOMIC_RELEASE);
-            kj_log("[audio] NDSP unavailable and no silent thread; the game may hang on sound waits");
+            kj_log(
+                "[audio] NDSP unavailable and no silent thread; the game may hang on sound waits");
         }
         return false;
     }

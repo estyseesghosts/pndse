@@ -84,8 +84,7 @@ int main(void) {
     /* Ranges that only reach the list from either side, or cover it all. */
     const struct {
         uint32_t first, count, changed;
-    } ranges[] = {
-        {0, 1001, 1000}, {1299, 700, 1299}, {0, MEMORY_WORDS, 1150}, {0, 1u << 28, 1010}};
+    } ranges[] = {{0, 1001, 1000}, {1299, 700, 1299}, {0, MEMORY_WORDS, 1150}, {0, 1u << 28, 1010}};
     for (unsigned r = 0; r < sizeof(ranges) / sizeof(ranges[0]); ++r) {
         CHECK(send(&e, list) && e.trust_epoch != 0);
         s_memory[ranges[r].changed] ^= 4u;

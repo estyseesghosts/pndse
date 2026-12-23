@@ -19,8 +19,7 @@
  * they are stored as zero and not compared. */
 #define LINE_REG_STATUS_WORD 1
 
-static inline void line_regs_store(NitroLineRegs *lines, int y, const unsigned char *io)
-{
+static inline void line_regs_store(NitroLineRegs *lines, int y, const unsigned char *io) {
     for (int engine = 0; engine < 2; engine++) {
         memcpy(lines->regs[engine][y], io + engine * LINE_REG_ENGINE_B, NITRO_LINE_REGS);
         memset(lines->regs[engine][y] + LINE_REG_STATUS_WORD * 4, 0, 4);
@@ -29,8 +28,7 @@ static inline void line_regs_store(NitroLineRegs *lines, int y, const unsigned c
 
 /* Does an engine's register block differ from its stored line 0? The first
  * four words hold the one that is skipped; the rest go four at a time. */
-static inline int line_regs_differ(const u32 *now, const u32 *first)
-{
+static inline int line_regs_differ(const u32 *now, const u32 *first) {
     if (now[0] != first[0] || now[2] != first[2] || now[3] != first[3]) {
         return 1;
     }
@@ -46,8 +44,7 @@ static inline int line_regs_differ(const u32 *now, const u32 *first)
 /* Take the registers as they are on line `y`; lines come in order from 0.
  * `io` is the register block, 4-byte aligned. After the last line, `active`
  * says whether any two lines differ, and only then are the lines stored. */
-static inline void line_regs_keep(NitroLineRegs *lines, int y, const unsigned char *io)
-{
+static inline void line_regs_keep(NitroLineRegs *lines, int y, const unsigned char *io) {
     if (y == 0) {
         lines->active = 0;
         line_regs_store(lines, 0, io);

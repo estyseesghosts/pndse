@@ -35,12 +35,11 @@ typedef struct CaptureRun {
     unsigned bytesPerSample;
     unsigned controlReg;
     uint8_t ctl;
-    int recording;      /* on, with a usable buffer: frames record */
-    int fromChannel;    /* bit 1: records channel 0/2, else the mixer */
+    int recording;   /* on, with a usable buffer: frames record */
+    int fromChannel; /* bit 1: records channel 0/2, else the mixer */
 } CaptureRun;
 
-static void capture_prepare(NitroSoundChip *chip, unsigned slot, CaptureRun *run)
-{
+static void capture_prepare(NitroSoundChip *chip, unsigned slot, CaptureRun *run) {
     NitroSoundCapture *cap = &chip->capture[slot];
     const unsigned base = 0x510u + slot * 8u;
     uint32_t period;
@@ -76,8 +75,7 @@ static void capture_prepare(NitroSoundChip *chip, unsigned slot, CaptureRun *run
 
 /* One output frame of a capture: what reading the registers every frame
  * gave (see capture_prepare). */
-static void capture_frame(CaptureRun *run, int32_t signal)
-{
+static void capture_frame(CaptureRun *run, int32_t signal) {
     NitroSoundCapture *cap = run->cap;
 
     if (!run->recording) {
@@ -87,7 +85,7 @@ static void capture_frame(CaptureRun *run, int32_t signal)
     while (cap->phase >= PHASE_ONE) {
         cap->phase -= PHASE_ONE;
         if (cap->index + run->bytesPerSample > run->bufferSize) {
-            if (run->ctl & 4u) {        /* one-shot: done */
+            if (run->ctl & 4u) { /* one-shot: done */
                 put8(run->controlReg, (uint8_t)(run->ctl & 127u));
                 cap->running = 0;
                 run->recording = 0;
@@ -119,8 +117,7 @@ static void capture_frame(CaptureRun *run, int32_t signal)
  * ARMv6 PKHBT packs them in one instruction where GCC used UXTH and ORR
  * (coffeepot cpu-optimization: ARMv6 packed instructions in ordinary
  * registers). The samples are already in 16-bit range (sat16). */
-static inline uint32_t pack_stereo(int32_t left, int32_t right)
-{
+static inline uint32_t pack_stereo(int32_t left, int32_t right) {
 #if defined(__arm__) && defined(__ARM_ARCH) && __ARM_ARCH >= 6
     uint32_t word;
 
@@ -133,8 +130,7 @@ static inline uint32_t pack_stereo(int32_t left, int32_t right)
 
 #ifdef NITRO_SOUND_EXACT_MIX
 static void output_block(int16_t *stereo, const int32_t *L, const int32_t *R, size_t frames,
-                         int32_t masterVolume, unsigned shift)
-{
+                         int32_t masterVolume, unsigned shift) {
     uint32_t *out = (uint32_t *)(void *)stereo;
     size_t i;
 
@@ -155,8 +151,7 @@ static void output_block(int16_t *stereo, const int32_t *L, const int32_t *R, si
 #else
 /* The ordinary path's output stage: output_block from interleaved sums. */
 static void output_ordinary(int16_t *stereo, const int32_t *mix, size_t frames,
-                            int32_t masterVolume, unsigned shift)
-{
+                            int32_t masterVolume, unsigned shift) {
     uint32_t *out = (uint32_t *)(void *)stereo;
     size_t i;
 

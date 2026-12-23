@@ -19,45 +19,6 @@ checks = [
     "engine-pin",
 ]
 
-[check_exclude]
-# The imported emulation layers and tools keep their own layout.
-fmt = ["src/compat", "tools"]
-
-# Violations that predate the checks. These only shrink too.
-[baseline.unbraced]
-"src/app/main.c" = 1
-"src/compat/nitro/src/mi_memory.c" = 2
-"src/compat/nitro/src/port_arm7.c" = 1
-"src/compat/nitro/src/port_card.c" = 18
-"src/compat/nitro/src/port_fs.c" = 46
-"src/compat/nitro/src/port_gx.c" = 1
-"src/compat/nitro/src/port_os.c" = 3
-"src/compat/nitro/src/port_pm.c" = 5
-"src/compat/nitro/src/port_snd.c" = 9
-"src/compat/nitro/src/port_sound_chip.c" = 63
-"src/compat/nitro/src/port_tp.c" = 2
-"src/compat/nitrosystem/tests/test_nitrosystem.c" = 24
-"src/compat/pak/src/pak.c" = 44
-"src/compat/pak/tests/test_pak.c" = 14
-
-# Counted with clang-format 19.1.7: the pinned 18.1.8 was not available. If the
-# first run under 18.1.8 disagrees, take its numbers.
-[baseline.fmt]
-"src/app/script.h" = 1
-"src/audio/audio.c" = 1
-"src/graphics/g2d/g2d.c" = 2
-"src/graphics/g2d/g2d_internal.h" = 1
-"src/graphics/g3d/fog.c" = 1
-"src/graphics/g3d/g3d.c" = 4
-"src/graphics/renderer.c" = 1
-"src/runtime/kj_g3.c" = 2
-"src/runtime/kj_g3_dl_internal.h" = 1
-"tests/native/fog_test.c" = 2
-"tests/native/g3_state_test.c" = 4
-"tests/native/gpu_commands_test.c" = 1
-"tests/native/kj_g3_dl_trust_test.c" = 1
-"tests/native/stubs/3ds.h" = 1
-
 [headers]
 # Stand-ins for NitroSDK headers, which only a port fetches.
 stub_include_dirs = ["tests/native/stubs"]

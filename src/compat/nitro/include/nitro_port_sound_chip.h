@@ -27,7 +27,7 @@ typedef struct NitroSoundVoice {
      * start (as the DS keeps it), for the loop start and data it was
      * saved for. */
     uint8_t loopSaved;
-    uint8_t adpcmClean;    /* the ADPCM state is adpcmSource's, decoded from its start */
+    uint8_t adpcmClean; /* the ADPCM state is adpcmSource's, decoded from its start */
     uint32_t adpcmSource;
     uint32_t stepPeriod;
     uint32_t stepRate;
@@ -95,18 +95,18 @@ typedef struct NitroSoundStageProfile {
     uint64_t sampledCalls;
     uint64_t sampledFrames;
     uint64_t sampledChannelFrames;
-    uint64_t decoded;          /* ADPCM nibbles decoded */
-    uint64_t decodedClean;     /* of them, with decoder state from the data alone */
-    uint64_t keyOns;           /* ADPCM sounds started */
-    uint32_t sources;          /* distinct (address, length) started in the window */
-    uint64_t sourceBytes;      /* their compressed bytes */
-    uint32_t sourceOverflow;   /* starts not tracked: table full */
-    uint64_t cacheHitBlocks;   /* ADPCM blocks served by the decoded cache */
-    uint64_t cacheMissBlocks;  /* ADPCM blocks decoded live */
-    uint64_t cacheFilled;      /* samples decoded into the cache */
-    uint64_t cacheEvicted;     /* entries evicted for space */
-    uint64_t cacheInvalidated; /* entries dropped: data or voice state differed */
-    uint64_t cacheBytes;       /* arena log position */
+    uint64_t decoded;               /* ADPCM nibbles decoded */
+    uint64_t decodedClean;          /* of them, with decoder state from the data alone */
+    uint64_t keyOns;                /* ADPCM sounds started */
+    uint32_t sources;               /* distinct (address, length) started in the window */
+    uint64_t sourceBytes;           /* their compressed bytes */
+    uint32_t sourceOverflow;        /* starts not tracked: table full */
+    uint64_t cacheHitBlocks;        /* ADPCM blocks served by the decoded cache */
+    uint64_t cacheMissBlocks;       /* ADPCM blocks decoded live */
+    uint64_t cacheFilled;           /* samples decoded into the cache */
+    uint64_t cacheEvicted;          /* entries evicted for space */
+    uint64_t cacheInvalidated;      /* entries dropped: data or voice state differed */
+    uint64_t cacheBytes;            /* arena log position */
     uint32_t cacheVerifyMismatches; /* NITRO_SOUND_ADPCM_VERIFY builds: cached != live */
 } NitroSoundStageProfile;
 
@@ -119,23 +119,23 @@ void NitroSound_ResetSourceWindow(void);
 /* Test-only (3ds_port/nitro/tests/sdat_render.c): the mixer's state for one
  * output frame, handed to the frame hook once the frame is made. Only built
  * with NITRO_SOUND_STATS, so the port's own build has none of it. */
-#define NITRO_SOUND_TAP_OFF INT32_MIN   /* the channel made no sample in the frame */
-#define NITRO_SOUND_EV_START 1u         /* the channel started (its first frame) */
-#define NITRO_SOUND_EV_KILL 2u          /* the driver cleared its enable bit while it played */
-#define NITRO_SOUND_EV_END 4u           /* the sound ended (no repeat) */
-#define NITRO_SOUND_EV_LOOP 8u          /* the sound wrapped to its loop start after this frame */
+#define NITRO_SOUND_TAP_OFF INT32_MIN /* the channel made no sample in the frame */
+#define NITRO_SOUND_EV_START 1u       /* the channel started (its first frame) */
+#define NITRO_SOUND_EV_KILL 2u        /* the driver cleared its enable bit while it played */
+#define NITRO_SOUND_EV_END 4u         /* the sound ended (no repeat) */
+#define NITRO_SOUND_EV_LOOP 8u        /* the sound wrapped to its loop start after this frame */
 
 typedef struct NitroSoundFrame {
-    uint32_t index;                     /* output frames since the hook was set */
-    int32_t preL, preR;                 /* after master volume, before outputShift */
-    int32_t postL, postR;               /* after outputShift, before saturate() */
+    uint32_t index;       /* output frames since the hook was set */
+    int32_t preL, preR;   /* after master volume, before outputShift */
+    int32_t postL, postR; /* after outputShift, before saturate() */
     /* Per channel: its sample after volume and shift, before pan (what it
      * adds to the mix), or NITRO_SOUND_TAP_OFF. */
     int32_t tap[NITRO_SOUND_CHANNEL_COUNT];
-    uint8_t format[NITRO_SOUND_CHANNEL_COUNT];   /* ctrl bits 29-30 */
-    uint8_t volume[NITRO_SOUND_CHANNEL_COUNT];   /* ctrl bits 0-6 */
-    uint8_t shift[NITRO_SOUND_CHANNEL_COUNT];    /* the shift applied to the sample: 0, 1, 2 or 4 */
-    uint8_t event[NITRO_SOUND_CHANNEL_COUNT];    /* NITRO_SOUND_EV_*, for this frame */
+    uint8_t format[NITRO_SOUND_CHANNEL_COUNT]; /* ctrl bits 29-30 */
+    uint8_t volume[NITRO_SOUND_CHANNEL_COUNT]; /* ctrl bits 0-6 */
+    uint8_t shift[NITRO_SOUND_CHANNEL_COUNT];  /* the shift applied to the sample: 0, 1, 2 or 4 */
+    uint8_t event[NITRO_SOUND_CHANNEL_COUNT];  /* NITRO_SOUND_EV_*, for this frame */
 } NitroSoundFrame;
 
 typedef void (*NitroSoundFrameFn)(void *arg, const NitroSoundFrame *frame);

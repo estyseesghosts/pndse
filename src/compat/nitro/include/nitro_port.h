@@ -176,7 +176,7 @@ u32 NitroPort_DmaHBlankTransfers(void);
 #define NITRO_LINE_REGS 0x70
 typedef struct NitroLineRegs {
     int active;
-    u32 serial;   /* counts the frames gone through (that the renderer's signature has) */
+    u32 serial; /* counts the frames gone through (that the renderer's signature has) */
     u8 regs[2][NITRO_PORT_SCREEN_H][NITRO_LINE_REGS];
 } NitroLineRegs;
 extern NitroLineRegs NitroPort_LineRegs;
@@ -221,7 +221,8 @@ typedef struct NitroPortIrqTime {
 /* DS-ABI u64 is aligned(4), so this is 12 bytes with stride 12. The shell
  * (main_3ds.c) mirrors it by hand next to libctru headers -- if this grows
  * a pad, the mirror's _Static_assert fires and both must change together. */
-_Static_assert(sizeof(NitroPortIrqTime) == 12, "NitroPortIrqTime must stay 12 bytes (DS u64 align 4)");
+_Static_assert(sizeof(NitroPortIrqTime) == 12,
+               "NitroPortIrqTime must stay 12 bytes (DS u64 align 4)");
 void NitroPort_HBlankIrqByBit(NitroPortIrqTime *out);
 
 /* ---------------------------------------------------------------- threads */
@@ -252,15 +253,15 @@ void NitroPort_Terminate(void) __attribute__((noreturn));
 /* What the DS firmware hands a game: its cartridge header and the user's
  * settings (src/port_boot.c). */
 typedef struct NitroPortFirmware {
-    const void *romHeader;     /* copied to HW_ROM_HEADER_BUF */
+    const void *romHeader; /* copied to HW_ROM_HEADER_BUF */
     u32 romHeaderSize;
-    const u16 *nickname;       /* UTF-16, up to 10 characters, 0-terminated */
-    u8 language;               /* NVRAM_CONFIG_LANG_* */
+    const u16 *nickname; /* UTF-16, up to 10 characters, 0-terminated */
+    u8 language;         /* NVRAM_CONFIG_LANG_* */
     u8 birthMonth;
     u8 birthDay;
-    u8 favoriteColor;          /* 0-15 */
+    u8 favoriteColor; /* 0-15 */
     u8 macAddress[6];
-    s64 rtcOffset;             /* the "clock was changed" offset games save */
+    s64 rtcOffset; /* the "clock was changed" offset games save */
 } NitroPortFirmware;
 
 /* Write the firmware's state into the port's main memory. Call before the
@@ -279,11 +280,7 @@ void NitroPort_SetButtons(u16 held, BOOL lidClosed);
 /* --------------------------------------------------------------- overlays */
 
 /* Where the DS loaded an overlay (which of the game's overlay slots it uses). */
-enum {
-    NITRO_PORT_OVERLAY_MAIN = 0,
-    NITRO_PORT_OVERLAY_ITCM = 1,
-    NITRO_PORT_OVERLAY_DTCM = 2
-};
+enum { NITRO_PORT_OVERLAY_MAIN = 0, NITRO_PORT_OVERLAY_ITCM = 1, NITRO_PORT_OVERLAY_DTCM = 2 };
 
 /* One overlay of the program, in overlay-ID order: the bounds of its
  * initialised data, of its zero-initialised data, and of its table of static

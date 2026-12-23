@@ -14,10 +14,11 @@ extern void NitroPort_ResetPmState(void);
 extern void NitroPort_ResetTouchState(void);
 extern void NitroPort_ResetSoundState(void);
 
-void NitroPort_InitArm7Services(void)
-{
+void NitroPort_InitArm7Services(void) {
     static BOOL initialized;
-    if (initialized) return;
+    if (initialized) {
+        return;
+    }
     initialized = TRUE;
     PXI_Init();
     NitroPort_ResetPmState();

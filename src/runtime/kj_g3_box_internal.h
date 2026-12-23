@@ -96,8 +96,7 @@ static void global_state_clip(kj_g3_mtx *clip, const uint32_t *state, const uint
 }
 
 /* The commands the direct test stands for, sent one after another. */
-static int box_test_by_commands(const uint32_t *state, const uint32_t *scale,
-                                const uint32_t *box) {
+static int box_test_by_commands(const uint32_t *state, const uint32_t *scale, const uint32_t *box) {
     const uint32_t attr = KJ_G3_BOX_POLYGON_ATTR, triangles = 0, one = 1;
 
     NitroPort_GxFifoWords(state, KJ_G3_GLOBAL_WORDS);

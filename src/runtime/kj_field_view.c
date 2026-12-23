@@ -6,8 +6,9 @@
  * the next publication. Culling reads the same description as the renderer.
  */
 
-#include "kj_bridge.h"
 #include "kj_field_view.h"
+
+#include "kj_bridge.h"
 
 /* Declared locally so this policy module stays host-testable without NitroSDK
  * headers; the real declaration in nitro_port.h is identical. */

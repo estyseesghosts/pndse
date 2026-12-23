@@ -12,10 +12,10 @@
 /* Each frame's sample from the run by its phase. lastSample: the sample
  * before the cursor's, as the interpolating decoder leaves it (unread
  * without interpolation). */
-static inline __attribute__((always_inline)) void adpcm_resample(
-    Channel *c, const int16_t *run, uint32_t count, int32_t *out, size_t frames,
-    const int interpolate)
-{
+static inline __attribute__((always_inline)) void adpcm_resample(Channel *c, const int16_t *run,
+                                                                 uint32_t count, int32_t *out,
+                                                                 size_t frames,
+                                                                 const int interpolate) {
     NitroSoundVoice *v = c->v;
     const uint32_t stepWhole = (uint32_t)(c->step >> 32);
     const uint32_t stepFrac = (uint32_t)c->step;
@@ -35,8 +35,7 @@ static inline __attribute__((always_inline)) void adpcm_resample(
 }
 
 /* The block's run from the cache when it can serve it, else decoded. */
-static int adpcm_run(Channel *c, int16_t *run, uint32_t count)
-{
+static int adpcm_run(Channel *c, int16_t *run, uint32_t count) {
 #ifndef NITRO_SOUND_NO_ADPCM_CACHE
 #ifdef NITRO_SOUND_ADPCM_VERIFY
     NitroSoundVoice before = *c->v;
@@ -75,8 +74,7 @@ static int adpcm_run(Channel *c, int16_t *run, uint32_t count)
     return adpcm_decode_run(c, run, count);
 }
 
-static size_t adpcm_render(Channel *c, int32_t *out, size_t frames)
-{
+static size_t adpcm_render(Channel *c, int32_t *out, size_t frames) {
     const uint64_t advance = (uint64_t)(uint32_t)c->v->phase + (uint64_t)frames * c->step;
     const uint64_t count = advance >> 32;
     int16_t run[RUN_MAX];
@@ -102,8 +100,7 @@ static size_t adpcm_render(Channel *c, int32_t *out, size_t frames)
  * size) times a 7-bit volume or pan, below 4,200,000. Exactness over the
  * whole range is checked by tests/native/div127_test.c.
  */
-static inline int32_t div127(int32_t x)
-{
+static inline int32_t div127(int32_t x) {
     return (int32_t)(((int64_t)x * 33818641) >> 32) - (x >> 31);
 }
 
@@ -115,10 +112,9 @@ static inline int32_t div127(int32_t x)
  * full volume scales by (x * 127) / 127 = x. The volume and pan divisions
  * stay separate: each truncates.
  */
-static inline __attribute__((always_inline)) void mix_scaled_loop(
-    Channel *c, const int32_t *samples, int32_t *L, int32_t *R, int32_t *values, size_t frames,
-    const int withValues)
-{
+static inline __attribute__((always_inline)) void
+mix_scaled_loop(Channel *c, const int32_t *samples, int32_t *L, int32_t *R, int32_t *values,
+                size_t frames, const int withValues) {
     const int32_t volume = c->volume;
     const int32_t panL = 127 - c->pan;
     const int32_t panR = c->pan;
@@ -180,9 +176,8 @@ static inline __attribute__((always_inline)) void mix_scaled_loop(
     }
 }
 
-static void mix_scaled(Channel *c, const int32_t *samples, int32_t *L, int32_t *R,
-                       int32_t *values, size_t frames)
-{
+static void mix_scaled(Channel *c, const int32_t *samples, int32_t *L, int32_t *R, int32_t *values,
+                       size_t frames) {
     if (values) {
         mix_scaled_loop(c, samples, L, R, values, frames, 1);
     } else {
@@ -202,8 +197,7 @@ static void mix_scaled(Channel *c, const int32_t *samples, int32_t *L, int32_t *
  * stays compact in the instruction cache (coffeepot cpu-optimization:
  * keep cold paths out of hot functions). */
 static __attribute__((noinline)) void mix_block_other(Channel *c, int32_t *L, int32_t *R,
-                                                      int32_t *values, size_t frames)
-{
+                                                      int32_t *values, size_t frames) {
     NitroSoundVoice *v = c->v;
     const int32_t volume = c->volume, panL = 127 - c->pan, panR = c->pan;
     const unsigned shift = c->shift;
@@ -232,22 +226,26 @@ static __attribute__((noinline)) void mix_block_other(Channel *c, int32_t *L, in
              * lifts would be the wrong one. Only an interpolating channel
              * reads the source here, to keep lastSample. */
             for (i = 0; i < frames; ++i) {
-                if (values) values[i] = 0;
+                if (values) {
+                    values[i] = 0;
+                }
                 STATS_TAP(c, i, 0);
                 phase += step;
-                if (!pcm_advance(c, &phase, &index, &last, pcm16bit,
-                                 interpolate, nSamples))
+                if (!pcm_advance(c, &phase, &index, &last, pcm16bit, interpolate, nSamples)) {
                     return;
+                }
             }
         } else if (panL == 127) {
             /* Hard left: panR is 0, so the right side would add
              * ((x * 0) / 127) = 0. */
             for (i = 0; i < frames; ++i) {
-                int32_t sample = pcm16bit ? pcm16(source, index * 2u)
-                                          : (int32_t)pcm8(source, index) * 256;
+                int32_t sample =
+                    pcm16bit ? pcm16(source, index * 2u) : (int32_t)pcm8(source, index) * 256;
                 int32_t scaled;
 
-                if (interpolate) sample = lerp(last, sample, phase);
+                if (interpolate) {
+                    sample = lerp(last, sample, phase);
+                }
                 /* (sample * 127) / 127 is sample exactly, and a PCM sample
                  * times 127 cannot overflow int32. */
                 if (fullVolume) {
@@ -256,57 +254,67 @@ static __attribute__((noinline)) void mix_block_other(Channel *c, int32_t *L, in
                     scaled = (sample * volume) / 127;
                     scaled >>= shift;
                 }
-                if (values) values[i] = scaled;
+                if (values) {
+                    values[i] = scaled;
+                }
                 STATS_TAP(c, i, scaled);
                 L[i] += scaled;
                 phase += step;
-                if (!pcm_advance(c, &phase, &index, &last, pcm16bit,
-                                 interpolate, nSamples))
+                if (!pcm_advance(c, &phase, &index, &last, pcm16bit, interpolate, nSamples)) {
                     return;
+                }
             }
         } else if (panL == 0) {
             /* Hard right: panL is 0, so the left side would add 0. */
             for (i = 0; i < frames; ++i) {
-                int32_t sample = pcm16bit ? pcm16(source, index * 2u)
-                                          : (int32_t)pcm8(source, index) * 256;
+                int32_t sample =
+                    pcm16bit ? pcm16(source, index * 2u) : (int32_t)pcm8(source, index) * 256;
                 int32_t scaled;
 
-                if (interpolate) sample = lerp(last, sample, phase);
+                if (interpolate) {
+                    sample = lerp(last, sample, phase);
+                }
                 if (fullVolume) {
                     scaled = sample >> shift;
                 } else {
                     scaled = (sample * volume) / 127;
                     scaled >>= shift;
                 }
-                if (values) values[i] = scaled;
+                if (values) {
+                    values[i] = scaled;
+                }
                 STATS_TAP(c, i, scaled);
                 R[i] += scaled;
                 phase += step;
-                if (!pcm_advance(c, &phase, &index, &last, pcm16bit,
-                                 interpolate, nSamples))
+                if (!pcm_advance(c, &phase, &index, &last, pcm16bit, interpolate, nSamples)) {
                     return;
+                }
             }
         } else {
             for (i = 0; i < frames; ++i) {
-                int32_t sample = pcm16bit ? pcm16(source, index * 2u)
-                                          : (int32_t)pcm8(source, index) * 256;
+                int32_t sample =
+                    pcm16bit ? pcm16(source, index * 2u) : (int32_t)pcm8(source, index) * 256;
                 int32_t scaled;
 
-                if (interpolate) sample = lerp(last, sample, phase);
+                if (interpolate) {
+                    sample = lerp(last, sample, phase);
+                }
                 if (fullVolume) {
                     scaled = sample >> shift;
                 } else {
                     scaled = (sample * volume) / 127;
                     scaled >>= shift;
                 }
-                if (values) values[i] = scaled;
+                if (values) {
+                    values[i] = scaled;
+                }
                 STATS_TAP(c, i, scaled);
                 L[i] += (scaled * panL) / 127;
                 R[i] += (scaled * panR) / 127;
                 phase += step;
-                if (!pcm_advance(c, &phase, &index, &last, pcm16bit,
-                                 interpolate, nSamples))
+                if (!pcm_advance(c, &phase, &index, &last, pcm16bit, interpolate, nSamples)) {
                     return;
+                }
             }
         }
         v->sampleIndex = index;
@@ -317,13 +325,14 @@ static __attribute__((noinline)) void mix_block_other(Channel *c, int32_t *L, in
     /* Anything else (PSG, noise, no data): frame by frame. */
     for (i = 0; i < frames && v->running; ++i) {
         int32_t scaled = voice_mix(c, &L[i], &R[i]);
-        if (values) values[i] = scaled;
+        if (values) {
+            values[i] = scaled;
+        }
         STATS_TAP(c, i, scaled);
     }
 }
 
-static void mix_block(Channel *c, int32_t *L, int32_t *R, int32_t *values, size_t frames)
-{
+static void mix_block(Channel *c, int32_t *L, int32_t *R, int32_t *values, size_t frames) {
     const NitroSoundVoice *v = c->v;
 
     if (c->format == 2u && c->source && c->nSamples && frames <= MIX_BLOCK &&
@@ -351,9 +360,8 @@ static void mix_block(Channel *c, int32_t *L, int32_t *R, int32_t *values, size_
 /* Held ADPCM samples from the run straight into the sums. Each output frame
  * plays the sample its phase is on. Out of line: inlined, its eleven live
  * values compete with the caller's and spill to the stack in the loop. */
-static __attribute__((noinline)) void run_mix_held(Channel *c, const int16_t *run, int32_t *mix, size_t frames,
-                         int32_t gainL, int32_t gainR)
-{
+static __attribute__((noinline)) void run_mix_held(Channel *c, const int16_t *run, int32_t *mix,
+                                                   size_t frames, int32_t gainL, int32_t gainR) {
     const uint32_t stepWhole = (uint32_t)(c->step >> 32);
     const uint32_t stepFrac = (uint32_t)c->step;
     uint32_t frac = (uint32_t)c->v->phase;
@@ -375,8 +383,7 @@ static __attribute__((noinline)) void run_mix_held(Channel *c, const int16_t *ru
 }
 
 /* Every other channel: the exact arithmetic, added at the sums' scale. */
-static __attribute__((noinline)) void mix_ordinary_other(Channel *c, int32_t *mix, size_t frames)
-{
+static __attribute__((noinline)) void mix_ordinary_other(Channel *c, int32_t *mix, size_t frames) {
     int32_t left[MIX_BLOCK], right[MIX_BLOCK];
     size_t i;
 
@@ -389,13 +396,12 @@ static __attribute__((noinline)) void mix_ordinary_other(Channel *c, int32_t *mi
     }
 }
 
-static __attribute__((noinline)) void mix_ordinary(Channel *c, int32_t *mix, size_t frames)
-{
+static __attribute__((noinline)) void mix_ordinary(Channel *c, int32_t *mix, size_t frames) {
     NitroSoundVoice *v = c->v;
 
     /* The same preconditions as mix_block's ADPCM branch. */
-    if (c->format == 2u && !c->interpolate && c->source && c->nSamples &&
-        (v->phase >> 32) == 0u && (c->step >> 32) < 2048u) {
+    if (c->format == 2u && !c->interpolate && c->source && c->nSamples && (v->phase >> 32) == 0u &&
+        (c->step >> 32) < 2048u) {
         const uint64_t end = v->phase + (uint64_t)frames * c->step;
         const uint32_t count = (uint32_t)(end >> 32);
         int16_t run[RUN_MAX];

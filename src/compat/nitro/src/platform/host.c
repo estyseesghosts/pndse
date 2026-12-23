@@ -18,8 +18,7 @@ struct NitroPortSignal {
     int posted;
 };
 
-NitroPortSignal *NitroPortPlatform_NewSignal(void)
-{
+NitroPortSignal *NitroPortPlatform_NewSignal(void) {
     NitroPortSignal *signal = calloc(1, sizeof(*signal));
 
     if (signal == NULL) {
@@ -31,8 +30,7 @@ NitroPortSignal *NitroPortPlatform_NewSignal(void)
     return signal;
 }
 
-void NitroPortPlatform_Wait(NitroPortSignal *signal)
-{
+void NitroPortPlatform_Wait(NitroPortSignal *signal) {
     pthread_mutex_lock(&signal->lock);
     while (!signal->posted) {
         pthread_cond_wait(&signal->cond, &signal->lock);
@@ -41,8 +39,7 @@ void NitroPortPlatform_Wait(NitroPortSignal *signal)
     pthread_mutex_unlock(&signal->lock);
 }
 
-void NitroPortPlatform_Post(NitroPortSignal *signal)
-{
+void NitroPortPlatform_Post(NitroPortSignal *signal) {
     pthread_mutex_lock(&signal->lock);
     signal->posted = 1;
     pthread_cond_signal(&signal->cond);
@@ -54,8 +51,7 @@ typedef struct {
     void *arg;
 } StartInfo;
 
-static void *ThreadMain(void *p)
-{
+static void *ThreadMain(void *p) {
     StartInfo info = *(StartInfo *)p;
 
     free(p);
@@ -63,8 +59,7 @@ static void *ThreadMain(void *p)
     return NULL;
 }
 
-int NitroPortPlatform_StartThread(void (*entry)(void *), void *arg, uint32_t stackSize)
-{
+int NitroPortPlatform_StartThread(void (*entry)(void *), void *arg, uint32_t stackSize) {
     pthread_attr_t attr;
     pthread_t thread;
     StartInfo *info = malloc(sizeof(*info));
@@ -91,21 +86,18 @@ int NitroPortPlatform_StartThread(void (*entry)(void *), void *arg, uint32_t sta
     return 1;
 }
 
-void NitroPortPlatform_ExitThread(void)
-{
+void NitroPortPlatform_ExitThread(void) {
     pthread_exit(NULL);
 }
 
-uint64_t NitroPortPlatform_Nanoseconds(void)
-{
+uint64_t NitroPortPlatform_Nanoseconds(void) {
     struct timespec ts;
 
     clock_gettime(CLOCK_MONOTONIC, &ts);
     return (uint64_t)ts.tv_sec * 1000000000ULL + (uint64_t)ts.tv_nsec;
 }
 
-void NitroPortPlatform_Sleep(uint32_t microseconds)
-{
+void NitroPortPlatform_Sleep(uint32_t microseconds) {
     struct timespec t;
 
     t.tv_sec = microseconds / 1000000u;

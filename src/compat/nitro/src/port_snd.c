@@ -54,9 +54,8 @@ extern u16 N7_SND_CalcRandom(void);
 /* Cumulative mixer counters owned by port_sound_chip.c (file-static there);
  * declared here, not in the shared header, so no header changes. formatCh
  * takes 4 entries, one per sample format. */
-extern void NitroSound_MixProfile(uint64_t *calls, uint64_t *frames,
-                                  uint64_t *activeCh, uint64_t formatCh[4],
-                                  uint64_t *capturing, uint64_t *dependentCh);
+extern void NitroSound_MixProfile(uint64_t *calls, uint64_t *frames, uint64_t *activeCh,
+                                  uint64_t formatCh[4], uint64_t *capturing, uint64_t *dependentCh);
 
 static NitroSoundChip sChip;
 static volatile unsigned int sLock;
@@ -72,12 +71,12 @@ static uint64_t sClock, sTickPhase;
  * tick). Counters plus one periodic log line only; no mixing math touched.
  * Written and read on the audio thread only (NitroPort_SoundRender below),
  * so plain integers, no atomics. */
-static uint64_t sProfRenderCalls;   /* SoundRender calls that reached the mix loop */
-static uint64_t sProfRenderFrames;  /* output frames requested, summed over those calls */
-static uint64_t sProfStretches;     /* mix-loop iterations (one lock hold + one Mix each) */
-static uint64_t sProfSoundTicks;    /* sequencer sound_tick executions */
-static uint64_t sProfMixTicks;      /* ARM11 ticks inside NitroSound_Mix (__3DS__ only; 0 on host) */
-static uint64_t sProfTickTicks;     /* ARM11 ticks inside sound_tick (__3DS__ only; 0 on host) */
+static uint64_t sProfRenderCalls;  /* SoundRender calls that reached the mix loop */
+static uint64_t sProfRenderFrames; /* output frames requested, summed over those calls */
+static uint64_t sProfStretches;    /* mix-loop iterations (one lock hold + one Mix each) */
+static uint64_t sProfSoundTicks;   /* sequencer sound_tick executions */
+static uint64_t sProfMixTicks;     /* ARM11 ticks inside NitroSound_Mix (__3DS__ only; 0 on host) */
+static uint64_t sProfTickTicks;    /* ARM11 ticks inside sound_tick (__3DS__ only; 0 on host) */
 
 typedef struct PortSoundAlarm {
     uint64_t due;
@@ -95,12 +94,7 @@ static PortSoundAlarm sAlarms[16];
  * synchronisation, not only mixing") and threading.md (G-Diffuser's 25.8 ms
  * audio-lock wait) are why waits and holds are counted separately.
  */
-enum {
-    SOUND_ROLE_COMMAND,
-    SOUND_ROLE_STATUS,
-    SOUND_ROLE_AUDIO,
-    SOUND_ROLE_COUNT
-};
+enum { SOUND_ROLE_COMMAND, SOUND_ROLE_STATUS, SOUND_ROLE_AUDIO, SOUND_ROLE_COUNT };
 
 #ifndef HGSS_PROFILE_OFF
 #define LOCK_HIST_BUCKETS 16u
@@ -111,15 +105,14 @@ typedef struct LockStats {
     uint64_t waitMax;
     uint64_t holdTicks;
     uint64_t holdMax;
-    uint32_t holdHist[LOCK_HIST_BUCKETS];   /* log2 microseconds */
+    uint32_t holdHist[LOCK_HIST_BUCKETS]; /* log2 microseconds */
 } LockStats;
 /* Updated only while the lock is held (waits are added after acquiring),
  * read under the lock by the report: no torn values. */
 static LockStats sLockStats[SOUND_ROLE_COUNT];
 static uint64_t sLockHeldSince;
 
-static unsigned lock_bucket(uint64_t ticks)
-{
+static unsigned lock_bucket(uint64_t ticks) {
     uint64_t us = ticks / 268u;
     unsigned b = 0;
 
@@ -131,8 +124,7 @@ static unsigned lock_bucket(uint64_t ticks)
 }
 #endif
 
-static void sound_lock_as(int role)
-{
+static void sound_lock_as(int role) {
     unsigned spins = 0;
 #ifndef HGSS_PROFILE_OFF
     uint64_t waitStart = 0u;
@@ -179,8 +171,7 @@ static void sound_lock_as(int role)
 #endif
 }
 
-static void sound_unlock_as(int role)
-{
+static void sound_unlock_as(int role) {
 #ifndef HGSS_PROFILE_OFF
     if (role != SOUND_ROLE_STATUS) {
         LockStats *st = &sLockStats[role];
@@ -198,25 +189,21 @@ static void sound_unlock_as(int role)
     __sync_lock_release(&sLock);
 }
 
-static void sound_lock(void)
-{
+static void sound_lock(void) {
     sound_lock_as(SOUND_ROLE_STATUS);
 }
 
-static void sound_unlock(void)
-{
+static void sound_unlock(void) {
     sound_unlock_as(SOUND_ROLE_STATUS);
 }
 
 /* ARM9 SDK status getters share this lock with the real ARM7 driver.
  * The same mutex covers every non-atomic SNDSharedWork status/variable
  * read and all audio-side writes, without entering the ARM9 scheduler. */
-void NitroPort_SoundSharedLock(void)
-{
+void NitroPort_SoundSharedLock(void) {
     sound_lock();
 }
-void NitroPort_SoundSharedUnlock(void)
-{
+void NitroPort_SoundSharedUnlock(void) {
     sound_unlock();
 }
 
@@ -229,16 +216,14 @@ void NitroPort_SoundSharedUnlock(void)
  */
 static uint8_t sInterpolate;
 
-void NitroPort_SoundSetInterpolation(int enabled)
-{
+void NitroPort_SoundSetInterpolation(int enabled) {
     sound_lock();
     sInterpolate = enabled ? 1u : 0u;
     sChip.interpolate = sInterpolate;
     sound_unlock();
 }
 
-void NitroPort_ResetSoundState(void)
-{
+void NitroPort_ResetSoundState(void) {
     sound_lock();
     sHead = sCount = 0;
     sAlarmHead = sAlarmCount = 0;
@@ -267,20 +252,22 @@ void NitroPort_ResetSoundState(void)
 
 /* Called only while the audio lock is held, from patched ARM7
  * snd_command.c's original SND_CommandProc. */
-const SNDCommand *NitroPort_SoundPopCommand(void)
-{
+const SNDCommand *NitroPort_SoundPopCommand(void) {
     const SNDCommand *result;
-    if (!sCount) return NULL;
+    if (!sCount) {
+        return NULL;
+    }
     result = sPending[sHead];
     sHead = (sHead + 1u) % SOUND_QUEUE_CAPACITY;
     --sCount;
     return result;
 }
 
-void NitroPort_HandleSound(int tag, u32 data, BOOL err)
-{
+void NitroPort_HandleSound(int tag, u32 data, BOOL err) {
     (void)tag;
-    if (err || data == 0u) return; /* request-command-proc wakeup */
+    if (err || data == 0u) {
+        return; /* request-command-proc wakeup */
+    }
     sound_lock_as(SOUND_ROLE_COMMAND);
     /* The ARM9 SDK allows at most eight in-flight command lists, so a
      * 32-entry FIFO cannot overflow during supported operation. */
@@ -289,8 +276,7 @@ void NitroPort_HandleSound(int tag, u32 data, BOOL err)
         NitroPort_Log("[nitro] ARM7 sound queue overrun");
         return;
     }
-    sPending[(sHead + sCount) % SOUND_QUEUE_CAPACITY] =
-        (const SNDCommand *)(uintptr_t)data;
+    sPending[(sHead + sCount) % SOUND_QUEUE_CAPACITY] = (const SNDCommand *)(uintptr_t)data;
     ++sCount;
     /* Taken at once, as the DS's ARM7 takes them within a tick: left for
      * the sound thread, they waited for its next buffer (15.6 ms on the
@@ -305,28 +291,28 @@ void NitroPort_HandleSound(int tag, u32 data, BOOL err)
 
 /* Called by the ARM7 driver's SND_StartChannel (NitroSDK patch 0023), under
  * the audio lock, before it sets the channel's enable bit. */
-void NitroPort_SoundChannelStart(int channel)
-{
+void NitroPort_SoundChannelStart(int channel) {
     NitroSound_KeyOn(&sChip, (unsigned)channel);
 }
 
 /* Called by patched ARM7 snd_alarm.c under the audio lock. Values are
  * in OS ticks (1/64 of the original DS CPU clock), as in the SDK. */
-void NitroPort_SoundAlarmStart(int no, u64 tick, u64 period, u32 message)
-{
-    if ((unsigned)no >= 16u) return;
+void NitroPort_SoundAlarmStart(int no, u64 tick, u64 period, u32 message) {
+    if ((unsigned)no >= 16u) {
+        return;
+    }
     sAlarms[no].due = sClock + tick;
     sAlarms[no].period = period;
     sAlarms[no].message = message;
     sAlarms[no].active = 1;
 }
-void NitroPort_SoundAlarmStop(int no)
-{
-    if ((unsigned)no < 16u) sAlarms[no].active = 0;
+void NitroPort_SoundAlarmStop(int no) {
+    if ((unsigned)no < 16u) {
+        sAlarms[no].active = 0;
+    }
 }
 
-static void sound_tick(void)
-{
+static void sound_tick(void) {
     unsigned i;
     /* One original SND_Main iteration, precisely the driver's order. */
     N7_SND_UpdateExChannel();
@@ -339,22 +325,25 @@ static void sound_tick(void)
     sClock += SND_PROC_INTERVAL;
     for (i = 0; i < 16u; ++i) {
         PortSoundAlarm *a = &sAlarms[i];
-        if (!a->active || sClock < a->due) continue;
+        if (!a->active || sClock < a->due) {
+            continue;
+        }
         if (sAlarmCount < SOUND_ALARM_CAPACITY) {
-            sAlarmReplies[(sAlarmHead + sAlarmCount) % SOUND_ALARM_CAPACITY]
-                = a->message;
+            sAlarmReplies[(sAlarmHead + sAlarmCount) % SOUND_ALARM_CAPACITY] = a->message;
             ++sAlarmCount;
         }
-        if (a->period) a->due += a->period;
-        else a->active = 0;
+        if (a->period) {
+            a->due += a->period;
+        } else {
+            a->active = 0;
+        }
     }
 }
 
 #ifndef HGSS_PROFILE_OFF
 /* p99 of a log2-microsecond histogram: the upper edge of the bucket that
  * reaches 99% of the samples. */
-static unsigned lock_p99_us(const uint32_t *hist)
-{
+static unsigned lock_p99_us(const uint32_t *hist) {
     uint64_t total = 0u, seen = 0u;
     unsigned b;
 
@@ -378,17 +367,16 @@ static unsigned lock_p99_us(const uint32_t *hist)
  * started in this window with their compressed bytes) and the lock
  * ([sndlock]: per role acquires, contended waits, hold times). Audio thread.
  */
-static void report_stages_and_locks(void)
-{
+static void report_stages_and_locks(void) {
     NitroSoundStageProfile prof;
-    static const char *const names[SOUND_ROLE_COUNT] = { "command", "status", "audio" };
+    static const char *const names[SOUND_ROLE_COUNT] = {"command", "status", "audio"};
     LockStats copy[SOUND_ROLE_COUNT];
     unsigned role;
 
     NitroSound_StageProfile(&prof);
-    NitroPort_Log("[sndstage] calls %llu frames %llu ch_frames %llu setup %llu clear %llu channels %llu adpcm %llu scale %llu output %llu total %llu",
-                  (unsigned long long)prof.sampledCalls,
-                  (unsigned long long)prof.sampledFrames,
+    NitroPort_Log("[sndstage] calls %llu frames %llu ch_frames %llu setup %llu clear %llu channels "
+                  "%llu adpcm %llu scale %llu output %llu total %llu",
+                  (unsigned long long)prof.sampledCalls, (unsigned long long)prof.sampledFrames,
                   (unsigned long long)prof.sampledChannelFrames,
                   (unsigned long long)prof.stageTicks[NITRO_SOUND_STAGE_SETUP],
                   (unsigned long long)prof.stageTicks[NITRO_SOUND_STAGE_CLEAR],
@@ -397,20 +385,16 @@ static void report_stages_and_locks(void)
                   (unsigned long long)prof.stageTicks[NITRO_SOUND_STAGE_SCALE],
                   (unsigned long long)prof.stageTicks[NITRO_SOUND_STAGE_OUTPUT],
                   (unsigned long long)prof.stageTicks[NITRO_SOUND_STAGE_TOTAL]);
-    NitroPort_Log("[sndadpcm] decoded %llu clean %llu keyons %llu window_sources %lu window_bytes %llu overflow %lu",
-                  (unsigned long long)prof.decoded,
-                  (unsigned long long)prof.decodedClean,
-                  (unsigned long long)prof.keyOns,
-                  (unsigned long)prof.sources,
-                  (unsigned long long)prof.sourceBytes,
-                  (unsigned long)prof.sourceOverflow);
-    NitroPort_Log("[sndcache] hit_blocks %llu live_blocks %llu filled %llu evicted %llu invalidated %llu arena_at %llu verify_mismatch %lu",
-                  (unsigned long long)prof.cacheHitBlocks,
-                  (unsigned long long)prof.cacheMissBlocks,
-                  (unsigned long long)prof.cacheFilled,
-                  (unsigned long long)prof.cacheEvicted,
-                  (unsigned long long)prof.cacheInvalidated,
-                  (unsigned long long)prof.cacheBytes,
+    NitroPort_Log("[sndadpcm] decoded %llu clean %llu keyons %llu window_sources %lu window_bytes "
+                  "%llu overflow %lu",
+                  (unsigned long long)prof.decoded, (unsigned long long)prof.decodedClean,
+                  (unsigned long long)prof.keyOns, (unsigned long)prof.sources,
+                  (unsigned long long)prof.sourceBytes, (unsigned long)prof.sourceOverflow);
+    NitroPort_Log("[sndcache] hit_blocks %llu live_blocks %llu filled %llu evicted %llu "
+                  "invalidated %llu arena_at %llu verify_mismatch %lu",
+                  (unsigned long long)prof.cacheHitBlocks, (unsigned long long)prof.cacheMissBlocks,
+                  (unsigned long long)prof.cacheFilled, (unsigned long long)prof.cacheEvicted,
+                  (unsigned long long)prof.cacheInvalidated, (unsigned long long)prof.cacheBytes,
                   (unsigned long)prof.cacheVerifyMismatches);
     NitroSound_ResetSourceWindow();
     /* Copied under the lock, logged outside it: logging writes to the SD
@@ -421,15 +405,12 @@ static void report_stages_and_locks(void)
     for (role = 0; role < SOUND_ROLE_COUNT; ++role) {
         const LockStats *st = &copy[role];
 
-        NitroPort_Log("[sndlock] %s acquires %llu contended %llu wait_ticks %llu wait_max %llu hold_ticks %llu hold_max %llu hold_p99_us %u",
-                      names[role],
-                      (unsigned long long)st->acquires,
-                      (unsigned long long)st->contended,
-                      (unsigned long long)st->waitTicks,
-                      (unsigned long long)st->waitMax,
-                      (unsigned long long)st->holdTicks,
-                      (unsigned long long)st->holdMax,
-                      lock_p99_us(st->holdHist));
+        NitroPort_Log("[sndlock] %s acquires %llu contended %llu wait_ticks %llu wait_max %llu "
+                      "hold_ticks %llu hold_max %llu hold_p99_us %u",
+                      names[role], (unsigned long long)st->acquires,
+                      (unsigned long long)st->contended, (unsigned long long)st->waitTicks,
+                      (unsigned long long)st->waitMax, (unsigned long long)st->holdTicks,
+                      (unsigned long long)st->holdMax, lock_p99_us(st->holdHist));
     }
 }
 #endif
@@ -443,10 +424,11 @@ static void report_stages_and_locks(void)
  * the lock held for one stretch only, so the game never waits for long.
  * Commands the game sends are taken at the start of the next stretch, at
  * most 5.2 ms later (the DS's ARM7 took them on its next tick, too). */
-void NitroPort_SoundRender(int16_t *stereo, size_t frames)
-{
+void NitroPort_SoundRender(int16_t *stereo, size_t frames) {
     size_t done = 0;
-    if (!stereo) return;
+    if (!stereo) {
+        return;
+    }
     if (!__atomic_load_n(&sReady, __ATOMIC_ACQUIRE)) {
         memset(stereo, 0, frames * 4u);
         return;
@@ -467,7 +449,9 @@ void NitroPort_SoundRender(int16_t *stereo, size_t frames)
         /* Samples until the one that reaches the next tick, included. */
         toTick = (SOUND_TICK_SAMPLES - sTickPhase + SOUND_BUS_CLOCK - 1u) / SOUND_BUS_CLOCK;
         n = frames - done;
-        if (toTick < n) n = (size_t)toTick;
+        if (toTick < n) {
+            n = (size_t)toTick;
+        }
         {
 #ifndef HGSS_PROFILE_OFF
             u64 mixStart = SNDPROF_NOW();
@@ -506,24 +490,19 @@ void NitroPort_SoundRender(int16_t *stereo, size_t frames)
     if (sProfRenderCalls % 600u == 0u) {
         uint64_t mixCalls, mixFrames, activeCh, formatCh[4], capturing, dependentCh;
 
-        NitroSound_MixProfile(&mixCalls, &mixFrames, &activeCh, formatCh,
-                              &capturing, &dependentCh);
-        NitroPort_Log("[sndprof] render_calls %llu render_frames %llu stretches %llu sndticks %llu mix_ticks %llu tick_ticks %llu mix_calls %llu mix_frames %llu active_ch %llu pcm8_ch %llu pcm16_ch %llu adpcm_ch %llu psg_ch %llu cap_inst %llu dep_ch %llu",
-                      (unsigned long long)sProfRenderCalls,
-                      (unsigned long long)sProfRenderFrames,
-                      (unsigned long long)sProfStretches,
-                      (unsigned long long)sProfSoundTicks,
-                      (unsigned long long)sProfMixTicks,
-                      (unsigned long long)sProfTickTicks,
-                      (unsigned long long)mixCalls,
-                      (unsigned long long)mixFrames,
-                      (unsigned long long)activeCh,
-                      (unsigned long long)formatCh[0],
-                      (unsigned long long)formatCh[1],
-                      (unsigned long long)formatCh[2],
-                      (unsigned long long)formatCh[3],
-                      (unsigned long long)capturing,
-                      (unsigned long long)dependentCh);
+        NitroSound_MixProfile(&mixCalls, &mixFrames, &activeCh, formatCh, &capturing, &dependentCh);
+        NitroPort_Log(
+            "[sndprof] render_calls %llu render_frames %llu stretches %llu sndticks %llu mix_ticks "
+            "%llu tick_ticks %llu mix_calls %llu mix_frames %llu active_ch %llu pcm8_ch %llu "
+            "pcm16_ch %llu adpcm_ch %llu psg_ch %llu cap_inst %llu dep_ch %llu",
+            (unsigned long long)sProfRenderCalls, (unsigned long long)sProfRenderFrames,
+            (unsigned long long)sProfStretches, (unsigned long long)sProfSoundTicks,
+            (unsigned long long)sProfMixTicks, (unsigned long long)sProfTickTicks,
+            (unsigned long long)mixCalls, (unsigned long long)mixFrames,
+            (unsigned long long)activeCh, (unsigned long long)formatCh[0],
+            (unsigned long long)formatCh[1], (unsigned long long)formatCh[2],
+            (unsigned long long)formatCh[3], (unsigned long long)capturing,
+            (unsigned long long)dependentCh);
         report_stages_and_locks();
     }
 #endif
@@ -531,8 +510,7 @@ void NitroPort_SoundRender(int16_t *stereo, size_t frames)
 
 /* Called by the game thread (e.g. its OnFrame hook), NOT the audio thread.
  * NitroPort_Arm7Reply invokes the virtual ARM9 FIFO interrupt/scheduler. */
-void NitroPort_SoundPumpReplies(void)
-{
+void NitroPort_SoundPumpReplies(void) {
     for (;;) {
         u32 msg;
         sound_lock();

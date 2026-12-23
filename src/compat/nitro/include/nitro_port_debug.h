@@ -40,8 +40,8 @@ void NitroPort_DebugBillboard(unsigned model, unsigned type, unsigned sequence, 
  * Reports the player-tracked matrix/tile/quadrant and the stable matrix index
  * of the cell being rendered, so Task 8 can tell missing terrain from a bad
  * projection. Enabled by script.txt `debug: 0x10000`. */
-void NitroPort_DebugMapResidency(unsigned matrixIndex, unsigned tile, unsigned quadrant,
-                                  int slot, int slotMatrix);
+void NitroPort_DebugMapResidency(unsigned matrixIndex, unsigned tile, unsigned quadrant, int slot,
+                                 int slotMatrix);
 
 #ifdef __cplusplus
 }

@@ -93,8 +93,8 @@ int main(void) {
     static const uint16_t offsets[] = {0, 1, 0x1000, 0x4000, 0x7555, 0x7F00, 0x7FFF, 0xC000};
     uint8_t tables[3][32];
     for (unsigned i = 0; i < 32; ++i) {
-        tables[0][i] = (uint8_t)(i * 4);     /* a ramp */
-        tables[1][i] = (uint8_t)(127 - i);   /* starts fully fogged */
+        tables[0][i] = (uint8_t)(i * 4);      /* a ramp */
+        tables[1][i] = (uint8_t)(127 - i);    /* starts fully fogged */
         tables[2][i] = (uint8_t)(i * 89 + 5); /* jagged, with bit 7 set in places */
     }
     for (unsigned t = 0; t < 3; ++t) {

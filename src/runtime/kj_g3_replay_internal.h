@@ -98,7 +98,8 @@ static bool dl_append_block(const dl_entry *e, const dl_block *b, bool regen,
     if (s_coarse_sample) {
         s_coarse_copy += svcGetSystemTick() - copy_start;
         s_sample_copy_bytes +=
-            (s_capture_scene && !present ? (uint64_t)b->nverts * sizeof(kj_g3_vertex) : 0) + b->nidx * 2u;
+            (s_capture_scene && !present ? (uint64_t)b->nverts * sizeof(kj_g3_vertex) : 0) +
+            b->nidx * 2u;
     }
 #endif
     return true;

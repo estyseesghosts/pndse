@@ -7,7 +7,7 @@
 
 typedef uint32_t u32;
 
-#define GPUCMD_HEADER(incremental, mask, reg)                                                     \
+#define GPUCMD_HEADER(incremental, mask, reg)                                                      \
     (((incremental) << 31) | (((mask) & 0xF) << 16) | ((reg) & 0x3FF))
 
 extern u32 *gpuCmdBuf;

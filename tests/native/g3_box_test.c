@@ -127,10 +127,8 @@ static int ask(bool direct, const uint32_t *state, const uint32_t *scale, const 
 
 /* A lit and an unlit triangle, sent as the library sends small commands. */
 static void draw(bool direct) {
-    const uint32_t words[] = {0x40, 0,          0x21, next() & 0x3fffffffu,
-                              0x23, 0,          0,    0x23,
-                              4096, 0,          0x20, 0x7fff,
-                              0x23, 4096u << 16, 0,   0x41};
+    const uint32_t words[] = {0x40, 0,      0x21, next() & 0x3fffffffu, 0x23, 0,   0, 0x23, 4096, 0,
+                              0x20, 0x7fff, 0x23, 4096u << 16,          0,    0x41};
     if (!direct) {
         NitroPort_GxFifoWords(words, sizeof(words) / sizeof(words[0]));
         return;

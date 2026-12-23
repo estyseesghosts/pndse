@@ -33,8 +33,7 @@
  * instructions); GCC's compare form needed both limits from the literal
  * pool on every sample. Same result: signed 16-bit saturation.
  */
-static inline int32_t sat16(int32_t value)
-{
+static inline int32_t sat16(int32_t value) {
 #if defined(__arm__) && defined(__ARM_ARCH) && __ARM_ARCH >= 6
     int32_t result;
 
@@ -49,10 +48,10 @@ static inline int32_t sat16(int32_t value)
  * the channel played (fewer if its sound ended). subStep: the caller knows
  * the step is under one sample per frame (stepWhole 0), so a frame decodes
  * at most one sample; a constant there frees registers in the loop. */
-static inline __attribute__((always_inline)) size_t adpcm_render_frames(
-    Channel *c, int32_t *out, size_t frames, const int interpolate,
-    const int subStep)
-{
+static inline __attribute__((always_inline)) size_t adpcm_render_frames(Channel *c, int32_t *out,
+                                                                        size_t frames,
+                                                                        const int interpolate,
+                                                                        const int subStep) {
     NitroSoundVoice *v = c->v;
     const uint8_t *source = c->source;
     const uint32_t nSamples = c->nSamples;
@@ -135,8 +134,7 @@ static inline __attribute__((always_inline)) size_t adpcm_render_frames(
 /* The frame-by-frame renderer for blocks the run renderer leaves (a sound
  * ending, a run longer than its buffer): rare, so out of line. */
 static __attribute__((noinline, cold)) size_t adpcm_render_exact(Channel *c, int32_t *out,
-                                                                 size_t frames)
-{
+                                                                 size_t frames) {
     if (c->interpolate) {
         if ((c->step >> 32) == 0u) {
             return adpcm_render_frames(c, out, frames, 1, 1);
@@ -170,12 +168,11 @@ static __attribute__((noinline, cold)) size_t adpcm_render_exact(Channel *c, int
  * source sample k + 1) into out, carrying the decoder state. Nothing else
  * happens in the loop, so its state stays in registers.
  */
-static inline __attribute__((always_inline)) void adpcm_decode_span(
-    const uint8_t *source, uint32_t first, uint32_t count, int16_t *out,
-    int32_t *predictorInOut, int32_t *stepIndexInOut)
-{
+static inline __attribute__((always_inline)) void
+adpcm_decode_span(const uint8_t *source, uint32_t first, uint32_t count, int16_t *out,
+                  int32_t *predictorInOut, int32_t *stepIndexInOut) {
     const uint8_t *bytes = source + 4u;
-    const uint16_t (*const delta)[8] = sAdpcmDelta;
+    const uint16_t(*const delta)[8] = sAdpcmDelta;
     const int8_t *const indexDelta = sIndexDelta;
     int32_t predictor = *predictorInOut;
     int32_t stepIndex = *stepIndexInOut;
@@ -202,8 +199,7 @@ static inline __attribute__((always_inline)) void adpcm_decode_span(
 /* Decodes count advances into run[2 .. count + 1]; 0 if the sound would end
  * in them (nothing is changed then). Spans run up to the next wrap or the
  * loop start (where the loop state is saved, as adpcm_render_frames does). */
-static int adpcm_decode_run(Channel *c, int16_t *run, uint32_t count)
-{
+static int adpcm_decode_run(Channel *c, int16_t *run, uint32_t count) {
     NitroSoundVoice *v = c->v;
     const uint32_t nSamples = c->nSamples;
     const uint32_t loopAt = c->loopAt;

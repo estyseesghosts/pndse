@@ -22,36 +22,35 @@
 
 static int sChecks, sFailures;
 
-#define CHECK(cond)                                                          \
-    do {                                                                     \
-        sChecks++;                                                           \
-        if (!(cond)) {                                                       \
-            sFailures++;                                                     \
-            printf("FAIL %s:%d: %s\n", __FILE__, __LINE__, #cond);           \
-        }                                                                    \
+#define CHECK(cond)                                                                                \
+    do {                                                                                           \
+        sChecks++;                                                                                 \
+        if (!(cond)) {                                                                             \
+            sFailures++;                                                                           \
+            printf("FAIL %s:%d: %s\n", __FILE__, __LINE__, #cond);                                 \
+        }                                                                                          \
     } while (0)
 
-#define CHECK_EQ(actual, expected)                                           \
-    do {                                                                     \
-        long long a_ = (long long)(actual), e_ = (long long)(expected);      \
-        sChecks++;                                                           \
-        if (a_ != e_) {                                                      \
-            sFailures++;                                                     \
-            printf("FAIL %s:%d: %s = %lld (0x%llx), expected %lld (0x%llx)\n", \
-                   __FILE__, __LINE__, #actual, a_, (unsigned long long)a_,  \
-                   e_, (unsigned long long)e_);                              \
-        }                                                                    \
+#define CHECK_EQ(actual, expected)                                                                 \
+    do {                                                                                           \
+        long long a_ = (long long)(actual), e_ = (long long)(expected);                            \
+        sChecks++;                                                                                 \
+        if (a_ != e_) {                                                                            \
+            sFailures++;                                                                           \
+            printf("FAIL %s:%d: %s = %lld (0x%llx), expected %lld (0x%llx)\n", __FILE__, __LINE__, \
+                   #actual, a_, (unsigned long long)a_, e_, (unsigned long long)e_);               \
+        }                                                                                          \
     } while (0)
 
 /* Checks inside per-file loops: report the file once, count every check. */
 static const char *sCurrentFile;
-#define CHECK_FILE(cond)                                                     \
-    do {                                                                     \
-        sChecks++;                                                           \
-        if (!(cond)) {                                                       \
-            sFailures++;                                                     \
-            printf("FAIL %s:%d: %s (%s)\n", __FILE__, __LINE__, #cond, sCurrentFile); \
-        }                                                                    \
+#define CHECK_FILE(cond)                                                                           \
+    do {                                                                                           \
+        sChecks++;                                                                                 \
+        if (!(cond)) {                                                                             \
+            sFailures++;                                                                           \
+            printf("FAIL %s:%d: %s (%s)\n", __FILE__, __LINE__, #cond, sCurrentFile);              \
+        }                                                                                          \
     } while (0)
 
 #define IS_32BIT (sizeof(void *) == 4)
@@ -65,14 +64,19 @@ static u8 sFile[256 * 1024] __attribute__((aligned(32)));
 static u8 sRawFile[sizeof(sFile)] __attribute__((aligned(32)));
 static u8 sHeapMem[64 * 1024] __attribute__((aligned(32)));
 
-static u16 rd16(const u8 *p) { return (u16)(p[0] | (p[1] << 8)); }
-static u32 rd32(const u8 *p) { return (u32)(p[0] | (p[1] << 8) | (p[2] << 16) | ((u32)p[3] << 24)); }
+static u16 rd16(const u8 *p) {
+    return (u16)(p[0] | (p[1] << 8));
+}
+static u32 rd32(const u8 *p) {
+    return (u32)(p[0] | (p[1] << 8) | (p[2] << 16) | ((u32)p[3] << 24));
+}
 
-static u32 load_file(const char *path)
-{
+static u32 load_file(const char *path) {
     FILE *f = fopen(path, "rb");
     size_t n;
-    if (!f) return 0;
+    if (!f) {
+        return 0;
+    }
     n = fread(sFile, 1, sizeof(sFile), f);
     fclose(f);
     memcpy(sRawFile, sFile, n);
@@ -82,12 +86,13 @@ static u32 load_file(const char *path)
 /* Independent reader for the 2D formats (NCGR, NCLR, ...): a 16-byte file
  * header, then blocks laid out one after another, each starting with a
  * 4-byte signature and a 4-byte size. Returns the block, or NULL. */
-static const u8 *find_block(const u8 *file, u32 size, const char *sig)
-{
+static const u8 *find_block(const u8 *file, u32 size, const char *sig) {
     u32 off = rd16(file + 12);
     int n = rd16(file + 14), i;
     for (i = 0; i < n && off + 8 <= size; i++) {
-        if (memcmp(file + off, sig, 4) == 0) return file + off;
+        if (memcmp(file + off, sig, 4) == 0) {
+            return file + off;
+        }
         off += rd32(file + off + 4);
     }
     return NULL;
@@ -95,8 +100,7 @@ static const u8 *find_block(const u8 *file, u32 size, const char *sig)
 
 /* ------------------------------------------------------------- Fnd heaps */
 
-static void test_exp_heap(void)
-{
+static void test_exp_heap(void) {
     NNSFndHeapHandle heap = NNS_FndCreateExpHeap(sHeapMem, sizeof(sHeapMem));
     u32 freeAtStart;
     u8 *a, *b, *c;
@@ -143,8 +147,7 @@ static void test_exp_heap(void)
     NNS_FndDestroyExpHeap(heap);
 }
 
-static void test_frame_heap(void)
-{
+static void test_frame_heap(void) {
     NNSFndHeapHandle heap = NNS_FndCreateFrmHeap(sHeapMem, sizeof(sHeapMem));
     u8 *a, *b, *c, *t;
 
@@ -162,7 +165,7 @@ static void test_frame_heap(void)
     /* RecordState writes a marker into the heap: 16 bytes on 32-bit and
      * 32 on 64-bit; there is no fixed 64-byte gap from b to c. */
     CHECK(c > b + 64);
-    t = NNS_FndAllocFromFrmHeapEx(heap, 128, -32);   /* from the back */
+    t = NNS_FndAllocFromFrmHeapEx(heap, 128, -32); /* from the back */
     CHECK(t != NULL && ((u32)t & 31) == 0 && t > c);
     CHECK(NNS_FndFreeByStateToFrmHeap(heap, 'TEST'));
     /* The saved-state marker is itself freed on rewind, so the next
@@ -174,8 +177,7 @@ static void test_frame_heap(void)
     NNS_FndDestroyFrmHeap(heap);
 }
 
-static void test_unit_heap(void)
-{
+static void test_unit_heap(void) {
     NNSFndHeapHandle heap = NNS_FndCreateUnitHeap(sHeapMem, 4096, 64);
     u32 units, i;
     u8 *first, *prev = NULL;
@@ -190,8 +192,12 @@ static void test_unit_heap(void)
     prev = first;
     for (i = 1; i < units; i++) {
         u8 *p = NNS_FndAllocFromUnitHeap(heap);
-        if (p == NULL) break;
-        if (p != prev + 64) break;   /* consecutive units */
+        if (p == NULL) {
+            break;
+        }
+        if (p != prev + 64) {
+            break; /* consecutive units */
+        }
         prev = p;
     }
     CHECK_EQ(i, units);
@@ -206,8 +212,7 @@ static void test_unit_heap(void)
 
 /* ------------------------------------------------- Gfd VRAM managers */
 
-static void test_vram_managers(void)
-{
+static void test_vram_managers(void) {
     static u8 work[4096];
     NNSGfdTexKey k1, k2, k3, k4;
     NNSGfdPlttKey p1, p2;
@@ -222,7 +227,8 @@ static void test_vram_managers(void)
     CHECK_EQ(NNS_GfdGetTexKeyAddr(k1), 0x1F000);
     CHECK_EQ(NNS_GfdGetTexKeySize(k1), 0x1000);
     CHECK_EQ(NNS_GfdGetTexKeyAddr(k2), 0x1D000);
-    CHECK(NNS_GfdAllocTexVram(0x20000, FALSE, NNS_GFD_ALLOC_FROM_LOW) == NNS_GFD_ALLOC_ERROR_TEXKEY);
+    CHECK(NNS_GfdAllocTexVram(0x20000, FALSE, NNS_GFD_ALLOC_FROM_LOW) ==
+          NNS_GFD_ALLOC_ERROR_TEXKEY);
 
     /* Linked-list manager: 128 KB, no compressed-texture region.
      * Its first-fit allocator starts at address 0; opt is ignored. */
@@ -262,8 +268,7 @@ static void test_vram_managers(void)
 
 /* --------------------------------------------------- G2d sprite (OAM) manager */
 
-static void test_oam_manager(void)
-{
+static void test_oam_manager(void) {
     NNSG2dOamManagerInstance man;
     GXOamAttr oam;
     const u16 *hwOam = (const u16 *)HW_OAM;
@@ -274,9 +279,9 @@ static void test_oam_manager(void)
     CHECK_EQ(NNS_G2dGetOamManagerOamCapacity(&man), 16);
 
     /* One sprite: attribute words 0..2 as the DS stores them in OAM. */
-    oam.attr0 = 0x2050;   /* y = 0x50, 256 colors */
-    oam.attr1 = 0x4060;   /* x = 0x60, size 1 */
-    oam.attr2 = 0x0123;   /* tile 0x123 */
+    oam.attr0 = 0x2050; /* y = 0x50, 256 colors */
+    oam.attr1 = 0x4060; /* x = 0x60, size 1 */
+    oam.attr2 = 0x0123; /* tile 0x123 */
     oam._3 = 0;
     CHECK(NNS_G2dEntryOamManagerOam(&man, &oam, 1));
     MI_CpuFill16((void *)HW_OAM, 0xFFFF, 16 * 8);
@@ -288,7 +293,9 @@ static void test_oam_manager(void)
     /* The manager's other 15 sprites are parked at y = 192, just below the
      * DS's 192-line screen, which hides them. */
     ok = 1;
-    for (i = 1; i < 16; i++) ok &= (hwOam[i * 4] & 0xFF) == 192;
+    for (i = 1; i < 16; i++) {
+        ok &= (hwOam[i * 4] & 0xFF) == 192;
+    }
     CHECK(ok);
 }
 
@@ -301,18 +308,18 @@ static int sModels, sModelsInitialized, sModelChecksFailed;
  * 8-byte header, a search tree with numEntry + 1 nodes, then an entry table
  * {u16 entrySize, u16 namesOffset} followed by the entries, with 16-byte
  * names at namesOffset. */
-static const u8 *find_mdl0(const u8 *file, u32 size)
-{
+static const u8 *find_mdl0(const u8 *file, u32 size) {
     int i, n = rd16(file + 14);
     for (i = 0; i < n; i++) {
         u32 off = rd32(file + 16 + 4 * i);
-        if (off + 8 <= size && memcmp(file + off, "MDL0", 4) == 0) return file + off;
+        if (off + 8 <= size && memcmp(file + off, "MDL0", 4) == 0) {
+            return file + off;
+        }
     }
     return NULL;
 }
 
-static void check_model_file(const char *path)
-{
+static void check_model_file(const char *path) {
     u32 size = load_file(path);
     const NNSG3dResFileHeader *hdr = (const NNSG3dResFileHeader *)sFile;
     const u8 *mdl0, *dict, *entries;
@@ -327,7 +334,9 @@ static void check_model_file(const char *path)
     mdl0 = find_mdl0(sFile, size);
     set = NNS_G3dGetMdlSet(hdr);
     CHECK_FILE(mdl0 != NULL && (const u8 *)set == mdl0);
-    if (mdl0 == NULL || set == NULL) return;
+    if (mdl0 == NULL || set == NULL) {
+        return;
+    }
 
     dict = mdl0 + 8;
     numEntry = dict[1];
@@ -344,7 +353,9 @@ static void check_model_file(const char *path)
         /* The dictionary's search tree finds the same model as its index. */
         CHECK_FILE(byIdx == (NNSG3dResMdl *)(mdl0 + mdlOfs));
         CHECK_FILE(byName == byIdx);
-        if (byIdx == NULL || byIdx != byName) continue;
+        if (byIdx == NULL || byIdx != byName) {
+            continue;
+        }
         CHECK_FILE(byIdx->size > 0 && mdlOfs + byIdx->size <= size - (u32)(mdl0 - sFile));
 
         /* Validate the resource and the CPU-side render-object setup.
@@ -357,33 +368,36 @@ static void check_model_file(const char *path)
         CHECK_FILE(obj.resMdl == byIdx);
         sModelsInitialized++;
     }
-    if (sFailures != before) sModelChecksFailed++;
+    if (sFailures != before) {
+        sModelChecksFailed++;
+    }
 }
 
-static int visit_model(const char *path, const struct stat *st, int type, struct FTW *ftw)
-{
+static int visit_model(const char *path, const struct stat *st, int type, struct FTW *ftw) {
     size_t n = strlen(path);
-    (void)st; (void)ftw;
-    if (type == FTW_F && n > 6 && strcmp(path + n - 6, ".nsbmd") == 0) check_model_file(path);
+    (void)st;
+    (void)ftw;
+    if (type == FTW_F && n > 6 && strcmp(path + n - 6, ".nsbmd") == 0) {
+        check_model_file(path);
+    }
     return 0;
 }
 
-static void test_models(const char *res)
-{
+static void test_models(const char *res) {
     /* Sets up the 3D engine's registers and tables (cleared by DMA). */
     NNS_G3dInit();
     nftw(res, visit_model, 16, FTW_PHYS);
-    printf("  3D models: %d files, %d render objects initialized, %d files with failures (GPU draw deferred)\n",
+    printf("  3D models: %d files, %d render objects initialized, %d files with failures (GPU draw "
+           "deferred)\n",
            sModels, sModelsInitialized, sModelChecksFailed);
-    CHECK(sModels > 600);   /* the decompilation has 619 */
+    CHECK(sModels > 600); /* the decompilation has 619 */
 }
 
 /* ----------------------------------------------- G2d: the game's 2D files */
 
 static int s2dFiles[5];
 
-static void check_2d_file(const char *path, int kind)
-{
+static void check_2d_file(const char *path, int kind) {
     u32 size = load_file(path);
     const u8 *blk, *rawBlk;
 
@@ -395,27 +409,31 @@ static void check_2d_file(const char *path, int kind)
      * arbitrarily sized extra payloads). */
     {
         const u32 declaredSize = rd32(sRawFile + 8);
-        const BOOL validSize = size > 16 && size < sizeof(sFile) &&
-            declaredSize >= 16 && declaredSize <= size &&
-            (declaredSize == size || size - declaredSize == 8);
+        const BOOL validSize = size > 16 && size < sizeof(sFile) && declaredSize >= 16 &&
+                               declaredSize <= size &&
+                               (declaredSize == size || size - declaredSize == 8);
         CHECK_FILE(validSize);
         if (!validSize) {
-            printf("  invalid resource size: %s (bytes read: %u; header length: %u)\n",
-                   path, size, declaredSize);
+            printf("  invalid resource size: %s (bytes read: %u; header length: %u)\n", path, size,
+                   declaredSize);
             return;
         }
     }
 
     switch (kind) {
-    case 0: {   /* NCGR: tiles. CHAR block: u16 height, u16 width, u32 format,
-                   u32 mapping, u32 tile/bitmap, u32 size, u32 data offset */
+    case 0: { /* NCGR: tiles. CHAR block: u16 height, u16 width, u32 format,
+                 u32 mapping, u32 tile/bitmap, u32 size, u32 data offset */
         NNSG2dCharacterData *cd;
         blk = find_block(sFile, size, "RAHC");
         CHECK_FILE(blk != NULL);
-        if (blk == NULL) return;
+        if (blk == NULL) {
+            return;
+        }
         rawBlk = sRawFile + (blk - sFile);
         CHECK_FILE(NNS_G2dGetUnpackedCharacterData(sFile, &cd));
-        if (!blk || !cd) return;
+        if (!blk || !cd) {
+            return;
+        }
         CHECK_FILE((const u8 *)cd == blk + 8);
         CHECK_FILE(cd->H == rd16(rawBlk + 8) && cd->W == rd16(rawBlk + 10));
         CHECK_FILE((u32)cd->pixelFmt == rd32(rawBlk + 12) && cd->szByte == rd32(rawBlk + 24));
@@ -423,32 +441,40 @@ static void check_2d_file(const char *path, int kind)
         CHECK_FILE((const u8 *)cd->pRawData + cd->szByte <= sFile + size);
         break;
     }
-    case 1: {   /* NCLR: palettes. PLTT block: u32 format, u32 extended,
-                   u32 size, u32 data offset */
+    case 1: { /* NCLR: palettes. PLTT block: u32 format, u32 extended,
+                 u32 size, u32 data offset */
         NNSG2dPaletteData *pd;
         blk = find_block(sFile, size, "TTLP");
         CHECK_FILE(blk != NULL);
-        if (blk == NULL) return;
+        if (blk == NULL) {
+            return;
+        }
         rawBlk = sRawFile + (blk - sFile);
         CHECK_FILE(NNS_G2dGetUnpackedPaletteData(sFile, &pd));
-        if (!blk || !pd) return;
+        if (!blk || !pd) {
+            return;
+        }
         CHECK_FILE((u32)pd->fmt == rd32(rawBlk + 8) && pd->szByte == rd32(rawBlk + 16));
         CHECK_FILE((const u8 *)pd->pRawData == blk + 8 + rd32(rawBlk + 20));
         CHECK_FILE((const u8 *)pd->pRawData + pd->szByte <= sFile + size);
         break;
     }
-    case 2: {   /* NCER: sprite cells. CEBK block: u16 cells, u16 attributes,
-                   u32 cell table offset; each cell {u16 OAM count, u16 attr,
-                   u32 OAM offset} plus an 8-byte bounding box if attr bit 0 */
+    case 2: { /* NCER: sprite cells. CEBK block: u16 cells, u16 attributes,
+                 u32 cell table offset; each cell {u16 OAM count, u16 attr,
+                 u32 OAM offset} plus an 8-byte bounding box if attr bit 0 */
         NNSG2dCellDataBank *bank;
         const u8 *cells, *oamBase;
         int i, entry;
         blk = find_block(sFile, size, "KBEC");
         CHECK_FILE(blk != NULL);
-        if (blk == NULL) return;
+        if (blk == NULL) {
+            return;
+        }
         rawBlk = sRawFile + (blk - sFile);
         CHECK_FILE(NNS_G2dGetUnpackedCellBank(sFile, &bank));
-        if (!blk || !bank) return;
+        if (!blk || !bank) {
+            return;
+        }
         CHECK_FILE(bank->numCells == rd16(rawBlk + 8));
         entry = (rd16(rawBlk + 10) & 1) ? 16 : 8;
         cells = blk + 8 + rd32(rawBlk + 12);
@@ -461,55 +487,68 @@ static void check_2d_file(const char *path, int kind)
         }
         break;
     }
-    case 3: {   /* NANR: animations. ABNK block: u16 sequences, u16 frames,
-                   u32 offsets of sequences, frames and frame contents */
+    case 3: { /* NANR: animations. ABNK block: u16 sequences, u16 frames,
+                 u32 offsets of sequences, frames and frame contents */
         NNSG2dAnimBankData *ab;
         blk = find_block(sFile, size, "KNBA");
         CHECK_FILE(blk != NULL);
-        if (blk == NULL) return;
+        if (blk == NULL) {
+            return;
+        }
         rawBlk = sRawFile + (blk - sFile);
         CHECK_FILE(NNS_G2dGetUnpackedAnimBank(sFile, &ab));
-        if (!blk || !ab) return;
+        if (!blk || !ab) {
+            return;
+        }
         CHECK_FILE(ab->numSequences == rd16(rawBlk + 8) && ab->numTotalFrames == rd16(rawBlk + 10));
         CHECK_FILE((const u8 *)ab->pSequenceArrayHead == blk + 8 + rd32(rawBlk + 12));
         CHECK_FILE((const u8 *)ab->pFrameArrayHead == blk + 8 + rd32(rawBlk + 16));
         CHECK_FILE((const u8 *)ab->pAnimContents == blk + 8 + rd32(rawBlk + 20));
         break;
     }
-    case 4: {   /* NSCR: background maps. SCRN block: u16 width, u16 height
-                   (in pixels), u16 color mode, u16 format, u32 size, data */
+    case 4: { /* NSCR: background maps. SCRN block: u16 width, u16 height
+                 (in pixels), u16 color mode, u16 format, u32 size, data */
         NNSG2dScreenData *sd;
         blk = find_block(sFile, size, "NRCS");
         CHECK_FILE(blk != NULL);
-        if (blk == NULL) return;
+        if (blk == NULL) {
+            return;
+        }
         rawBlk = sRawFile + (blk - sFile);
         CHECK_FILE(NNS_G2dGetUnpackedScreenData(sFile, &sd));
-        if (!blk || !sd) return;
+        if (!blk || !sd) {
+            return;
+        }
         CHECK_FILE(sd->screenWidth == rd16(rawBlk + 8) && sd->screenHeight == rd16(rawBlk + 10));
         CHECK_FILE(sd->szByte == rd32(rawBlk + 16));
         /* one 2-byte entry per 8x8 tile in the usual text format */
-        if (sd->colorMode == 0 && sd->screenFormat == 0)
+        if (sd->colorMode == 0 && sd->screenFormat == 0) {
             CHECK_FILE(sd->szByte == (u32)(sd->screenWidth / 8) * (sd->screenHeight / 8) * 2);
+        }
         CHECK_FILE((const u8 *)sd->rawData == blk + 20);
         break;
     }
     }
 }
 
-static int visit_2d(const char *path, const struct stat *st, int type, struct FTW *ftw)
-{
-    static const char *const ext[] = { ".NCGR", ".NCLR", ".NCER", ".NANR", ".NSCR" };
+static int visit_2d(const char *path, const struct stat *st, int type, struct FTW *ftw) {
+    static const char *const ext[] = {".NCGR", ".NCLR", ".NCER", ".NANR", ".NSCR"};
     size_t n = strlen(path);
     int k;
-    (void)st; (void)ftw;
-    if (type != FTW_F || n < 5) return 0;
-    for (k = 0; k < 5; k++)
-        if (strcmp(path + n - 5, ext[k]) == 0) check_2d_file(path, k);
+    (void)st;
+    (void)ftw;
+    if (type != FTW_F || n < 5) {
+        return 0;
+    }
+    for (k = 0; k < 5; k++) {
+        if (strcmp(path + n - 5, ext[k]) == 0) {
+            check_2d_file(path, k);
+        }
+    }
     return 0;
 }
 
-static void test_2d_files(const char *res)
-{
+static void test_2d_files(const char *res) {
     if (!IS_32BIT) {
         printf("  2D files: skipped (64-bit build; run `make TARGET=host32`)\n");
         return;
@@ -517,13 +556,13 @@ static void test_2d_files(const char *res)
     nftw(res, visit_2d, 16, FTW_PHYS);
     printf("  2D files: %d tiles, %d palettes, %d cell banks, %d animations, %d maps\n",
            s2dFiles[0], s2dFiles[1], s2dFiles[2], s2dFiles[3], s2dFiles[4]);
-    CHECK(s2dFiles[0] > 0 && s2dFiles[1] > 0 && s2dFiles[2] > 0 && s2dFiles[3] > 0 && s2dFiles[4] > 0);
+    CHECK(s2dFiles[0] > 0 && s2dFiles[1] > 0 && s2dFiles[2] > 0 && s2dFiles[3] > 0 &&
+          s2dFiles[4] > 0);
 }
 
 /* ---------------------------------------------------------- structures */
 
-static void test_struct_sizes(void)
-{
+static void test_struct_sizes(void) {
     /* Layouts the game's data files depend on, from the formats above.
      * Pointers inside them are 4 bytes on the 3DS. */
     CHECK_EQ(sizeof(NNSG3dResFileHeader), 16);
@@ -539,13 +578,12 @@ static void test_struct_sizes(void)
     }
 }
 
-int main(int argc, char **argv)
-{
+int main(int argc, char **argv) {
     const char *res = argc > 1 ? argv[1] : "../../build/upstream/res";
 
     OS_Init();
-    printf("libnitrosystem tests (%d-bit build), game files from %s\n",
-           (int)sizeof(void *) * 8, res);
+    printf("libnitrosystem tests (%d-bit build), game files from %s\n", (int)sizeof(void *) * 8,
+           res);
 
     /* Emit unbuffered progress so CI identifies a hanging subsystem even
      * if a test stops inside Nintendo's original draw/load code. */

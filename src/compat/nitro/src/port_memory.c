@@ -41,20 +41,17 @@ static int8_t s_oam_active[256];
 static u8 s_oam_attrs[2][128][6];
 static int s_oam_draw_dx;
 
-void NitroPort_WideObjScope(int dx)
-{
+void NitroPort_WideObjScope(int dx) {
     s_oam_draw_dx = dx;
 }
 
-void NitroPort_WideObjEntry(unsigned engine, unsigned slot)
-{
+void NitroPort_WideObjEntry(unsigned engine, unsigned slot) {
     if (engine < 2 && slot < 128) {
         s_oam_pending[engine][slot] = (int8_t)s_oam_draw_dx;
     }
 }
 
-void NitroPort_WideObjCommit(unsigned engine, unsigned first, unsigned last)
-{
+void NitroPort_WideObjCommit(unsigned engine, unsigned first, unsigned last) {
     if (engine >= 2 || first > last || last >= 128) {
         return;
     }
@@ -65,15 +62,13 @@ void NitroPort_WideObjCommit(unsigned engine, unsigned first, unsigned last)
     }
 }
 
-void NitroPort_WideObjReset(unsigned engine, unsigned first, unsigned last)
-{
+void NitroPort_WideObjReset(unsigned engine, unsigned first, unsigned last) {
     if (engine < 2 && first <= last && last < 128) {
         memset(&s_oam_pending[engine][first], 0, last - first + 1);
     }
 }
 
-void NitroPort_WideObjInvalidate(const void *dest, unsigned size)
-{
+void NitroPort_WideObjInvalidate(const void *dest, unsigned size) {
     uintptr_t begin = (uintptr_t)dest;
     uintptr_t base = (uintptr_t)NitroPort_Oam;
     uintptr_t end = begin + size;
@@ -93,15 +88,13 @@ void NitroPort_WideObjInvalidate(const void *dest, unsigned size)
     }
 }
 
-void NitroPort_MemoryWritten(const void *dest, unsigned size)
-{
+void NitroPort_MemoryWritten(const void *dest, unsigned size) {
     NitroPort_WideObjInvalidate(dest, size);
     NitroPort_GxMemoryWritten(dest, size);
     NitroPort_TexMemoryWritten(dest, size);
 }
 
-const int8_t *NitroPort_WideObjOffsets(void)
-{
+const int8_t *NitroPort_WideObjOffsets(void) {
     for (unsigned engine = 0; engine < 2; ++engine) {
         for (unsigned slot = 0; slot < 128; ++slot) {
             unsigned index = engine * 128 + slot;

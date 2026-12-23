@@ -10,13 +10,11 @@
 #include <time.h>
 #include <string.h>
 
-static u32 bcd(unsigned int decimal)
-{
+static u32 bcd(unsigned int decimal) {
     return ((decimal / 10u) << 4) | (decimal % 10u);
 }
 
-void NitroPort_HandleRtc(int tag, u32 data, BOOL err)
-{
+void NitroPort_HandleRtc(int tag, u32 data, BOOL err) {
     u32 command = (data & RTC_PXI_COMMAND_MASK) >> RTC_PXI_COMMAND_SHIFT;
     u32 status = RTC_PXI_RESULT_SUCCESS;
     RTCRawData *raw = (RTCRawData *)OS_GetSystemWork()->real_time_clock;
@@ -24,8 +22,7 @@ void NitroPort_HandleRtc(int tag, u32 data, BOOL err)
 
     if (err) {
         NitroPort_Arm7Reply(PXI_FIFO_TAG_RTC,
-                            (command << RTC_PXI_COMMAND_SHIFT) |
-                            RTC_PXI_RESULT_FATAL_ERROR, FALSE);
+                            (command << RTC_PXI_COMMAND_SHIFT) | RTC_PXI_RESULT_FATAL_ERROR, FALSE);
         return;
     }
 
@@ -67,6 +64,5 @@ void NitroPort_HandleRtc(int tag, u32 data, BOOL err)
         status = RTC_PXI_RESULT_INVALID_COMMAND;
         break;
     }
-    NitroPort_Arm7Reply(PXI_FIFO_TAG_RTC,
-                        (command << RTC_PXI_COMMAND_SHIFT) | status, FALSE);
+    NitroPort_Arm7Reply(PXI_FIFO_TAG_RTC, (command << RTC_PXI_COMMAND_SHIFT) | status, FALSE);
 }

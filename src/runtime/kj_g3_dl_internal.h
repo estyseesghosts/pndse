@@ -150,7 +150,7 @@ typedef struct dl_entry {
     uint32_t trust_epoch; /* see kj_g3_dl_trust.h; 0: compare in full */
     uint32_t trust_probe; /* next word the spot check reads */
     uint32_t recording;   /* unique to this content of verts (kj_g3_vertex_reuse.h) */
-    dl_state *snap; /* pure state list: final state; mixed list: leading state run */
+    dl_state *snap;       /* pure state list: final state; mixed list: leading state run */
     /* Vertex list: end state captured at the end of a replay that already
      * executed the list wholly outside the view. Separate from snap so a
      * list alternating visible/culled keeps both. */

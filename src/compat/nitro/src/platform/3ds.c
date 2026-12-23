@@ -19,8 +19,7 @@ struct NitroPortSignal {
     LightSemaphore sem;
 };
 
-NitroPortSignal *NitroPortPlatform_NewSignal(void)
-{
+NitroPortSignal *NitroPortPlatform_NewSignal(void) {
     NitroPortSignal *signal = calloc(1, sizeof(*signal));
 
     if (signal == NULL) {
@@ -31,19 +30,16 @@ NitroPortSignal *NitroPortPlatform_NewSignal(void)
     return signal;
 }
 
-void NitroPortPlatform_Wait(NitroPortSignal *signal)
-{
+void NitroPortPlatform_Wait(NitroPortSignal *signal) {
     LightSemaphore_Acquire(&signal->sem, 1);
 }
 
-void NitroPortPlatform_Post(NitroPortSignal *signal)
-{
+void NitroPortPlatform_Post(NitroPortSignal *signal) {
     LightSemaphore_Release(&signal->sem, 1);
 }
 
 /* The program can watch every new thread (to install its crash handler). */
-__attribute__((weak)) void NitroPort_PlatformThreadStarted(void)
-{
+__attribute__((weak)) void NitroPort_PlatformThreadStarted(void) {
 }
 
 typedef struct {
@@ -51,8 +47,7 @@ typedef struct {
     void *arg;
 } StartInfo;
 
-static void ThreadMain(void *p)
-{
+static void ThreadMain(void *p) {
     StartInfo info = *(StartInfo *)p;
 
     free(p);
@@ -61,8 +56,7 @@ static void ThreadMain(void *p)
     threadExit(0);
 }
 
-int NitroPortPlatform_StartThread(void (*entry)(void *), void *arg, uint32_t stackSize)
-{
+int NitroPortPlatform_StartThread(void (*entry)(void *), void *arg, uint32_t stackSize) {
     StartInfo *info = malloc(sizeof(*info));
     s32 priority = 0x30;
     Thread thread;
@@ -87,13 +81,11 @@ int NitroPortPlatform_StartThread(void (*entry)(void *), void *arg, uint32_t sta
     return 1;
 }
 
-void NitroPortPlatform_ExitThread(void)
-{
+void NitroPortPlatform_ExitThread(void) {
     threadExit(0);
 }
 
-uint64_t NitroPortPlatform_Nanoseconds(void)
-{
+uint64_t NitroPortPlatform_Nanoseconds(void) {
     u64 ticks = svcGetSystemTick();
 
     /* Split so the multiplication can't overflow. */
@@ -101,8 +93,7 @@ uint64_t NitroPortPlatform_Nanoseconds(void)
            (ticks % SYSCLOCK_ARM11) * 1000000000ULL / SYSCLOCK_ARM11;
 }
 
-void NitroPortPlatform_Sleep(uint32_t microseconds)
-{
+void NitroPortPlatform_Sleep(uint32_t microseconds) {
     /* (svcSleepThread(0) would only let threads of the same priority run) */
     svcSleepThread((s64)(microseconds ? microseconds : 1) * 1000);
 }

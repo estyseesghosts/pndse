@@ -12,6 +12,8 @@
  * restarts the program, which clears this state.
  */
 
+#include "kj_screen.h"
+
 #include <nitro.h>
 #include <nitro_port.h>
 #include <nitro_port_app.h>
@@ -21,7 +23,6 @@
 #include "kj_bridge.h"
 #include "kj_layouts.h"
 #include "kj_port.h"
-#include "kj_screen.h"
 
 static const char *const NAMES[KJ_SCREEN_COUNT] = KJ_SCREEN_NAMES_INIT;
 

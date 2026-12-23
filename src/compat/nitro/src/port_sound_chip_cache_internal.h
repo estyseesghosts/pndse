@@ -46,14 +46,14 @@
 #define CACHE_MAX_ENTRY_BYTES (CACHE_ARENA_BYTES / 4u)
 
 typedef struct AdpcmEntry {
-    uint32_t source;        /* key: the data's address */
-    uint32_t nSamples;      /* key: its length in samples */
-    uint32_t offset;        /* placement in the arena */
+    uint32_t source;   /* key: the data's address */
+    uint32_t nSamples; /* key: its length in samples */
+    uint32_t offset;   /* placement in the arena */
     uint32_t size;
-    uint32_t filled;        /* pcm[0 .. filled - 1] decoded */
-    int32_t predictor;      /* decoder state at sample filled - 1 */
+    uint32_t filled;   /* pcm[0 .. filled - 1] decoded */
+    int32_t predictor; /* decoder state at sample filled - 1 */
     int32_t stepIndex;
-    int16_t next;           /* hash chain: the next entry's index + 1, 0 at the end */
+    int16_t next; /* hash chain: the next entry's index + 1, 0 at the end */
     uint8_t live;
 } AdpcmEntry;
 
@@ -72,43 +72,36 @@ static uint64_t sCacheInvalidated;
 uint32_t NitroSound_AdpcmVerifyMismatches;
 #endif
 
-static void cache_reset(void)
-{
+static void cache_reset(void) {
     memset(sCacheEntry, 0, sizeof(sCacheEntry));
     memset(sCacheBucket, 0, sizeof(sCacheBucket));
     sCacheTail = 0;
     sCacheNextEntry = 0;
 }
 
-static unsigned cache_bucket(uint32_t source)
-{
+static unsigned cache_bucket(uint32_t source) {
     return (source >> 2) % CACHE_BUCKETS;
 }
 
-static int16_t *cache_pcm(const AdpcmEntry *e)
-{
+static int16_t *cache_pcm(const AdpcmEntry *e) {
     return (int16_t *)(void *)((uint8_t *)sCacheArena + e->offset);
 }
 
-static uint8_t *cache_checkpoints(const AdpcmEntry *e)
-{
+static uint8_t *cache_checkpoints(const AdpcmEntry *e) {
     return (uint8_t *)(cache_pcm(e) + e->nSamples);
 }
 
 /* Word-aligned, as the data (SAD is a word address), so they compare by
  * words. */
-static uint32_t cache_bytes_offset(uint32_t nSamples)
-{
+static uint32_t cache_bytes_offset(uint32_t nSamples) {
     return (2u * nSamples + nSamples / 8u + 1u + 3u) & ~3u;
 }
 
-static uint8_t *cache_bytes(const AdpcmEntry *e)
-{
+static uint8_t *cache_bytes(const AdpcmEntry *e) {
     return (uint8_t *)cache_pcm(e) + cache_bytes_offset(e->nSamples);
 }
 
-static __attribute__((noinline, cold)) void cache_drop(AdpcmEntry *e)
-{
+static __attribute__((noinline, cold)) void cache_drop(AdpcmEntry *e) {
     int16_t *link = &sCacheBucket[cache_bucket(e->source)];
     const int16_t self = (int16_t)(e - sCacheEntry + 1);
 
@@ -122,8 +115,7 @@ static __attribute__((noinline, cold)) void cache_drop(AdpcmEntry *e)
     e->live = 0;
 }
 
-static AdpcmEntry *cache_find(uint32_t source, uint32_t nSamples)
-{
+static AdpcmEntry *cache_find(uint32_t source, uint32_t nSamples) {
     int16_t at = sCacheBucket[cache_bucket(source)];
 
     while (at != 0) {
@@ -140,8 +132,7 @@ static AdpcmEntry *cache_find(uint32_t source, uint32_t nSamples)
 /* A new entry for c's sound with sample 0 (the header) decoded; NULL if the
  * sound is too large. The arena is a log: space is taken after the newest
  * entry (or from the start), and whatever lies there is evicted. */
-static __attribute__((noinline, cold)) AdpcmEntry *cache_create(const Channel *c)
-{
+static __attribute__((noinline, cold)) AdpcmEntry *cache_create(const Channel *c) {
     const uint32_t n = c->nSamples;
     const uint32_t size = (cache_bytes_offset(n) + c->endByte + 3u) & ~3u;
     uint32_t at = sCacheTail;
@@ -191,8 +182,8 @@ static __attribute__((noinline, cold)) AdpcmEntry *cache_create(const Channel *c
 
 /* Decodes the entry on to sample upTo - 1, from bytes copied out of the
  * live data first; a checkpoint at every 8th sample. */
-static __attribute__((noinline)) void cache_fill(AdpcmEntry *e, const uint8_t *source, uint32_t upTo)
-{
+static __attribute__((noinline)) void cache_fill(AdpcmEntry *e, const uint8_t *source,
+                                                 uint32_t upTo) {
     int16_t *pcm = cache_pcm(e);
     uint8_t *checkpoints = cache_checkpoints(e);
     uint8_t *bytes = cache_bytes(e);
@@ -218,8 +209,7 @@ static __attribute__((noinline)) void cache_fill(AdpcmEntry *e, const uint8_t *s
 
 /* The step index at sample k (< filled): from the checkpoint before it, on
  * through at most 7 nibbles of the copied bytes (it depends on them only). */
-static int32_t cache_step_index(const AdpcmEntry *e, uint32_t k)
-{
+static int32_t cache_step_index(const AdpcmEntry *e, uint32_t k) {
     const uint8_t *bytes = cache_bytes(e) + 4u;
     uint32_t nibble = k & ~7u;
     int32_t stepIndex = cache_checkpoints(e)[k / 8u];
@@ -237,8 +227,7 @@ static int32_t cache_step_index(const AdpcmEntry *e, uint32_t k)
 
 /* The live data's bytes for nibbles first..last are the entry's. */
 static int cache_bytes_match(const AdpcmEntry *e, const uint8_t *source, uint32_t first,
-                             uint32_t last)
-{
+                             uint32_t last) {
     /* From the word holding the first byte (bytes before it were copied
      * too); whole words, then the bytes up to the last. */
     uint32_t at = (4u + first / 2u) & ~3u;
@@ -269,8 +258,7 @@ static int cache_bytes_match(const AdpcmEntry *e, const uint8_t *source, uint32_
 }
 
 /* The loop state live decoding saves when it reaches the loop start. */
-static void cache_save_loop(NitroSoundVoice *v, const Channel *c, const AdpcmEntry *e)
-{
+static void cache_save_loop(NitroSoundVoice *v, const Channel *c, const AdpcmEntry *e) {
     v->loopSaved = 1;
     v->loopSource = c->sourceAddr;
     v->loopAt = c->loopAt;
@@ -283,8 +271,7 @@ static void cache_save_loop(NitroSoundVoice *v, const Channel *c, const AdpcmEnt
  * voice's decoder state, exactly. 0 if the cache cannot serve the block (the
  * voice is untouched then and the caller decodes live).
  */
-static int adpcm_cached_run(Channel *c, int16_t *run, uint32_t count)
-{
+static int adpcm_cached_run(Channel *c, int16_t *run, uint32_t count) {
     NitroSoundVoice *v = c->v;
     const uint32_t n = c->nSamples;
     const uint32_t loopAt = c->loopAt;
@@ -300,7 +287,7 @@ static int adpcm_cached_run(Channel *c, int16_t *run, uint32_t count)
         return 0;
     }
     if (!loops && count >= n - index) {
-        return 0;                          /* the sound ends: the exact path's */
+        return 0; /* the sound ends: the exact path's */
     }
     e = cache_find(c->sourceAddr, n);
     if (!e) {
@@ -324,17 +311,17 @@ static int adpcm_cached_run(Channel *c, int16_t *run, uint32_t count)
     /* The bytes live decoding would read in this block. A wrap with no
      * saved loop state decodes the start again (adpcm_to_loop). */
     if (wraps) {
-        const int restores = loopAt != 0u && v->loopSaved &&
-                             v->loopSource == c->sourceAddr && v->loopAt == loopAt;
+        const int restores =
+            loopAt != 0u && v->loopSaved && v->loopSource == c->sourceAddr && v->loopAt == loopAt;
 
-        if (restores && (v->loopPredictor != pcm[loopAt] ||
-                         v->loopStepIndex != cache_step_index(e, loopAt))) {
+        if (restores &&
+            (v->loopPredictor != pcm[loopAt] || v->loopStepIndex != cache_step_index(e, loopAt))) {
             goto stale;
         }
         if (!cache_bytes_match(e, c->source, restores ? (index < loopAt ? index : loopAt) : 0u,
                                n - 2u) ||
             (!restores && *(const uint32_t *)(const void *)c->source !=
-                          *(const uint32_t *)(const void *)cache_bytes(e))) {
+                              *(const uint32_t *)(const void *)cache_bytes(e))) {
             goto stale;
         }
     } else if (count != 0u && !cache_bytes_match(e, c->source, index, index + count - 1u)) {
@@ -350,8 +337,8 @@ static int adpcm_cached_run(Channel *c, int16_t *run, uint32_t count)
 
         if (at + 1u >= n) {
             /* The wrap, as adpcm_to_loop leaves it. */
-            const int restores = loopAt != 0u && v->loopSaved &&
-                                 v->loopSource == c->sourceAddr && v->loopAt == loopAt;
+            const int restores = loopAt != 0u && v->loopSaved && v->loopSource == c->sourceAddr &&
+                                 v->loopAt == loopAt;
 
             STATS_EVENT(c->channel, NITRO_SOUND_EV_LOOP);
             at = loopAt;
@@ -372,7 +359,7 @@ static int adpcm_cached_run(Channel *c, int16_t *run, uint32_t count)
         }
         memcpy(run + 2u + done, pcm + at + 1u, span * sizeof(int16_t));
         if (loopAt > at && loopAt <= at + span) {
-            cache_save_loop(v, c, e);      /* live decoding passes the loop start */
+            cache_save_loop(v, c, e); /* live decoding passes the loop start */
         }
         at += span;
         done += span;

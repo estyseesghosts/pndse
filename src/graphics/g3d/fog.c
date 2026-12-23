@@ -24,7 +24,8 @@ unsigned kj_fog_density(uint32_t depth, uint32_t offset, unsigned shift, const u
         }
     }
     const unsigned density =
-        (unsigned)(((uint32_t)table[id] * (0x20000u - frac) + (uint32_t)table[id + 1] * frac) >> 17);
+        (unsigned)(((uint32_t)table[id] * (0x20000u - frac) + (uint32_t)table[id + 1] * frac) >>
+                   17);
     return density >= 127u ? 128u : density;
 }
 

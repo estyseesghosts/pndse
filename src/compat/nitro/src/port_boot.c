@@ -16,13 +16,12 @@
 
 /* HW_BUTTON_XY_BUF, as the ARM7 keeps it: X, Y and the debug button
  * (1 = not pressed) and the lid (1 = closed). */
-#define XY_BUTTON_X     0x0400
-#define XY_BUTTON_Y     0x0800
+#define XY_BUTTON_X 0x0400
+#define XY_BUTTON_Y 0x0800
 #define XY_BUTTON_DEBUG 0x2000
-#define XY_FOLD         0x8000
+#define XY_FOLD 0x8000
 
-void NitroPort_BootFirmware(const NitroPortFirmware *fw)
-{
+void NitroPort_BootFirmware(const NitroPortFirmware *fw) {
     OSSystemWork *work = OS_GetSystemWork();
     NVRAMConfig *nvram = (NVRAMConfig *)work->nvramUserInfo;
     u8 *mac = work->nvramUserInfo + ((sizeof(NVRAMConfig) + 3) & ~3u);
@@ -74,8 +73,7 @@ void NitroPort_BootFirmware(const NitroPortFirmware *fw)
     *(u32 *)HW_RESET_PARAMETER_BUF = 0;
 }
 
-void NitroPort_SetButtons(u16 held, BOOL lidClosed)
-{
+void NitroPort_SetButtons(u16 held, BOOL lidClosed) {
     u16 xy = XY_BUTTON_X | XY_BUTTON_Y | XY_BUTTON_DEBUG;
 
     /* Both are active-low: a 0 bit is a held button. (The SDK declares the

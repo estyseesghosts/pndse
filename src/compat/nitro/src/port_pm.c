@@ -15,10 +15,11 @@ static u32 sFirstByte;
 static BOOL sPending;
 static PMLEDPattern sPattern;
 
-void NitroPort_ResetPmState(void)
-{
+void NitroPort_ResetPmState(void) {
     unsigned int i;
-    for (i = 0; i < PMIC_REG_NUMS; ++i) sRegisters[i] = 0;
+    for (i = 0; i < PMIC_REG_NUMS; ++i) {
+        sRegisters[i] = 0;
+    }
     /* Battery-high means PMIC_STAT_VDET is clear. */
     sRegisters[REG_PMIC_CTL_ADDR] = PMIC_CTL_BKLT1 | PMIC_CTL_BKLT2;
     sPending = FALSE;
@@ -27,8 +28,7 @@ void NitroPort_ResetPmState(void)
     sPattern = PM_LED_PATTERN_ON;
 }
 
-static void apply_utility(u32 utility)
-{
+static void apply_utility(u32 utility) {
     switch (utility) {
     case PM_UTIL_LCD1_BACKLIGHT_ON:
         sRegisters[REG_PMIC_CTL_ADDR] |= PMIC_CTL_BKLT1;
@@ -46,7 +46,7 @@ static void apply_utility(u32 utility)
         sRegisters[REG_PMIC_CTL_ADDR] |= PMIC_CTL_BKLT1 | PMIC_CTL_BKLT2;
         break;
     case PM_UTIL_LCD12_BACKLIGHT_OFF:
-        sRegisters[REG_PMIC_CTL_ADDR] &= (u8)~(PMIC_CTL_BKLT1 | PMIC_CTL_BKLT2);
+        sRegisters[REG_PMIC_CTL_ADDR] &= (u8) ~(PMIC_CTL_BKLT1 | PMIC_CTL_BKLT2);
         break;
     case PM_UTIL_SOUND_POWER_ON:
         sRegisters[REG_PMIC_CTL_ADDR] |= PMIC_CTL_SND_PWR;
@@ -67,8 +67,7 @@ static void apply_utility(u32 utility)
     }
 }
 
-static void finish_pm_command(u32 command, u32 byte, u32 next)
-{
+static void finish_pm_command(u32 command, u32 byte, u32 next) {
     u32 reply_command = command;
     u32 reply = PM_RESULT_SUCCESS;
 
@@ -82,9 +81,11 @@ static void finish_pm_command(u32 command, u32 byte, u32 next)
         }
         break;
     case SPI_PXI_COMMAND_PM_REG_WRITE:
-        if (byte >= PMIC_REG_NUMS) reply = PM_RESULT_ERROR;
-        else if (byte != REG_PMIC_STAT_ADDR)
+        if (byte >= PMIC_REG_NUMS) {
+            reply = PM_RESULT_ERROR;
+        } else if (byte != REG_PMIC_STAT_ADDR) {
             sRegisters[byte] = (u8)next;
+        }
         break;
     case SPI_PXI_COMMAND_PM_UTILITY:
         apply_utility((byte << 16) | next);
@@ -104,11 +105,11 @@ static void finish_pm_command(u32 command, u32 byte, u32 next)
     }
     NitroPort_Arm7Reply(PXI_FIFO_TAG_PM,
                         (reply_command << SPI_PXI_RESULT_COMMAND_SHIFT) |
-                        (reply & SPI_PXI_RESULT_DATA_MASK), FALSE);
+                            (reply & SPI_PXI_RESULT_DATA_MASK),
+                        FALSE);
 }
 
-void NitroPort_HandlePm(int tag, u32 data, BOOL err)
-{
+void NitroPort_HandlePm(int tag, u32 data, BOOL err) {
     u32 command;
     (void)tag;
     if (err) {
@@ -117,15 +118,18 @@ void NitroPort_HandlePm(int tag, u32 data, BOOL err)
         return;
     }
     if (data & SPI_PXI_START_BIT) {
-        command = (data & SPI_PXI_RESULT_COMMAND_MASK) >>
-                  SPI_PXI_RESULT_COMMAND_SHIFT;
+        command = (data & SPI_PXI_RESULT_COMMAND_MASK) >> SPI_PXI_RESULT_COMMAND_SHIFT;
         sPendingCommand = command;
         sFirstByte = data & 0xffu;
         sPending = !(data & SPI_PXI_END_BIT);
-        if (!sPending) finish_pm_command(command, sFirstByte, 0);
+        if (!sPending) {
+            finish_pm_command(command, sFirstByte, 0);
+        }
         return;
     }
-    if (!sPending) return;
+    if (!sPending) {
+        return;
+    }
     if (data & SPI_PXI_END_BIT) {
         command = sPendingCommand;
         sPending = FALSE;

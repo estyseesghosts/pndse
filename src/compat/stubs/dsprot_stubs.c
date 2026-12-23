@@ -31,40 +31,33 @@
 typedef uint32_t u32;
 
 /* One check: report `pass`, calling the callback only on a pass. */
-static u32 GenuineCart(void *callback, u32 pass)
-{
+static u32 GenuineCart(void *callback, u32 pass) {
     if (callback != NULL && pass) {
         ((void (*)(void))callback)();
     }
     return pass;
 }
 
-u32 DSProt_DetectFlashcart(void *callback)
-{
+u32 DSProt_DetectFlashcart(void *callback) {
     return GenuineCart(callback, 0);
 }
 
-u32 DSProt_DetectNotFlashcart(void *callback)
-{
+u32 DSProt_DetectNotFlashcart(void *callback) {
     return GenuineCart(callback, 1);
 }
 
-u32 DSProt_DetectEmulator(void *callback)
-{
+u32 DSProt_DetectEmulator(void *callback) {
     return GenuineCart(callback, 0);
 }
 
-u32 DSProt_DetectNotEmulator(void *callback)
-{
+u32 DSProt_DetectNotEmulator(void *callback) {
     return GenuineCart(callback, 1);
 }
 
-u32 DSProt_DetectDummy(void *callback)
-{
+u32 DSProt_DetectDummy(void *callback) {
     return GenuineCart(callback, 0);
 }
 
-u32 DSProt_DetectNotDummy(void *callback)
-{
+u32 DSProt_DetectNotDummy(void *callback) {
     return GenuineCart(callback, 1);
 }

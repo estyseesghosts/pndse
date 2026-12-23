@@ -51,47 +51,43 @@ extern OSThreadQueue OSi_IrqThreadQueue;
 
 enum {
     SLOT_FREE,
-    SLOT_STARTING,  /* machine thread started, waiting for its first turn */
+    SLOT_STARTING, /* machine thread started, waiting for its first turn */
     SLOT_RUNNING,
     SLOT_SUSPENDED,
-    SLOT_ABANDONED  /* its context was set up again: it must just end */
+    SLOT_ABANDONED /* its context was set up again: it must just end */
 };
 
 typedef struct PortThread {
-    int state;                 /* read and written with GetState/SetState */
-    OSContext *context;        /* the SDK thread this machine thread plays */
+    int state;          /* read and written with GetState/SetState */
+    OSContext *context; /* the SDK thread this machine thread plays */
     NitroPortSignal *wake;
-    u32 cpsr;                  /* OSi_PortCpsr while it waits */
-    BOOL adopted;              /* the program's own thread: never ends */
+    u32 cpsr;     /* OSi_PortCpsr while it waits */
+    BOOL adopted; /* the program's own thread: never ends */
 } PortThread;
 
 static PortThread sThreads[MAX_THREADS];
-static PortThread *sRunning;   /* the machine thread running game code */
+static PortThread *sRunning; /* the machine thread running game code */
 
 /* A slot's state is the one thing a machine thread that isn't running game
  * code may change (an abandoned one freeing its slot on the way out), so
  * it's read and written atomically. Everything else is only touched by the
  * running thread; the signals order the hand-overs. */
-static int GetState(const PortThread *t)
-{
+static int GetState(const PortThread *t) {
     return __atomic_load_n(&t->state, __ATOMIC_ACQUIRE);
 }
 
-static void SetState(PortThread *t, int state)
-{
+static void SetState(PortThread *t, int state) {
     __atomic_store_n(&t->state, state, __ATOMIC_RELEASE);
 }
 
 static void Fatal(const char *what) __attribute__((noreturn));
 
-static void Fatal(const char *what)
-{
+static void Fatal(const char *what) {
     NitroPort_Log("[nitro] thread switching: %s", what);
     abort();
 }
 
-static PortThread *NewSlot(void)
-{
+static PortThread *NewSlot(void) {
     int i;
 
     for (i = 0; i < MAX_THREADS; i++) {
@@ -109,8 +105,7 @@ static PortThread *NewSlot(void)
     Fatal("more than 64 threads");
 }
 
-static PortThread *FindByContext(const OSContext *context)
-{
+static PortThread *FindByContext(const OSContext *context) {
     int i;
 
     for (i = 0; i < MAX_THREADS; i++) {
@@ -126,8 +121,7 @@ static PortThread *FindByContext(const OSContext *context)
 
 /* The machine thread running now. The first time, that is the program's
  * own thread (the one that called OS_InitThread: the SDK's launcher thread). */
-static PortThread *Running(void)
-{
+static PortThread *Running(void) {
     if (sRunning == NULL) {
         sRunning = NewSlot();
         sRunning->adopted = TRUE;
@@ -137,8 +131,7 @@ static PortThread *Running(void)
 }
 
 /* Record that `self` plays `context`. */
-static void Bind(PortThread *self, OSContext *context)
-{
+static void Bind(PortThread *self, OSContext *context) {
     if (self->context != context) {
         PortThread *other = FindByContext(context);
 
@@ -150,8 +143,7 @@ static void Bind(PortThread *self, OSContext *context)
     context->pc_plus4 = 0;
 }
 
-static u32 StackSize(const OSContext *context)
-{
+static u32 StackSize(const OSContext *context) {
     /* The context is the first member of its OSThread. */
     const OSThread *thread = (const OSThread *)context;
     u32 size = thread->stackBottom - thread->stackTop;
@@ -163,8 +155,7 @@ static void RunFresh(PortThread *self) __attribute__((noreturn));
 
 /* Run the function a fresh context was set up with, as the DS would: r0 is
  * its argument, and it returns to lr (OS_ExitThread for a new thread). */
-static void RunFresh(PortThread *self)
-{
+static void RunFresh(PortThread *self) {
     OSContext *context = self->context;
     void (*entry)(void *) = (void (*)(void *))(uintptr_t)(context->pc_plus4 - 4);
     void *arg = (void *)(uintptr_t)context->r[0];
@@ -181,8 +172,7 @@ static void RunFresh(PortThread *self)
     Fatal("a thread came back from OS_ExitThread");
 }
 
-static void ThreadMain(void *arg)
-{
+static void ThreadMain(void *arg) {
     PortThread *self = arg;
 
     NitroPortPlatform_Wait(self->wake);
@@ -194,8 +184,7 @@ static void ThreadMain(void *arg)
 }
 
 /* Give the CPU to `next` and wait for it to come back. */
-static void HandOver(PortThread *self, PortThread *next)
-{
+static void HandOver(PortThread *self, PortThread *next) {
     OSThread *thread = (OSThread *)self->context;
     BOOL ending = thread != NULL && thread->state == OS_THREAD_STATE_TERMINATED && !self->adopted;
 
@@ -230,15 +219,14 @@ static void HandOver(PortThread *self, PortThread *next)
 
 /* Switch from the running machine thread to the one that plays `context`
  * (starting it if the context is fresh). Returns when switched back to. */
-static void SwitchTo(OSContext *context)
-{
+static void SwitchTo(OSContext *context) {
     PortThread *self = Running();
     PortThread *next;
 
     if (context->pc_plus4 != 0) {
         /* Set up by OS_InitContext since it last ran. */
         if (self->context == context) {
-            RunFresh(self);   /* restarting ourselves: run it right here */
+            RunFresh(self); /* restarting ourselves: run it right here */
         }
         next = FindByContext(context);
         if (next != NULL) {
@@ -262,16 +250,14 @@ static void SwitchTo(OSContext *context)
     HandOver(self, next);
 }
 
-BOOL NitroPort_SaveContext(void *context)
-{
+BOOL NitroPort_SaveContext(void *context) {
     Bind(Running(), context);
     /* FALSE: "just saved". The resumed thread comes back through
      * NitroPort_LoadContext instead (see the top of this file). */
     return FALSE;
 }
 
-void NitroPort_LoadContext(void *context)
-{
+void NitroPort_LoadContext(void *context) {
     SwitchTo(context);
 }
 
@@ -290,15 +276,14 @@ void NitroPort_LoadContext(void *context)
 volatile int NitroPort_IrqSwitchDeferred;
 int NitroPort_IrqSwitchWanted;
 
-void NitroPort_IrqThreadSwitch(void)
-{
+void NitroPort_IrqThreadSwitch(void) {
     OSThreadInfo *info = &OSi_ThreadInfo;
     OSThread *t;
     OSThread *current;
 
     if (NitroPort_IrqSwitchDeferred) {
         NitroPort_IrqSwitchWanted = 1;
-        return;   /* (the state below is left for the switch after the walk) */
+        return; /* (the state below is left for the switch after the walk) */
     }
     if (OSi_IrqThreadQueue.head != NULL) {
         t = OSi_IrqThreadQueue.head;
@@ -338,8 +323,7 @@ void NitroPort_IrqThreadSwitch(void)
 
 /* For tests: how many machine threads play SDK threads (not counting ones
  * that are only on their way out). */
-int NitroPort_ThreadsInUse(void)
-{
+int NitroPort_ThreadsInUse(void) {
     int i;
     int n = 0;
 

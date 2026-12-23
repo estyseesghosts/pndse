@@ -63,8 +63,7 @@ typedef struct FSFile FSFile;
  * Returns 0 on success, a non-zero MB error otherwise. Stand-in: non-zero, so
  * the parent never starts.
  */
-int MB_Init(void *work, void *user, u32 ggid, u32 tgid, u32 dmaNo)
-{
+int MB_Init(void *work, void *user, u32 ggid, u32 tgid, u32 dmaNo) {
     (void)work;
     (void)user;
     (void)ggid;
@@ -77,16 +76,14 @@ int MB_Init(void *work, void *user, u32 ggid, u32 tgid, u32 dmaNo)
  * Real DS call: tear down the MB session (beacon, DMA, work area). Stand-in:
  * nothing was set up, so there is nothing to tear down.
  */
-void MB_End(void)
-{
+void MB_End(void) {
 }
 
 /*
  * Real DS call: set the parent's send segment size and maximum child count.
  * Stand-in: no beacons are sent and no children are accepted.
  */
-void MB_SetParentCommParam(u16 sendSize, u16 maxChildren)
-{
+void MB_SetParentCommParam(u16 sendSize, u16 maxChildren) {
     (void)sendSize;
     (void)maxChildren;
 }
@@ -95,8 +92,7 @@ void MB_SetParentCommParam(u16 sendSize, u16 maxChildren)
  * Real DS call: store the function MB calls when a child changes state.
  * Stand-in: no child ever joins, so the callback is never stored or called.
  */
-void MB_CommSetParentStateCallback(void *callback)
-{
+void MB_CommSetParentStateCallback(void *callback) {
     (void)callback;
 }
 
@@ -104,8 +100,7 @@ void MB_CommSetParentStateCallback(void *callback)
  * Real DS call: start broadcasting as a download-play parent on a wireless
  * channel. Returns 0 when the beacon started. Stand-in: non-zero failure.
  */
-int MB_StartParentFromIdle(u32 channel)
-{
+int MB_StartParentFromIdle(u32 channel) {
     (void)channel;
     return 1;
 }
@@ -114,8 +109,7 @@ int MB_StartParentFromIdle(u32 channel)
  * Real DS call: the length of the next segment of this program's image that
  * can be sent to a child. Stand-in: 0, the caller's "nothing to send" value.
  */
-u32 MB_GetSegmentLength(FSFile *file)
-{
+u32 MB_GetSegmentLength(FSFile *file) {
     (void)file;
     return 0;
 }
@@ -125,8 +119,7 @@ u32 MB_GetSegmentLength(FSFile *file)
  * position into `buf`. Returns TRUE on success. Stand-in: FALSE and `buf` is
  * never written.
  */
-BOOL MB_ReadSegment(FSFile *file, void *buf, u32 len)
-{
+BOOL MB_ReadSegment(FSFile *file, void *buf, u32 len) {
     (void)file;
     (void)buf;
     (void)len;
@@ -138,8 +131,7 @@ BOOL MB_ReadSegment(FSFile *file, void *buf, u32 len)
  * children. Returns TRUE when registered. Stand-in: FALSE; neither pointer is
  * dereferenced.
  */
-BOOL MB_RegisterFile(const void *game, void *buf)
-{
+BOOL MB_RegisterFile(const void *game, void *buf) {
     (void)game;
     (void)buf;
     return FALSE;
@@ -149,8 +141,7 @@ BOOL MB_RegisterFile(const void *game, void *buf)
  * Real DS call: accept or refuse a child's join/boot request. Returns TRUE
  * when the response was queued. Stand-in: FALSE; no request is answered.
  */
-BOOL MB_CommResponseRequest(u16 aid, u32 ack)
-{
+BOOL MB_CommResponseRequest(u16 aid, u32 ack) {
     (void)aid;
     (void)ack;
     return FALSE;
@@ -159,8 +150,7 @@ BOOL MB_CommResponseRequest(u16 aid, u32 ack)
 /*
  * Real DS call: disconnect one child by AID. Stand-in: no child is connected.
  */
-void MB_DisconnectChild(u16 aid)
-{
+void MB_DisconnectChild(u16 aid) {
     (void)aid;
 }
 
@@ -168,8 +158,7 @@ void MB_DisconnectChild(u16 aid)
  * Real DS call: whether a child's download is complete and can be booted.
  * Stand-in: FALSE.
  */
-BOOL MB_CommIsBootable(u16 aid)
-{
+BOOL MB_CommIsBootable(u16 aid) {
     (void)aid;
     return FALSE;
 }
@@ -179,8 +168,7 @@ BOOL MB_CommIsBootable(u16 aid)
  * Stand-in: NULL; no child has joined, and the caller treats NULL as "not
  * ready" (wifi_setup_share.c checks it before dereferencing).
  */
-void *MB_CommGetChildUser(u16 aid)
-{
+void *MB_CommGetChildUser(u16 aid) {
     (void)aid;
     return NULL;
 }

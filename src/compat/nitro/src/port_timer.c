@@ -38,26 +38,26 @@ extern u64 svcGetSystemTick(void);
 #define PORT_NOW() 0
 #endif
 
-#define DS_BUS_HZ        33513982ULL
-#define CYCLES_PER_LINE  2130ULL       /* 355 dots of 6 cycles */
-#define LINES_PER_FRAME  263
+#define DS_BUS_HZ 33513982ULL
+#define CYCLES_PER_LINE 2130ULL /* 355 dots of 6 cycles */
+#define LINES_PER_FRAME 263
 
-#define TMCNT_PRESCALER  0x0003
-#define TMCNT_CASCADE    0x0004
-#define TMCNT_IRQ        0x0040
-#define TMCNT_ENABLE     0x0080
+#define TMCNT_PRESCALER 0x0003
+#define TMCNT_CASCADE 0x0004
+#define TMCNT_IRQ 0x0040
+#define TMCNT_ENABLE 0x0080
 
-#define REG_COUNT(i)     (*(REGType16v *)((u32)REG_TM0CNT_L_ADDR + (u32)(i) * 4))
-#define REG_CONTROL(i)   (*(REGType16v *)((u32)REG_TM0CNT_H_ADDR + (u32)(i) * 4))
+#define REG_COUNT(i) (*(REGType16v *)((u32)REG_TM0CNT_L_ADDR + (u32)(i) * 4))
+#define REG_CONTROL(i) (*(REGType16v *)((u32)REG_TM0CNT_H_ADDR + (u32)(i) * 4))
 
 typedef struct {
     u16 reload;
     u16 control;
     u32 counter;
-    u64 last;      /* clock (in bus cycles) the counter is up to date with */
+    u64 last; /* clock (in bus cycles) the counter is up to date with */
 } Timer;
 
-static const u32 sPrescale[4] = { 1, 64, 256, 1024 };
+static const u32 sPrescale[4] = {1, 64, 256, 1024};
 
 static Timer sTimers[4];
 static u64 (*sClockSource)(void);
@@ -71,8 +71,7 @@ static u32 sSoundPumpCalls;
 
 /* ------------------------------------------------------------------ clock */
 
-u64 NitroPort_Cycles(void)
-{
+u64 NitroPort_Cycles(void) {
     u64 ns;
 
     if (sClockSource != NULL) {
@@ -86,8 +85,7 @@ u64 NitroPort_Cycles(void)
     return (ns / 1000000000ULL) * DS_BUS_HZ + (ns % 1000000000ULL) * DS_BUS_HZ / 1000000000ULL;
 }
 
-void NitroPort_SetClockSource(u64 (*source)(void))
-{
+void NitroPort_SetClockSource(u64 (*source)(void)) {
     int i;
     u64 now;
 
@@ -103,8 +101,7 @@ void NitroPort_SetClockSource(u64 (*source)(void))
 
 /* Count `counts` more on timer i. Returns how many were counted (fewer if
  * it stopped short of an overflow whose interrupt is still pending). */
-static u64 Count(int i, u64 counts)
-{
+static u64 Count(int i, u64 counts) {
     Timer *t = &sTimers[i];
     u32 irq = (u32)OS_IE_TIMER0 << i;
     BOOL wantsIrq = (t->control & TMCNT_IRQ) && (reg_OS_IE & irq);
@@ -153,8 +150,7 @@ static u64 Count(int i, u64 counts)
     return used;
 }
 
-static void Advance(int i, u64 now)
-{
+static void Advance(int i, u64 now) {
     Timer *t = &sTimers[i];
     u32 div;
     u64 counts;
@@ -169,8 +165,7 @@ static void Advance(int i, u64 now)
     }
 }
 
-void NitroPort_SyncTimers(void)
-{
+void NitroPort_SyncTimers(void) {
     u64 now = NitroPort_Cycles();
 #ifndef HGSS_PROFILE_OFF
     u64 t0 = PORT_NOW();
@@ -193,8 +188,7 @@ void NitroPort_SyncTimers(void)
 
 /* The syncs so far and their cost, in ARM11 ticks (NitroPort_SyncTimers).
  * OS_GetTick is the hot caller; the V-blank and timer writes sync too. */
-void NitroPort_SyncTimersStats(u64 *calls, u64 *ticks)
-{
+void NitroPort_SyncTimersStats(u64 *calls, u64 *ticks) {
     *calls = sSyncCalls;
     *ticks = sSyncTicks;
 }
@@ -204,20 +198,17 @@ void NitroPort_SyncTimersStats(u64 *calls, u64 *ticks)
 /* The main program reports how long a NitroPort_SoundPumpReplies call took
  * (the API is here because this file owns the tick counters; the call site
  * is hgss/game/app/main_3ds.c). */
-void NitroPort_NoteSoundPumpTicks(u64 ticks)
-{
+void NitroPort_NoteSoundPumpTicks(u64 ticks) {
     sSoundPumpTicks += ticks;
     sSoundPumpCalls++;
 }
 
-void NitroPort_SoundPumpTickStats(u64 *ticks, u32 *calls)
-{
+void NitroPort_SoundPumpTickStats(u64 *ticks, u32 *calls) {
     *ticks = sSoundPumpTicks;
     *calls = sSoundPumpCalls;
 }
 
-void NitroPort_TimerSetReload(int id, u16 count)
-{
+void NitroPort_TimerSetReload(int id, u16 count) {
     if (id < 0 || id > 3) {
         return;
     }
@@ -226,8 +217,7 @@ void NitroPort_TimerSetReload(int id, u16 count)
     sTimers[id].reload = count;
 }
 
-void NitroPort_TimerSetControl(int id, u16 control)
-{
+void NitroPort_TimerSetControl(int id, u16 control) {
     Timer *t;
     u16 old;
 
@@ -249,8 +239,7 @@ void NitroPort_TimerSetControl(int id, u16 control)
 
 /* ---------------------------------------------------------------- V-blank */
 
-void NitroPort_VBlankStarts(void)
-{
+void NitroPort_VBlankStarts(void) {
     sVBlankSeen = TRUE;
     sVBlankStart = NitroPort_Cycles();
     NitroPort_SyncTimers();

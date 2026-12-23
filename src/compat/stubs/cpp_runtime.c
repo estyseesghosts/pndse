@@ -57,7 +57,6 @@
  */
 void (*_ZSt13__new_handler)(void);
 
-
 /* `operator new[]`'s size parameter: size_t on the target (32-bit). */
 typedef uint32_t hgss_size_t;
 
@@ -86,8 +85,7 @@ extern void LobbyEventDeque_Destroy2(void *deque);
  * LobbyCharVector_Destroy is the documented destroy path for the VecStorage at
  * offset 0. Same object, same operation.
  */
-void _ZN5BytesD1Ev(void *self)
-{
+void _ZN5BytesD1Ev(void *self) {
     (void)LobbyCharVector_Destroy(self);
 }
 
@@ -96,8 +94,7 @@ void _ZN5BytesD1Ev(void *self)
  * lobby_event_deque_destroy.alias-map.json (`_ZN5DequeD1Ev` aliases
  * LobbyEventDeque_Destroy2 at offset 0).
  */
-void _ZN5DequeD1Ev(void *self)
-{
+void _ZN5DequeD1Ev(void *self) {
     LobbyEventDeque_Destroy2(self);
 }
 
@@ -109,8 +106,7 @@ void _ZN5DequeD1Ev(void *self)
  * the standard says. The second argument is only the tag object's address and
  * is not read.
  */
-void *_ZnamRKSt9nothrow_t(hgss_size_t size, const void *nothrowTag)
-{
+void *_ZnamRKSt9nothrow_t(hgss_size_t size, const void *nothrowTag) {
     (void)nothrowTag;
     if (size == 0) {
         size = 1;
@@ -123,8 +119,7 @@ void *_ZnamRKSt9nothrow_t(hgss_size_t size, const void *nothrowTag)
  * pointers from _ZnamRKSt9nothrow_t here (lobby_event_vector_assign_range.c's
  * buffer release path).
  */
-void _ZdaPv(void *pointer)
-{
+void _ZdaPv(void *pointer) {
     free(pointer);
 }
 
@@ -133,9 +128,7 @@ void _ZdaPv(void *pointer)
  * build: report the overflow and stop. This is never reached by normal game
  * data; reaching it means a lobby vector's capacity arithmetic overflowed.
  */
-__attribute__((noreturn))
-void _ZNSt15__vector_commonILb1EE18throw_length_errorEv(void)
-{
+__attribute__((noreturn)) void _ZNSt15__vector_commonILb1EE18throw_length_errorEv(void) {
     fputs("HGSS lobby: std::__vector_common<true>::throw_length_error "
           "(vector capacity overflow; the port is built without exceptions)\n",
           stderr);
@@ -146,4 +139,4 @@ void _ZNSt15__vector_commonILb1EE18throw_length_errorEv(void)
  * std::nothrow. The game declares `extern char _ZSt7nothrow[]` and passes the
  * address as the tag argument; nothing reads or writes the byte.
  */
-char _ZSt7nothrow[1] = { 0 };
+char _ZSt7nothrow[1] = {0};

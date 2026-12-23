@@ -52,7 +52,7 @@ bool kj_script_dump(uint32_t frame);
 #define KJ_DEBUG_MAPRES_LOG                                                                        \
     0x10000u /* log loaded map-matrix cells */ /* offscreen-object culling only, not face culling  \
                                                 */
-#define KJ_DEBUG_NO_FOG 0x20000u /* fog (DISP3DCNT bit 7) off, for A/B */
+#define KJ_DEBUG_NO_FOG 0x20000u               /* fog (DISP3DCNT bit 7) off, for A/B */
 uint32_t kj_script_debug(void);
 /* V-blank at which to close (0: never). */
 uint32_t kj_script_end(void);

@@ -260,7 +260,7 @@ static void text_key(const kj_g2d_span *c, int bg, uint8_t key[16]) {
     const uint32_t d = c->dispcnt & 0x7F000000u; /* char/screen offsets, ext palettes */
     memcpy(key + 6, &d, 4);
     key[10] = (uint8_t)c->engine;
-    key[11] = c->nrows ? 1 : 0;                   /* wide quads (-64..320) */
+    key[11] = c->nrows ? 1 : 0;                                      /* wide quads (-64..320) */
     key[12] = c->screen == KJ_SCREEN_TOP && c->view == NULL ? 1 : 0; /* wide-art bands */
     key[13] = c->edge_stretch ? 1 : 0;
 }
@@ -958,8 +958,7 @@ static uint32_t ds_to_rgba(uint16_t c) {
            0xFFu;
 }
 
-static void screen_draw(int screen, int engine, const kj_frame_input *in,
-                        const kj_g2d_view *view) {
+static void screen_draw(int screen, int engine, const kj_frame_input *in, const kj_g2d_view *view) {
     const kj_target *target = kj_target_get(screen);
     const kj_ds_memory *mem = in->mem;
     kj_g2d_screen_memo *memo = &kj_g2d_memo[screen];

@@ -20,8 +20,7 @@
 #define REG64(addr) (*(volatile u64 *)(addr))
 #define REG32(addr) (*(volatile u32 *)(addr))
 
-void CPi_PortUpdateDiv(void)
-{
+void CPi_PortUpdateDiv(void) {
     u16 cnt = reg_CP_DIVCNT;
     u32 mode = cnt & REG_CP_DIVCNT_MODE_MASK;
     u64 numerRaw = REG64(REG_DIV_NUMER_ADDR);
@@ -75,8 +74,7 @@ void CPi_PortUpdateDiv(void)
 }
 
 /* floor(sqrt(x)) for any 64-bit x, exactly (no floating point). */
-static u32 isqrt64(u64 x)
-{
+static u32 isqrt64(u64 x) {
     u64 result = 0;
     u64 bit = 1ULL << 62;
 
@@ -95,8 +93,7 @@ static u32 isqrt64(u64 x)
     return (u32)result;
 }
 
-void CPi_PortUpdateSqrt(void)
-{
+void CPi_PortUpdateSqrt(void) {
     u16 cnt = reg_CP_SQRTCNT;
     u64 param = REG64(REG_SQRT_PARAM_ADDR);
 

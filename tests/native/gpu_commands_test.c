@@ -89,8 +89,7 @@ int main(void) {
             direct += s_passed_on == passed_on;
             if (s_overflows - overflows != 2u * expected_overflow ||
                 expected_offset != got_offset || memcmp(expected, got, sizeof(got)) != 0) {
-                fprintf(stderr, "FAIL round %u call %u: %u words\n", round, call,
-                        (unsigned)length);
+                fprintf(stderr, "FAIL round %u call %u: %u words\n", round, call, (unsigned)length);
                 return EXIT_FAILURE;
             }
             if (expected_overflow != 0) {
