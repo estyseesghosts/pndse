@@ -35,3 +35,8 @@ and `src/runtime/kj_layouts.h`.
 GPL-3.0, except where a file says otherwise. `PROVENANCE.md` lists where the
 imported parts came from. No game data, Nintendo SDK file or built program
 belongs in this repository.
+
+## Checks
+
+`python tools/xtask check` runs all of them, here or from a port. See
+[Quality checks](docs/quality.md).

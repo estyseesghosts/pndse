@@ -15,17 +15,22 @@ jobs:
           # The differential tests compare against the previous commit.
           fetch-depth: 0
       - name: Install the host compiler
-        run: apt-get update && apt-get install -y gcc python3 make git
+        run: apt-get update && apt-get install -y gcc python3 python3-venv make git
+      - name: Install the pinned clang-format
+        run: |
+          python3 -m venv /opt/clang-format
+          /opt/clang-format/bin/pip install clang-format==18.1.8
+          echo "CLANG_FORMAT=/opt/clang-format/bin/clang-format" >> "$GITHUB_ENV"
       - name: Trust the checkout inside the container
         run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
-      - name: Run the host suite
+      - name: Lint
+        run: python3 tools/xtask lint
+      - name: Run the host suite and the tool's own tests
         env:
           KJ_REFERENCE: ${{ github.event.pull_request.base.sha }}
         run: |
           [ -n "$KJ_REFERENCE" ] || unset KJ_REFERENCE
-          python3 tests/native/run_host.py
-      - name: Check for unbraced bodies
-        run: python3 tools/check_unbraced.py
+          python3 tools/xtask test host tools
   sanitizers:
     # Outside the container: AddressSanitizer needs address randomisation
     # turned down, and the container's policy blocks the call that does it.
@@ -35,4 +40,4 @@ jobs:
       - name: Lower address randomisation for AddressSanitizer
         run: sudo sysctl -w vm.mmap_rnd_bits=28
       - name: Run the sanitizer suite
-        run: setarch "$(uname -m)" -R python3 tests/native/run_sanitizers.py
+        run: setarch "$(uname -m)" -R python3 tools/xtask test sanitizers

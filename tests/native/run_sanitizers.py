@@ -5,15 +5,21 @@ The flags are added only here; production and normal host builds never use
 them. Each case compiles a real first-party module with a small host fixture,
 so a pass covers production code rather than a reimplementation in the harness.
 
+Cases run in parallel. Exits 75 when the compiler has no sanitizer runtime,
+because nothing was checked.
+
 Run from the repository root: python tests/native/run_sanitizers.py
 Set CC to select the compiler (default gcc).
 """
 
+import functools
 import os
 from pathlib import Path
 import subprocess
 import sys
 import tempfile
+
+import case_pool
 
 ROOT = Path(__file__).resolve().parents[2]
 CC = os.environ.get("CC", "gcc")
@@ -58,25 +64,33 @@ def available(tmp):
     return result.returncode == 0
 
 
+def sanitize(log, tmp, name, sources, includes, extra=()):
+    """Builds one case with the sanitizers and runs it."""
+    exe = tmp / (name + ".exe")
+    args = [CC, *BASE, "-o", str(exe)]
+    for include in includes:
+        args += ["-I", str(ROOT / include)]
+    args += [str(ROOT / source) for source in sources]
+    args += extra
+    case_pool.command(log, args, ROOT)
+    case_pool.command(log, [exe], ROOT)
+    log.append(f"PASS sanitizer: {name}")
+
+
 def main():
     with tempfile.TemporaryDirectory(prefix="pndse-sanitize-") as tmp:
         tmp = Path(tmp)
         if not available(tmp):
             print(f"UNSUPPORTED: {CC} has no runtime for {SANITIZE}; "
                   "sanitizer variants not run on this host", flush=True)
-            return 0
-        for case in CASES:
-            name, sources, includes = case[:3]
-            extra = case[3] if len(case) > 3 else []
-            exe = tmp / (name + ".exe")
-            args = [CC, *BASE, "-o", str(exe)]
-            for include in includes:
-                args += ["-I", str(ROOT / include)]
-            args += [str(ROOT / source) for source in sources]
-            args += extra
-            subprocess.run(args, cwd=ROOT, check=True)
-            subprocess.run([str(exe)], cwd=ROOT, check=True)
-            print(f"PASS sanitizer: {name}", flush=True)
+            return 75
+        # Case names are unique, so every case has its own executable.
+        case_pool.run_cases(
+            [(case[0], functools.partial(sanitize, tmp=tmp, name=case[0],
+                                         sources=case[1], includes=case[2],
+                                         extra=(case[3] if len(case) > 3
+                                                else [])))
+             for case in CASES], "sanitizer suite")
     print("== sanitizer suite: all cases passed", flush=True)
     return 0
 

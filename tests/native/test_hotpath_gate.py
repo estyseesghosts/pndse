@@ -9,15 +9,18 @@ Four deliberate failures are exercised against the real harness:
 
 The synthetic references are dangling git objects made with plumbing; no
 branch, ref or working-tree file is changed. This is a gate test, not a
-substitute for check_hotpaths.py itself.
+substitute for check_hotpaths.py itself. The five runs are independent and
+run in parallel.
 """
 
+import functools
 import os
 from pathlib import Path
 import subprocess
 import sys
 import tempfile
 
+import case_pool
 from reference_tree import engine_prefix
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -38,7 +41,8 @@ def git(*args, input_text=None, env=None):
     return proc.stdout.strip()
 
 
-def harness(*args, should_fail, label, message=""):
+def harness(*args_and_log, should_fail, label, message=""):
+    *args, log = args_and_log
     env = dict(os.environ, CI="true")
     proc = subprocess.run([sys.executable, HARNESS.as_posix(), *args], cwd=ROOT,
                           text=True, capture_output=True, env=env)
@@ -48,11 +52,11 @@ def harness(*args, should_fail, label, message=""):
             raise SystemExit(f"gate test failed: harness accepted {label}\n{output}")
         if message not in output:
             raise SystemExit(f"gate test failed: wrong error for {label}\n{output}")
-        print(f"PASS gate: {label} rejected; {output.splitlines()[-1]}")
+        log.append(f"PASS gate: {label} rejected; {output.splitlines()[-1]}")
     else:
         if proc.returncode != 0:
             raise SystemExit(f"gate test failed: harness rejected {label}\n{output}")
-        print(f"PASS gate: {label} accepted")
+        log.append(f"PASS gate: {label} accepted")
 
 
 def empty_commit():
@@ -76,17 +80,28 @@ def mutated_commit(tmp):
                env=GIT_ENV)
 
 
+def case(*args, label, **kwargs):
+    return (label,
+            functools.partial(harness, *args, label=label, **kwargs))
+
+
 def main():
-    harness("--reference", "does-not-exist", should_fail=True,
-            label="nonexistent reference", message="is not a commit")
-    harness("--reference", empty_commit(), should_fail=True,
-            label="missing reference source", message="no src/runtime/kj_g3.c")
-    harness("--expect-hash", "sound", "0000000000000000", should_fail=True,
-            label="intentionally changed output hash", message="expected hash")
     with tempfile.TemporaryDirectory(prefix="pndse-gate-") as tmp:
-        harness("--reference", mutated_commit(Path(tmp)), should_fail=True,
-                label="controlled source mutation", message="FAIL")
-    harness(should_fail=False, label="the unmodified tree")
+        # The synthetic commits are made before anything runs beside them.
+        cases = [
+            case("--reference", "does-not-exist", should_fail=True,
+                 label="nonexistent reference", message="is not a commit"),
+            case("--reference", empty_commit(), should_fail=True,
+                 label="missing reference source",
+                 message="no src/runtime/kj_g3.c"),
+            case("--expect-hash", "sound", "0000000000000000", should_fail=True,
+                 label="intentionally changed output hash",
+                 message="expected hash"),
+            case("--reference", mutated_commit(Path(tmp)), should_fail=True,
+                 label="controlled source mutation", message="FAIL"),
+            case(should_fail=False, label="the unmodified tree"),
+        ]
+        case_pool.run_cases(cases, "gate")
 
 
 if __name__ == "__main__":
