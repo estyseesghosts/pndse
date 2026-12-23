@@ -27,6 +27,23 @@ static void digest(const void *ptr, size_t count) {
     }
 }
 
+/* What is drawn, in order. Which palette slot holds a vertex's matrix, and
+ * how often equal matrices are listed, may differ between revisions; the
+ * matrix itself may not. The build lights on the CPU, so a vertex's colour
+ * is final. */
+static void digest_picture(const kj_g3_frame *f) {
+    for (uint32_t b = 0; b < f->batch_count; ++b) {
+        const kj_g3_batch *batch = &f->batches[b];
+        for (uint32_t i = 0; i < batch->index_count; ++i) {
+            const kj_g3_vertex *v = &f->verts[f->indices[batch->first_index + i]];
+            digest(&batch->poly_attr, 16); /* polygon, texture, palette, viewport */
+            digest(&v->x, 6);
+            digest(&v->r, 8);
+            digest(&f->matrices[batch->first_matrix + v->mtx], sizeof(kj_g3_matrix));
+        }
+    }
+}
+
 int main(void) {
     kj_g3_storage storage;
     for (unsigned i = 0; i < 2; ++i) {
@@ -83,10 +100,7 @@ int main(void) {
         execute(0x50, (const uint32_t[]){frame & 3u});
         NitroPort_Gx3dRefreshStatus();
         const kj_g3_frame *f = kj_g3_take_frame();
-        digest(f->verts, f->vert_count * sizeof(*f->verts));
-        digest(f->indices, f->index_count * sizeof(*f->indices));
-        digest(f->matrices, f->matrix_count * sizeof(*f->matrices));
-        digest(f->batches, f->batch_count * sizeof(*f->batches));
+        digest_picture(f);
         digest(NitroPort_IoReg, sizeof(NitroPort_IoReg));
     }
     printf("%016llx\n", (unsigned long long)hash);

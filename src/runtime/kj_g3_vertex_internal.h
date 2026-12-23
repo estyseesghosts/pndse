@@ -147,6 +147,9 @@ void kj_g3_set_capture(bool capture) {
 #endif
     s_capture_requested = capture;
     if (s_buf[s_build].frame.vert_count == 0 && !s_in_begin) {
+        if (s_capture_scene != capture) {
+            matrix_ids_changed(); /* a discarded scene's ids name no matrix */
+        }
         s_capture_scene = capture;
     }
 }
@@ -197,9 +200,22 @@ static bool current_gmtx(uint32_t *out) {
         }
         s_cur_gmtx = fb->pool_count++;
         s_cur_gmtx_version = s_clip_version;
+        if (s_pos_slot != NO_SLOT) {
+            s_slot_matrix_id[s_pos_slot] = s_cur_gmtx;
+            s_slot_matrix_epoch[s_pos_slot] = s_matrix_epoch;
+        }
     }
     *out = s_cur_gmtx;
     return true;
+}
+
+/* s_pos was just restored from slot `i`. */
+static void use_slot_matrix_id(unsigned i) {
+    s_pos_slot = (int)i;
+    if (s_slot_matrix_epoch[i] == s_matrix_epoch) {
+        s_cur_gmtx = s_slot_matrix_id[i];
+        s_cur_gmtx_version = s_clip_version;
+    }
 }
 
 static const uint8_t EXPAND5[32] = {

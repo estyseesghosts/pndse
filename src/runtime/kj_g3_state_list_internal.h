@@ -166,6 +166,7 @@ static void dl_state_apply(const dl_state *st) {
     }
     if (m & PS_PROJ) {
         s_proj = st->proj;
+        matrix_ids_changed();
     }
     if (m & PS_POS) {
         s_pos = st->pos;

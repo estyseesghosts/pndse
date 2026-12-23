@@ -64,6 +64,7 @@ static void swap_buffers(uint32_t param) {
     s_current_light_gen = 0;
     s_batch = NULL;
     s_cur_gmtx_version = 0;
+    matrix_ids_changed();
     s_prim_count = 0;
 }
 

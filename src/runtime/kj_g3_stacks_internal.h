@@ -26,9 +26,58 @@ static uint32_t s_clip_version = 1; /* bumps on every clip change */
 static void normals_changed(void);
 static void vec_changed(void);
 
+/*
+ * A skinned model restores a bone's matrix before nearly every vertex, and
+ * the same few bones again and again. Each position stack slot therefore
+ * remembers the frame matrix id its matrix times the current projection was
+ * given, so that a restore can name that id instead of multiplying again and
+ * filing an equal matrix as a new one.
+ *
+ * An id holds only while its epoch is the current one: a new projection, a
+ * new picture (the ids start again) or a change of what is captured ends the
+ * epoch. Writing a slot forgets its id. s_pos_slot is the slot s_pos was
+ * restored from, or NO_SLOT once s_pos may differ from it.
+ */
+#define NO_SLOT (-1)
+
+static uint32_t s_slot_matrix_id[POSVEC_STACK];
+static uint32_t s_slot_matrix_epoch[POSVEC_STACK]; /* 0: no id */
+static uint32_t s_matrix_epoch = 1;
+static int s_pos_slot = NO_SLOT;
+
+static void matrix_ids_changed(void) {
+    if (++s_matrix_epoch == 0) {
+        memset(s_slot_matrix_epoch, 0, sizeof(s_slot_matrix_epoch));
+        s_matrix_epoch = 1;
+    }
+}
+
+/* Every change of the position or projection matrix ends here. The matrix
+ * commands reach the projection in mode 0 only; other writers of it call
+ * matrix_ids_changed() themselves. */
 static void clip_changed(void) {
     s_clip_dirty = true;
     ++s_clip_version;
+    s_pos_slot = NO_SLOT;
+    if (s_mtx_mode == 0) {
+        matrix_ids_changed();
+    }
+}
+
+static void store_slot(unsigned i) {
+    s_pos_stack[i] = s_pos;
+    s_vec_stack[i] = s_vec;
+    s_slot_matrix_epoch[i] = 0;
+}
+
+static void use_slot_matrix_id(unsigned i);
+
+static void restore_slot(unsigned i) {
+    s_pos = s_pos_stack[i];
+    s_vec = s_vec_stack[i];
+    clip_changed();
+    vec_changed();
+    use_slot_matrix_id(i);
 }
 
 static const kj_g3_mtx *clip_matrix(void) {
@@ -212,8 +261,7 @@ static void stack_op(unsigned op, uint32_t param) {
         if (s_posvec_sp >= 31) {
             s_stack_error = true;
         }
-        s_pos_stack[s_posvec_sp & 31] = s_pos;
-        s_vec_stack[s_posvec_sp & 31] = s_vec;
+        store_slot((unsigned)s_posvec_sp & 31u);
         s_posvec_sp = (s_posvec_sp + 1) & 63;
         break;
     case 0x12: { /* POP n (signed 6 bit) */
@@ -221,10 +269,7 @@ static void stack_op(unsigned op, uint32_t param) {
         if (s_posvec_sp >= 31) {
             s_stack_error = true;
         }
-        s_pos = s_pos_stack[s_posvec_sp & 31];
-        s_vec = s_vec_stack[s_posvec_sp & 31];
-        clip_changed();
-        vec_changed();
+        restore_slot((unsigned)s_posvec_sp & 31u);
         break;
     }
     case 0x13: { /* STORE */
@@ -232,8 +277,7 @@ static void stack_op(unsigned op, uint32_t param) {
         if (i == 31) {
             s_stack_error = true;
         }
-        s_pos_stack[i] = s_pos;
-        s_vec_stack[i] = s_vec;
+        store_slot(i);
         break;
     }
     case 0x14: { /* RESTORE */
@@ -241,10 +285,7 @@ static void stack_op(unsigned op, uint32_t param) {
         if (i == 31) {
             s_stack_error = true;
         }
-        s_pos = s_pos_stack[i];
-        s_vec = s_vec_stack[i];
-        clip_changed();
-        vec_changed();
+        restore_slot(i);
         break;
     }
     }

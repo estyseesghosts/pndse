@@ -87,7 +87,7 @@ print(f"reference {reference_sha} ({a.reference}) current {run(['git', 'rev-pars
       f"cc {a.cc}", flush=True)
 print("modes: sound, g3 cached/uncached/verify/profile, matrix_diff, dl_dependencies, "
       "capture, lit plans, GPU lighting, cull, pure state lists, "
-      "direct box tests", flush=True)
+      "direct box tests, restored matrices", flush=True)
 
 class Build:
     """The flags and reference sources every comparison shares."""
@@ -333,6 +333,17 @@ def compare_box(log, build):
                'pictures as the commands')
 
 
+def check_bones(log, build):
+    counts = {}
+    for variant, mode in [('cached', []), ('verify', ['-DKJ_DL_VERIFY']),
+                          ('uncached', ['-DKJ_DL_NO_CACHE'])]:
+        exe = program(log, build, 'g3_bones_test.exe', build.common, G3, 'g3_bones_test',
+                      [OFF, *mode])
+        counts[variant] = output(log, exe)
+    assert len(set(counts.values())) == 1, ('restored matrices differ between modes', counts)
+    log.append(f"PASS restored matrices: {counts['cached']}")
+
+
 def compare_texgen(log, build):
     texgen = {}
     for variant, mode in [('cached', [OFF]), ('profile', []),
@@ -361,7 +372,8 @@ COMPARISONS = (
     ('dl_dependencies', compare_dependencies), ('dl_key', check_dl_key),
     ('capture', compare_capture), ('lit plans', compare_plans),
     ('GPU lighting', compare_lighting), ('cull', compare_cull),
-    ('pure state lists', compare_state), ('direct box tests', compare_box), ('texgen', compare_texgen), ('perf', check_perf),
+    ('pure state lists', compare_state), ('direct box tests', compare_box), ('restored matrices', check_bones),
+    ('texgen', compare_texgen), ('perf', check_perf),
 )
 
 with tempfile.TemporaryDirectory(prefix='pndse-test-') as tmp:
