@@ -7,6 +7,7 @@ include_dirs = [
     "src/compat/nitro/include",
     "src/compat/pak/include",
 ]
+exclude = ["src/third_party/lua/*"]
 line_limit = 1500
 checks = [
     "line-limit",

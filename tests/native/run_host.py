@@ -23,6 +23,9 @@ import case_pool
 
 ROOT = Path(__file__).resolve().parents[2]
 CC = os.environ.get("CC", "gcc")
+CHEATS_SOURCES = ("src/app/cheats.c", "src/app/keyvalue.c", "src/cheats/events.c",
+                  "src/cheats/heap.c", "src/cheats/lua_unit.c", "src/cheats/name_find.c", "src/cheats/names.c",
+                  "src/cheats/scripts.c")
 
 
 def build_and_run(log, name, sources, includes, extra=(), link_extra=()):
@@ -103,8 +106,10 @@ def native_cases():
 
     native("config_test", ["tests/native/config_test.c", "src/app/config.c",
                            "src/app/keyvalue.c"], ["src"])
-    native("cheats_test", ["tests/native/cheats_test.c", "src/app/cheats.c",
-                           "src/app/keyvalue.c"], ["src"])
+    native("cheats_test", ["tests/native/cheats_test.c", *CHEATS_SOURCES],
+           ["src"], link_extra=["-lm"])
+    native("cheats_heap_test",
+           ["tests/native/cheats_heap_test.c", "src/cheats/heap.c"], ["src"])
     native("field_view_test",
            ["tests/native/field_view_test.c", "src/runtime/kj_field_view.c"],
            ["src", "src/runtime"])

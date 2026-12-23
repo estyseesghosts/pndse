@@ -6,7 +6,7 @@ written. History before the split is in that repository.
 
 ## Written for kohjoh
 
-`src/app`, `src/audio`, `src/diagnostics`, `src/graphics`, `src/runtime` and
+`src/app`, `src/audio`, `src/cheats`, `src/diagnostics`, `src/graphics`, `src/runtime` and
 `src/storage`, apart from the files named below.
 
 The fixed-point lighting and texture-coordinate formulas in
@@ -24,6 +24,8 @@ pokeplatinum-3ds's `port_gx3d.c`, cited in `src/runtime/kj_g3.c`.
 *   `src/graphics/g2d/wideart.c`, `src/graphics/g2d/wideart.h` and
     `tools/wideart/pack_wideart.py`:
     [sinjoh](https://github.com/estyseesghosts/sinjoh) at `418dcf4`. GPL-3.0.
+*   `src/third_party/lua`: [Lua](https://www.lua.org/) 5.5.1, unmodified. MIT.
+    See `src/third_party/README.md`.
 *   `tools/nns_inline_symbols.py`: hgss-3ds at `a26c003`. GPL-3.0.
 
 Files under another licence say so in their own header.
