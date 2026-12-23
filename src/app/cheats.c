@@ -13,6 +13,7 @@
 
 #include "app/keyvalue.h"
 #include "cheats/scripts.h"
+#include "cheats/state.h"
 #include "compat/nitro/include/nitro_port_cheats.h"
 #include "diagnostics/log.h"
 
@@ -152,6 +153,7 @@ void kj_cheats_load(const char *folder, const char *game, uint32_t seed) {
 
     s_on = 0;
     kj_scripts_close();
+    kj_state_close();
     snprintf(path, sizeof(path), "%s/cheats.txt", folder);
     char *text = read_file(path, CHEATS_MAX_FILE, &length);
     if (text == NULL) {
@@ -183,4 +185,37 @@ void kj_cheats_load(const char *folder, const char *game, uint32_t seed) {
         }
     }
     free(text);
+    if (scripts_open) {
+        snprintf(path, sizeof(path), "%s/%s.dat", folder, game);
+        kj_state_open(path);
+    }
+}
+
+void NitroPort_CheatStateSave(unsigned int trainer, unsigned int counter, unsigned int checksum) {
+    static uint8_t bytes[KJ_STATE_BYTES];
+    const kj_state_key key = {trainer, counter, checksum};
+    const size_t length = kj_scripts_keep(bytes, sizeof(bytes));
+    const uint8_t *before;
+    size_t before_length;
+    /* An empty record matters only when it takes the place of a fuller one. */
+    if (length > 0 || kj_state_find(&key, &before, &before_length) != KJ_STATE_NONE) {
+        kj_state_store(&key, bytes, length);
+    }
+}
+
+void NitroPort_CheatStateLoad(unsigned int trainer, unsigned int counter, unsigned int checksum) {
+    const kj_state_key key = {trainer, counter, checksum};
+    const uint8_t *bytes = NULL;
+    size_t length = 0;
+    const kj_state_match match = kj_state_find(&key, &bytes, &length);
+    if (match == KJ_STATE_EARLIER) {
+        kj_log("[cheats] this save was last written without them; using what they knew before");
+    } else if (match == KJ_STATE_LATER) {
+        kj_log("[cheats] this save is older than anything they remember; they start over");
+    }
+    kj_scripts_restore(bytes, length);
+}
+
+void NitroPort_CheatStateNew(void) {
+    kj_scripts_restore(NULL, 0);
 }

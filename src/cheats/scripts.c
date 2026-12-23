@@ -3,7 +3,9 @@
 #include "app/cheats.h"
 #include "app/keyvalue.h"
 #include "cheats/events.h"
+#include "cheats/facts.h"
 #include "cheats/heap.h"
+#include "cheats/keep.h"
 #include "cheats/lua_config.h"
 #include "cheats/names.h"
 #include "compat/nitro/include/nitro_port_cheats.h"
@@ -20,10 +22,13 @@
 #define MAX_LOG_LINES 100 /* a script may log on every event of a long session */
 #define LOG_LINE_BYTES 200
 #define NO_CHEAT (-1)
+#define START_BYTES 512 /* for what a script's file puts in `save` */
 
 typedef struct {
     char name[KJ_SCRIPT_NAME_MAX + 1];
     uint32_t switches; /* the ones it turned on, turned off again if it fails */
+    int globals;       /* registry reference */
+    int start;         /* and of the bytes of `save` as its file left it */
     bool stopped;
 } script;
 
@@ -61,6 +66,8 @@ static struct {
     uint32_t random;
     int log_lines;
     char game[16];
+    uint8_t *kept; /* the last data restored, for scripts that are off today */
+    size_t kept_length;
 } s;
 
 _Static_assert(NITRO_PORT_EVENT_COUNT <= 64, "s.listening has one bit per event");
@@ -288,6 +295,7 @@ static int build_sandbox(lua_State *L) {
     lua_setfield(L, -2, "has");
     lock_table(L);
     lua_setfield(L, -2, "game");
+    kj_facts_add(L);
 
     lua_setfield(L, LUA_REGISTRYINDEX, "sandbox");
     return 0;
@@ -329,6 +337,17 @@ static void push_options(lua_State *L, const script_load *load) {
     }
 }
 
+/* Pushes the running script's `save`. */
+static void push_save(lua_State *L) {
+    lua_rawgeti(L, LUA_REGISTRYINDEX, s.scripts[s.current].globals);
+    lua_pushstring(L, "save");
+    lua_rawget(L, -2);
+    lua_remove(L, -2);
+    if (!lua_istable(L, -1)) {
+        luaL_error(L, "save must stay a table");
+    }
+}
+
 /* Runs in a protected call, with a script_load as its argument. */
 static int load_script(lua_State *L) {
     const script_load *load = lua_touserdata(L, 1);
@@ -343,6 +362,10 @@ static int load_script(lua_State *L) {
     lua_newtable(L);
     push_options(L, load);
     lua_setfield(L, -2, "option");
+    lua_newtable(L);
+    lua_setfield(L, -2, "save");
+    lua_pushvalue(L, -1);
+    s.scripts[s.current].globals = luaL_ref(L, LUA_REGISTRYINDEX);
     lua_createtable(L, 0, 1);
     lua_getfield(L, LUA_REGISTRYINDEX, "sandbox");
     lua_setfield(L, -2, "__index");
@@ -351,6 +374,12 @@ static int load_script(lua_State *L) {
 
     lua_sethook(L, out_of_steps, LUA_MASKCOUNT, LOAD_STEPS);
     lua_call(L, 0, 0);
+
+    uint8_t bytes[START_BYTES];
+    push_save(L);
+    const size_t length = kj_keep_write(L, -1, bytes, sizeof(bytes));
+    lua_pushlstring(L, (const char *)bytes, length);
+    s.scripts[s.current].start = luaL_ref(L, LUA_REGISTRYINDEX);
     return 0;
 }
 
@@ -571,10 +600,187 @@ bool kj_scripts_run(const char *name, const char *source, size_t length, const c
     return ok;
 }
 
+bool kj_scripts_loading(void) {
+    return s.loading;
+}
+
+/* ------------------------------------------------------- what scripts keep
+ *
+ * One entry for each script: the length of its name, the name, the length of
+ * its bytes as two bytes, low first, and the bytes. */
+
+typedef struct {
+    const uint8_t *name;
+    size_t name_length;
+    const uint8_t *data;
+    size_t length;
+} kept_entry;
+
+typedef struct {
+    uint8_t *out;
+    size_t size;
+    size_t length;
+} kept_output;
+
+static bool next_entry(const uint8_t **at, size_t *left, kept_entry *entry) {
+    const uint8_t *p = *at;
+    if (*left < 1 || *left < 3u + p[0]) {
+        return false;
+    }
+    entry->name_length = p[0];
+    entry->name = p + 1;
+    p += 1 + entry->name_length;
+    entry->length = p[0] | (size_t)p[1] << 8;
+    entry->data = p + 2;
+    const size_t whole = 3 + entry->name_length + entry->length;
+    if (*left < whole) {
+        return false;
+    }
+    *at += whole;
+    *left -= whole;
+    return true;
+}
+
+static bool entry_is_for(const kept_entry *entry, const char *name) {
+    return strlen(name) == entry->name_length && memcmp(entry->name, name, entry->name_length) == 0;
+}
+
+/* Runs in a protected call, with a kept_entry or NULL as its argument. */
+static int restore_script(lua_State *L) {
+    const kept_entry *entry = lua_touserdata(L, 1);
+    const script *owner = &s.scripts[s.current];
+    size_t length = 0;
+
+    lua_rawgeti(L, LUA_REGISTRYINDEX, owner->globals);
+    lua_rawgeti(L, LUA_REGISTRYINDEX, owner->start);
+    const char *start = lua_tolstring(L, -1, &length);
+    kj_keep_read(L, (const uint8_t *)start, length);
+    if (entry->data != NULL) {
+        kj_keep_read(L, entry->data, entry->length);
+        lua_pushnil(L);
+        while (lua_next(L, -2) != 0) {
+            lua_pushvalue(L, -2);
+            lua_insert(L, -2);
+            lua_rawset(L, -5);
+        }
+        lua_pop(L, 1);
+    }
+    lua_pushstring(L, "save");
+    lua_insert(L, -2);
+    lua_rawset(L, 2);
+    return 0;
+}
+
+/* Remembers the data, for the scripts that are off now or turn off later. */
+static void set_kept(const uint8_t *data, size_t length) {
+    free(s.kept);
+    s.kept_length = 0;
+    s.kept = length > 0 ? malloc(length) : NULL;
+    if (s.kept != NULL) {
+        memcpy(s.kept, data, length);
+        s.kept_length = length;
+    }
+}
+
+void kj_scripts_restore(const uint8_t *data, size_t length) {
+    if (s.lua == NULL) {
+        return;
+    }
+    set_kept(data, length);
+    for (int i = 0; i < s.script_count; ++i) {
+        kept_entry found = {0}, entry;
+        const uint8_t *at = s.kept;
+        size_t left = s.kept_length;
+        while (next_entry(&at, &left, &entry)) {
+            if (entry_is_for(&entry, s.scripts[i].name)) {
+                found = entry;
+            }
+        }
+        if (!s.scripts[i].stopped && !protected_call(i, restore_script, &found)) {
+            stop_script(i);
+        }
+    }
+    lua_gc(s.lua, LUA_GCCOLLECT);
+}
+
+static uint8_t *add_entry(kept_output *output, const void *name, size_t name_length,
+                          size_t length) {
+    uint8_t *p = output->out + output->length;
+    *p++ = (uint8_t)name_length;
+    memcpy(p, name, name_length);
+    p += name_length;
+    p[0] = (uint8_t)length;
+    p[1] = (uint8_t)(length >> 8);
+    output->length += 3 + name_length + length;
+    return p + 2;
+}
+
+/* Runs in a protected call, with a kept_output as its argument. */
+static int keep_script(lua_State *L) {
+    kept_output *output = lua_touserdata(L, 1);
+    const char *name = s.scripts[s.current].name;
+    const size_t head = 3 + strlen(name);
+    const size_t left = output->size - output->length;
+
+    push_save(L);
+    lua_pushnil(L);
+    if (lua_next(L, -2) == 0) {
+        return 0; /* it keeps nothing */
+    }
+    lua_pop(L, 2);
+    if (left <= head) {
+        return luaL_error(L, "save holds too much");
+    }
+    uint8_t *start = output->out + output->length + head;
+    const size_t length = kj_keep_write(L, -1, start, left - head);
+    add_entry(output, name, strlen(name), length);
+    return 0;
+}
+
+static bool is_running(const kept_entry *entry) {
+    for (int i = 0; i < s.script_count; ++i) {
+        if (!s.scripts[i].stopped && entry_is_for(entry, s.scripts[i].name)) {
+            return true;
+        }
+    }
+    return false;
+}
+
+size_t kj_scripts_keep(uint8_t *out, size_t size) {
+    kept_output output = {.out = out, .size = size};
+    if (s.lua == NULL) {
+        return 0;
+    }
+    for (int i = 0; i < s.script_count; ++i) {
+        if (!s.scripts[i].stopped && !protected_call(i, keep_script, &output)) {
+            stop_script(i);
+        }
+    }
+    const uint8_t *at = s.kept;
+    size_t left = s.kept_length;
+    kept_entry entry;
+    while (next_entry(&at, &left, &entry)) {
+        if (is_running(&entry)) {
+            continue;
+        }
+        if (3 + entry.name_length + entry.length > size - output.length) {
+            kj_log("[cheats] no room left to keep what %.*s knew", (int)entry.name_length,
+                   (const char *)entry.name);
+            continue;
+        }
+        memcpy(add_entry(&output, entry.name, entry.name_length, entry.length), entry.data,
+               entry.length);
+    }
+    set_kept(out, output.length);
+    lua_gc(s.lua, LUA_GCCOLLECT);
+    return output.length;
+}
+
 void kj_scripts_close(void) {
     if (s.lua != NULL) {
         lua_close(s.lua);
     }
+    free(s.kept);
     free(s.memory);
     memset(&s, 0, sizeof(s));
     s.current = NO_CHEAT;

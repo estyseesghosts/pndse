@@ -54,7 +54,7 @@ typedef enum {
     NITRO_PORT_EVENT_ITEM_SPEND,    /* item, count, teaching, keep= */
     NITRO_PORT_EVENT_LEVEL_UP,      /* slot, species, level, allow= */
     NITRO_PORT_EVENT_GIFT,          /* species=, level=, egg */
-    NITRO_PORT_EVENT_MAP_ENTER,     /* map, area */
+    NITRO_PORT_EVENT_MAP_ENTER,     /* map, area, warp */
     NITRO_PORT_EVENT_BLACKOUT,      /* none */
     NITRO_PORT_EVENT_BATTLE_START,  /* wild, trainer, double */
     NITRO_PORT_EVENT_TURN_START,    /* turn */
@@ -136,7 +136,12 @@ int NitroPort_AskItemKept(int item, int count, int teaching);
 /* `level` is the one it would reach. `slot` is -1 at the Day Care. */
 int NitroPort_AskLevelUp(int slot, int species, int level);
 void NitroPort_AskGift(int *species, int *level, int egg);
-void NitroPort_TellMapEnter(int map, int area);
+/* `warp` is 0 when the player walked over the edge from a neighbouring map.
+ * During a warp the game keeps no one from the party on screen, so that is when
+ * scripts may box a Pokemon. */
+void NitroPort_TellMapEnter(int map, int area, int warp);
+/* Whether a warp is being told about right now. */
+int NitroPort_CheatInWarp(void);
 void NitroPort_TellBlackout(void);
 
 /* `trainer` is 0 in a wild battle. */
@@ -163,6 +168,46 @@ void NitroPort_TellStep(int map, int x, int y);
 int NitroPort_AskEggCycleDone(int steps, int length);
 /* Never 0: the games divide by it. */
 int NitroPort_AskShopPrice(int item, int price);
+
+/*
+ * What scripts keep between sessions follows the save. The games call these
+ * with the player's trainer ID and the counter and checksum of the save's main
+ * part: Save just before that part is written, Load once it has been read, and
+ * New when a new game starts instead.
+ */
+void NitroPort_CheatStateSave(unsigned int trainer, unsigned int counter, unsigned int checksum);
+void NitroPort_CheatStateLoad(unsigned int trainer, unsigned int counter, unsigned int checksum);
+void NitroPort_CheatStateNew(void);
+
+/*
+ * What the engine asks the games. Each port defines these in src/game. They are
+ * only called on the game thread, from inside an event.
+ */
+typedef struct {
+    unsigned int personality;
+    int species;
+    int level;
+    int hp;
+    int max_hp;
+    int item;
+    int shiny;
+    int egg;
+} NitroPortCheatMon;
+
+int NitroPort_GamePartyCount(void);
+/* `slot` is below the count. Returns 0 for a damaged Pokemon. */
+int NitroPort_GamePartyMon(int slot, NitroPortCheatMon *mon);
+/* Moves a Pokemon to the PC. Returns 0 and changes nothing when it can't: no
+ * warp is under way, the party is in use somewhere like the Safari Zone or the
+ * Battle Frontier, the boxes are full, it holds mail, or no other Pokemon would
+ * be left to fight. */
+int NitroPort_GameBoxMon(int slot);
+/* 0 for an item the game does not have. */
+int NitroPort_GameItemCount(int item);
+int NitroPort_GameHasBall(void);
+int NitroPort_GameBadges(void);
+/* The first species of its family, or itself. */
+int NitroPort_GameFirstStage(int species);
 
 #ifdef __cplusplus
 }

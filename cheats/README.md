@@ -64,7 +64,7 @@ You can change the values in bold. The others are there to read.
 | `item_spend` | an item is about to be used up | `item`, `count`, `teaching`, **`keep`** |
 | `level_up` | one of yours is about to grow | `slot`, `species`, `level`, **`allow`** |
 | `gift` | you are given a Pokemon or an Egg | **`species`**, **`level`**, `egg` |
-| `map_enter` | you walk or warp into another map | `map`, `area` |
+| `map_enter` | you walk into another map, or `warp` through a door or the like | `map`, `area`, `warp` |
 | `blackout` | you black out | |
 | `battle_start` | a battle begins | `wild`, `trainer`, `double` |
 | `turn_start` | you are about to choose what to do | `turn` |
@@ -125,14 +125,48 @@ You can change the values in bold. The others are there to read.
     `result` has `WON`, `LOST`, `DRAW`, `CAUGHT`, `FLED` and `FOE_FLED`. `side`
     has `PLAYER`, `FOE` and `ALLY`. `stat` has `HP`, `ATTACK`, `DEFENSE`,
     `SPEED`, `SP_ATTACK` and `SP_DEFENSE`.
+*   `save` is a table that is kept with the game's save. See below.
+*   `party[1]` is your first Pokemon, or `nil`: `id`, `species`, `level`, `hp`,
+    `max_hp`, `item`, `nature`, `shiny` and `egg`. `#party` is how many there
+    are. In battle, `hp` is from before it began. Only inside handlers, like the
+    next three.
+*   `party.to_box(2)` moves the second one to the PC and returns `true`. It
+    returns `false` when it can't: outside of a `map_enter` with `warp`, when the
+    boxes are full, when it holds mail, when nobody else could fight, and in
+    places like the Safari Zone and the Battle Frontier.
+*   `bag.count(item.POTION)` and `bag.has_ball()` look into the bag, and
+    `badges()` counts your Badges.
+*   `first_stage(species.LUXRAY)` is the first species of its family.
 *   Plain Lua: `if`, loops, functions, tables, most of `math` and `table`.
 
 Numbers are whole or have a fraction, but the game only takes whole ones. Use
 `//` to divide, not `/`.
 
+### Remembering things
+
+What a script puts into `save` is there again the next time you play:
+
+```lua
+save.met = save.met or 0
+on.wild_battle(function(e)
+  save.met = save.met + 1
+end)
+```
+
+It follows the game's own save. Saving the game keeps it, and turning the
+console off without saving forgets it. What the file puts there at the start is
+used for a new game. `save` holds numbers, `true`, `false`, text up to 255
+letters and tables of those.
+
+It is kept in `heartgold.dat`, `soulsilver.dat` or `platinum.dat` in the cheats
+folder, never in the save itself. The file remembers the last eight saves, so
+putting back a backup works unless it is older than that. When it is, the log
+says so and the scripts start over. A cheat you turn off keeps what it knew.
+
 ### Limits
 
 All cheats together share 128 KB. One event may take 20,000 steps, and loading a
 file 200,000. A script that goes over, or sets a value out of its range, is
-turned off and the game keeps its own answer. Files, the network and the game's
+turned off and the game keeps its own answer. All cheats together can keep 4 KB
+in `save`. Other files, the network and the game's
 memory are out of reach.

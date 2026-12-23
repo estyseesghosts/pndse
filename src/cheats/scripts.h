@@ -35,6 +35,18 @@ bool kj_scripts_open(const kj_scripts_config *config);
 bool kj_scripts_run(const char *name, const char *source, size_t length, const char *settings,
                     size_t settings_length);
 
+/* Whether a script's file is running now, before the game has started. */
+bool kj_scripts_loading(void);
+
+/* Gives each script the `save` it had in `data`, from kj_scripts_keep. What a
+ * script's file put there is the start for anything missing. With no data every
+ * script starts over. Copies what it needs. */
+void kj_scripts_restore(const uint8_t *data, size_t length);
+
+/* Collects what every script keeps, including the ones that are off today, and
+ * returns its size. */
+size_t kj_scripts_keep(uint8_t *out, size_t size);
+
 /* Frees everything. Safe without a matching open. */
 void kj_scripts_close(void);
 

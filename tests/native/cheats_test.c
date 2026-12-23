@@ -1,6 +1,7 @@
 /* Native tests for cheats.txt, the switches and the script sandbox. */
 #include "app/cheats.h"
 #include "cheats/scripts.h"
+#include "cheats/state.h"
 #include "compat/nitro/include/nitro_port_cheats.h"
 
 #include <assert.h>
@@ -23,6 +24,50 @@ void kj_log(const char *fmt, ...) {
 
 static bool logged(const char *text) {
     return strstr(s_log, text) != NULL;
+}
+
+/* ---------------------------------------------------------- a pretend game */
+
+static NitroPortCheatMon s_party[6];
+static int s_party_count;
+static int s_balls;
+static int s_badges;
+
+int NitroPort_GamePartyCount(void) {
+    return s_party_count;
+}
+
+int NitroPort_GamePartyMon(int slot, NitroPortCheatMon *mon) {
+    assert(slot >= 0 && slot < s_party_count);
+    *mon = s_party[slot];
+    return 1;
+}
+
+int NitroPort_GameBoxMon(int slot) {
+    assert(slot >= 0 && slot < s_party_count);
+    if (!NitroPort_CheatInWarp() || s_party_count == 1) {
+        return 0;
+    }
+    --s_party_count;
+    memmove(&s_party[slot], &s_party[slot + 1],
+            (size_t)(s_party_count - slot) * sizeof(s_party[0]));
+    return 1;
+}
+
+int NitroPort_GameItemCount(int item) {
+    return item == 17 ? 3 : 0;
+}
+
+int NitroPort_GameHasBall(void) {
+    return s_balls;
+}
+
+int NitroPort_GameBadges(void) {
+    return s_badges;
+}
+
+int NitroPort_GameFirstStage(int species) {
+    return species == 404 || species == 405 ? 403 : species;
 }
 
 /* ---------------------------------------------------------------- the list */
@@ -198,7 +243,7 @@ static void test_helpers(void) {
     NitroPort_TellWildBattle(9, 403, 5, 1, 0);
     NitroPort_TellFainted(NITRO_PORT_SIDE_FOE, 1, 25);
     NitroPort_TellBattleEnd(4, 1);
-    NitroPort_TellMapEnter(3, 9);
+    NitroPort_TellMapEnter(3, 9, 0);
     NitroPort_TellBlackout();
     for (size_t i = 0; i < sizeof(told) / sizeof(told[0]); ++i) {
         assert(logged(told[i]));
@@ -344,8 +389,8 @@ static void test_many_events(void) {
         int gift[] = {25, 5, 0};
         assert(NitroPort_CheatEvent(NITRO_PORT_EVENT_GIFT, gift, 3) == 1 && gift[1] == 50);
     }
-    int map[] = {1, 2};
-    assert(NitroPort_CheatEvent(NITRO_PORT_EVENT_MAP_ENTER, map, 2) == 0);
+    int map[] = {1, 2, 0};
+    assert(NitroPort_CheatEvent(NITRO_PORT_EVENT_MAP_ENTER, map, 3) == 0);
     kj_scripts_close();
 }
 
@@ -453,6 +498,181 @@ static void test_battle_and_field_helpers(void) {
     kj_scripts_close();
 }
 
+/* ----------------------------------------------------- what scripts keep */
+
+static const char COUNTER[] =
+    "save.n = 0 save.name = 'new'\n"
+    "on.repel_end(function() save.n = save.n + 1 save.name = nil save.deep = {[-5] = {1.5, true}} "
+    "end)\n"
+    "on.blackout(function() log('n', save.n, save.name, save.deep and save.deep[-5][1]) end)\n";
+
+static bool counts(const char *text) {
+    s_log[0] = '\0';
+    NitroPort_TellBlackout();
+    return logged(text) && !logged("is off");
+}
+
+static void test_keeping(void) {
+    static uint8_t bytes[KJ_STATE_BYTES], again[KJ_STATE_BYTES];
+    open_scripts();
+    assert(run("counter", COUNTER, "") && counts("n 0 new nil"));
+    NitroPort_TellRepelEnd();
+    NitroPort_TellRepelEnd();
+    assert(counts("n 2 nil 1.5"));
+    const size_t length = kj_scripts_keep(bytes, sizeof(bytes));
+    assert(length > 0);
+    NitroPort_TellRepelEnd();
+    kj_scripts_restore(bytes, length);
+    assert(counts("n 2 new 1.5")); /* what is missing starts as the file says */
+    kj_scripts_restore(NULL, 0);
+    assert(counts("n 0 new nil"));
+
+    /* Off today: another script's save doesn't lose it. */
+    open_scripts();
+    assert(run("other", "save.x = 1", ""));
+    kj_scripts_restore(bytes, length);
+    const size_t both = kj_scripts_keep(again, sizeof(again));
+    assert(both > length);
+    open_scripts();
+    assert(run("counter", COUNTER, ""));
+    kj_scripts_restore(again, both);
+    assert(counts("n 2 new 1.5"));
+
+    /* Bytes from a broken card may turn the script off, and nothing more. */
+    for (size_t cut = 0; cut < length; ++cut) {
+        open_scripts();
+        assert(run("counter", COUNTER, ""));
+        kj_scripts_restore(bytes, cut);
+        NitroPort_TellBlackout();
+    }
+    for (size_t at = 0; at < length; ++at) {
+        for (int value = 0; value < 256; value += 5) {
+            memcpy(again, bytes, length);
+            again[at] = (uint8_t)value;
+            open_scripts();
+            assert(run("counter", COUNTER, ""));
+            kj_scripts_restore(again, length);
+            NitroPort_TellBlackout();
+            kj_scripts_keep(again, sizeof(again));
+        }
+    }
+
+    static const char *const bad[] = {
+        "save.f = print",
+        "save = 3",
+        "local t = {} t.t = t save.t = t",
+        "save[true] = 1",
+        "save.s = ('x'):rep(256)",
+        "for i = 1, 5000 do save[i] = i end",
+    };
+    for (size_t i = 0; i < sizeof(bad) / sizeof(bad[0]); ++i) {
+        char source[200];
+        snprintf(source, sizeof(source), "on.blackout(function() %s end)", bad[i]);
+        open_scripts();
+        assert(run("bad", source, "") && run("good", "save.x = 1", ""));
+        NitroPort_TellBlackout();
+        assert(kj_scripts_keep(bytes, sizeof(bytes)) > 0 && logged("bad is off"));
+        assert(!logged("good is off"));
+    }
+    kj_scripts_close();
+}
+
+static bool finds(unsigned trainer, unsigned counter, unsigned checksum, kj_state_match match,
+                  const char *text) {
+    const kj_state_key key = {trainer, counter, checksum};
+    const uint8_t *data;
+    size_t length;
+    return kj_state_find(&key, &data, &length) == match && length == strlen(text) &&
+           (length == 0 || memcmp(data, text, length) == 0);
+}
+
+static bool store(unsigned trainer, unsigned counter, unsigned checksum, const char *text) {
+    const kj_state_key key = {trainer, counter, checksum};
+    return kj_state_store(&key, (const uint8_t *)text, strlen(text));
+}
+
+static void test_state_file(const char *program) {
+    char path[600], other[640];
+    static uint8_t whole[1024];
+    snprintf(path, sizeof(path), "%s.dat", program);
+    snprintf(other, sizeof(other), "%s.new", path);
+    remove(path);
+    remove(other);
+
+    assert(!store(1, 1, 1, "x") && finds(1, 1, 1, KJ_STATE_NONE, ""));
+    assert(kj_state_open(path) && finds(1, 1, 1, KJ_STATE_NONE, ""));
+    assert(store(1, 5, 50, "five") && store(1, 6, 60, "six") && store(2, 1, 10, "someone"));
+    assert(kj_state_open(path));
+    assert(finds(1, 5, 50, KJ_STATE_EXACT, "five") && finds(1, 6, 60, KJ_STATE_EXACT, "six"));
+    assert(finds(1, 9, 90, KJ_STATE_EARLIER, "six") && finds(1, 4, 40, KJ_STATE_LATER, ""));
+    assert(finds(1, 6, 61, KJ_STATE_EARLIER, "five") && finds(3, 9, 90, KJ_STATE_NONE, ""));
+    assert(store(1, 6, 60, "SIX") && finds(1, 6, 60, KJ_STATE_EXACT, "SIX"));
+
+    /* Cut short anywhere, or with any byte changed, it gives what is whole. */
+    FILE *file = fopen(path, "rb");
+    assert(file != NULL);
+    const size_t length = fread(whole, 1, sizeof(whole), file);
+    assert(length > 0 && length < sizeof(whole) && fclose(file) == 0);
+    for (size_t i = 0; i < 2 * length; ++i) {
+        file = fopen(path, "wb");
+        assert(file != NULL);
+        const bool cut = i < length;
+        whole[i % length] ^= cut ? 0 : 0x41;
+        fwrite(whole, 1, cut ? i : length, file);
+        assert(fclose(file) == 0);
+        whole[i % length] ^= cut ? 0 : 0x41;
+        assert(kj_state_open(path));
+        assert(finds(1, 5, 50, KJ_STATE_EXACT, "five") || finds(1, 5, 50, KJ_STATE_NONE, "") ||
+               finds(1, 5, 50, KJ_STATE_LATER, ""));
+    }
+
+    /* The power went after the old file was removed. */
+    assert(store(1, 7, 70, "seven") && rename(path, other) == 0 && kj_state_open(path));
+    assert(finds(1, 7, 70, KJ_STATE_EXACT, "seven"));
+
+    for (unsigned i = 0; i < KJ_STATE_RECORDS + 2; ++i) {
+        assert(store(4, 10 + i, i, "new"));
+    }
+    assert(kj_state_open(path));
+    assert(finds(1, 7, 70, KJ_STATE_NONE, "") && finds(4, 11, 1, KJ_STATE_LATER, ""));
+    assert(finds(4, 12, 2, KJ_STATE_EXACT, "new") && finds(4, 19, 9, KJ_STATE_EXACT, "new"));
+    kj_state_close();
+    remove(path);
+    remove(other);
+}
+
+static void test_lookups(void) {
+    s_party[0] = (NitroPortCheatMon){.personality = 0xFFFFFFFFu, .species = 403, .level = 9};
+    s_party_count = 1;
+    s_badges = 3;
+    open_scripts();
+    assert(run("look",
+               "on.blackout(function() assert(#party == 1 and party[1].id == -1)\n"
+               "  assert(party[1].species == species.SHINX and not party[1].egg)\n"
+               "  assert(party[0] == nil and party[2] == nil and party[7] == nil)\n"
+               "  assert(not party.to_box(1) and badges() == 3)\n"
+               "  assert(bag.count(item.POTION) == 3 and not bag.has_ball())\n"
+               "  assert(first_stage(species.LUXRAY) == species.SHINX) print('all good') end)",
+               ""));
+    NitroPort_TellBlackout();
+    assert(logged("all good") && !logged("is off"));
+    static const char *const bad[] = {"party[1] = 1", "bag.x = 1",        "party.to_box(2)",
+                                      "bag.count(0)", "first_stage(494)", "party.heal()"};
+    for (size_t i = 0; i < sizeof(bad) / sizeof(bad[0]); ++i) {
+        char source[200];
+        snprintf(source, sizeof(source), "on.blackout(function() %s end)", bad[i]);
+        open_scripts();
+        assert(run("bad", source, ""));
+        NitroPort_TellBlackout();
+        assert(logged("bad is off"));
+    }
+    open_scripts();
+    assert(!run("early", "local n = #party", "") && !run("early", "badges()", ""));
+    kj_scripts_close();
+    s_party_count = 0;
+    s_badges = 0;
+}
+
 static size_t read_text(const char *folder, const char *name, const char *ending, char *text,
                         size_t size) {
     char path[600];
@@ -465,6 +685,75 @@ static size_t read_text(const char *folder, const char *name, const char *ending
     assert(feof(file) && fclose(file) == 0);
     text[length] = '\0';
     return length;
+}
+
+/* A whole run: the first one in an area, families, shinies, death and saves. */
+static void test_nuzlocke(const char *folder) {
+    static char source[8192];
+    static uint8_t bytes[KJ_STATE_BYTES];
+    assert(read_text(folder, "nuzlocke", ".lua", source, sizeof(source)) > 0);
+    s_party[0] = (NitroPortCheatMon){.personality = 11, .species = 25, .level = 9, .hp = 9};
+    s_party[1] = (NitroPortCheatMon){.personality = 22, .species = 404, .level = 9, .hp = 9};
+    s_party_count = 2;
+    s_balls = 0;
+    open_scripts();
+    assert(run("nuzlocke", source, ""));
+
+    /* Nothing counts before the first ball. */
+    NitroPort_TellWildBattle(7, 16, 3, 0, 1);
+    NitroPort_TellFainted(NITRO_PORT_SIDE_PLAYER, 0, 25);
+    NitroPort_TellBattleEnd(1, 1);
+    NitroPort_TellMapEnter(1, 7, 1);
+    assert(s_party_count == 2);
+
+    s_balls = 1;
+    NitroPort_TellWildBattle(7, 405, 3, 0, 1); /* a family in the party */
+    assert(NitroPort_AskBallRefused(4, 405, 0) == 1 && NitroPort_AskShakes(4, 405, 0, 4) == 0);
+    NitroPort_TellBattleEnd(1, 1);
+    NitroPort_TellWildBattle(7, 16, 3, 0, 1); /* the area is still open */
+    assert(NitroPort_AskBallRefused(4, 16, 0) == 0 && NitroPort_AskShakes(4, 16, 0, 4) == 4);
+    NitroPort_TellBattleEnd(4, 1);
+    const size_t length = kj_scripts_keep(bytes, sizeof(bytes));
+    NitroPort_TellWildBattle(7, 19, 3, 0, 1); /* and now it isn't */
+    assert(NitroPort_AskBallRefused(4, 19, 0) == 1);
+    NitroPort_TellBattleEnd(1, 1);
+    NitroPort_TellWildBattle(7, 19, 3, 1, 1); /* shiny */
+    assert(NitroPort_AskBallRefused(4, 19, 1) == 0);
+    NitroPort_TellBattleEnd(1, 1);
+    NitroPort_TellWildBattle(8, 16, 3, 0, 1); /* caught before */
+    assert(NitroPort_AskBallRefused(4, 16, 0) == 1);
+    NitroPort_TellBattleEnd(1, 1);
+
+    /* Dead, healed or not, and boxed at the next door but not before. */
+    NitroPort_TellFainted(NITRO_PORT_SIDE_FOE, 1, 404);
+    NitroPort_TellFainted(NITRO_PORT_SIDE_PLAYER, 0, 25);
+    NitroPort_TellMapEnter(2, 8, 0);
+    assert(s_party_count == 2);
+    NitroPort_TellMapEnter(2, 8, 1);
+    assert(s_party_count == 1 && s_party[0].personality == 22);
+    NitroPort_TellFainted(NITRO_PORT_SIDE_PLAYER, 0, 404);
+    NitroPort_TellMapEnter(2, 8, 1);
+    assert(s_party_count == 1);
+
+    /* A reset takes back the deaths, and not what was saved. */
+    s_party[1] = (NitroPortCheatMon){.personality = 11, .species = 25, .level = 9, .hp = 9};
+    s_party_count = 2;
+    kj_scripts_restore(bytes, length);
+    NitroPort_TellMapEnter(2, 8, 1);
+    assert(s_party_count == 2);
+    NitroPort_TellWildBattle(7, 19, 3, 0, 1);
+    assert(NitroPort_AskBallRefused(4, 19, 0) == 1);
+    s_party[1].hp = 0; /* poison */
+    NitroPort_TellStep(1, 1, 1);
+    s_party[1].hp = 9;
+    NitroPort_TellMapEnter(2, 8, 1);
+    assert(s_party_count == 1 && !logged("is off"));
+    kj_scripts_close();
+    for (int i = 0; i < NITRO_PORT_CHEAT_COUNT; ++i) {
+        kj_cheats_set_switch(i, false);
+    }
+    s_party_count = 0;
+    s_balls = 0;
 }
 
 /* The cheats people get: each must load in every game, and survive each event. */
@@ -524,6 +813,9 @@ static void test_shipped(const char *folder) {
                 NitroPort_TellStep(3, i, i);
                 NitroPort_AskEggCycleDone(i & 255, 255);
                 NitroPort_AskShopPrice(17, 1 + i * 2000);
+                NitroPort_TellFainted(i & 1, 0, species);
+                NitroPort_TellMapEnter(3, 9, i & 1);
+                NitroPort_TellBlackout();
                 NitroPort_TellBattleEnd(1, 1);
             }
             if (logged("is off")) {
@@ -601,6 +893,14 @@ int main(int argc, char **argv) {
     test_many_events();
     test_files(argv[0]);
     test_battle_and_field_helpers();
+    test_keeping();
+    test_state_file(argv[0]);
+    test_lookups();
+    test_nuzlocke(shipped);
+    s_party[0] = (NitroPortCheatMon){.personality = 1, .species = 25, .level = 5, .hp = 1};
+    s_party_count = 2;
+    s_party[1] = s_party[0];
+    s_balls = 1;
     test_shipped(shipped);
     test_shipped_list(shipped);
     test_random_species(shipped);

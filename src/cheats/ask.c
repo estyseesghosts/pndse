@@ -142,9 +142,17 @@ void NitroPort_AskGift(int *species, int *level, int egg) {
     *level = values[1];
 }
 
-void NitroPort_TellMapEnter(int map, int area) {
-    int values[] = {map, area};
+static int s_in_warp;
+
+void NitroPort_TellMapEnter(int map, int area, int warp) {
+    int values[] = {map, area, warp != 0};
+    s_in_warp = warp != 0;
     NitroPort_CheatEvent(NITRO_PORT_EVENT_MAP_ENTER, values, COUNT(values));
+    s_in_warp = 0;
+}
+
+int NitroPort_CheatInWarp(void) {
+    return s_in_warp;
 }
 
 void NitroPort_TellBlackout(void) {
