@@ -29,7 +29,7 @@ typedef struct renderer_diag {
     uint64_t probe_ticks[KJ_PROBE_SLOTS];
     uint32_t probe_calls[KJ_PROBE_SLOTS];
 
-    uint32_t late, resyncs, skipped_presents;
+    uint32_t late, resyncs, skipped_presents, held_presents;
 
     uint32_t screens_skipped, layers_reused, layers_rebuilt;
     uint32_t bg_quads, obj_quads, draws, spans, unsupported, dropped_quads;

@@ -73,8 +73,9 @@ void renderer_diag_log(const renderer_diag *d) {
         renderer_format_probe(line, sizeof(line), d);
         kj_log("%s", line);
     }
-    kj_log("[pace] 600 frames: late V-blanks %lu, resyncs %lu, presents skipped %lu",
-           (unsigned long)d->late, (unsigned long)d->resyncs, (unsigned long)d->skipped_presents);
+    kj_log("[pace] 600 frames: late V-blanks %lu, resyncs %lu, presents skipped %lu, held %lu",
+           (unsigned long)d->late, (unsigned long)d->resyncs, (unsigned long)d->skipped_presents,
+           (unsigned long)d->held_presents);
     kj_log("[gpu] 600 frames: atlas lookups %lu conversions %lu evictions %lu full %lu; "
            "pal checks %lu bumps %lu indices changed %lu conv pal-only %lu bytes %lu; "
            "3D batches %lu draws %lu tris %lu state skips %lu "

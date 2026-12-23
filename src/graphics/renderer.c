@@ -84,6 +84,7 @@ static void renderer_free_g3_storage(void) {
 #ifndef HGSS_PROFILE_OFF
 static uint32_t s_frames;
 static uint32_t s_skipped_presents;
+static uint32_t s_held_presents; /* waited for the previous picture to be shown */
 #endif
 static bool s_skipped_last; /* the previous publish skipped its picture */
 static bool s_skip_capture; /* committed before this picture's game work */
@@ -345,6 +346,7 @@ static void renderer_diag_collect(renderer_diag *out, const present_frame *f) {
     memcpy(out->probe_calls, dp.probe_calls, sizeof(out->probe_calls));
 
     out->skipped_presents = s_skipped_presents;
+    out->held_presents = s_held_presents;
     kj_pacing_stats(&out->late, &out->resyncs);
 
     out->atlas_lookups = a.lookups;
@@ -436,6 +438,7 @@ static void renderer_diag_reset_window(void) {
     s_same_scene = 0;
     s_empty_submissions = 0;
     s_skipped_presents = 0;
+    s_held_presents = 0;
     s_draw_ms_sum = 0.0f;
     s_draw_ms_max = 0.0f;
     s_cmdbuf_max = 0.0f;
@@ -474,6 +477,25 @@ static void renderer_run_test_directives(const present_frame *f) {
                (unsigned long)hold);
         for (uint32_t v = 0; v < hold * 60u && aptMainLoop(); ++v) {
             gspWaitForVBlank();
+        }
+    }
+}
+
+/* Wait until the screens show the previous picture. citro3d asks for the swap
+ * when a queue completes, and GSP carries it out at the next V-blank (libctru
+ * gspgpu.c, gspPresentBuffer). A game that is catching up can finish another
+ * picture inside that refresh; its transfer would then land in the buffer
+ * still being scanned out, which flickers. The count is bounded because no
+ * swap completes while another process owns the screens. */
+static void renderer_wait_shown(void) {
+    static const GSPGPU_Event VBLANK[2] = {GSPGPU_EVENT_VBlank0, GSPGPU_EVENT_VBlank1};
+
+    for (unsigned screen = 0; screen < 2; ++screen) {
+        for (unsigned i = 0; i < 3 && gspIsPresentPending(screen); ++i) {
+#ifndef HGSS_PROFILE_OFF
+            ++s_held_presents;
+#endif
+            gspWaitForEvent(VBLANK[screen], false);
         }
     }
 }
@@ -539,6 +561,7 @@ void kj_ctr_publish_frame(const kj_frame_input *in) {
 #ifndef HGSS_PROFILE_OFF
     t = kj_perf_now();
 #endif
+    renderer_wait_shown();
     C3D_FrameEnd(0);
 #ifndef HGSS_PROFILE_OFF
     kj_perf_add(KJ_PERF_SUBMIT, kj_perf_now() - t);
