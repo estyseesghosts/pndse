@@ -243,8 +243,8 @@ static int span_end(const kj_line_regs *lines, int engine, int y0) {
 /* ------------------------------------------------------ retained layers */
 
 /*
- * Retained layers (OPT-002/OPT-005). When a frame has no per-line register
- * changes, each text BG and the OBJ layer keep last frame's quads in their
+ * Retained layers (OPT-002/OPT-005). When its registers hold for the whole
+ * frame, each text BG and the OBJ layer keep last frame's quads in their
  * own GPU buffer. They are reused only if everything they were built from
  * is byte-identical: the registers they read, the palette, the map (text
  * BG) or OAM (OBJ), extended palettes, and the exact range of character
@@ -300,9 +300,8 @@ static const uint8_t *text_ext_src(const kj_g2d_span *c, int bg) {
  * (tools/wideart/pack_wideart.py), and the key of every top-screen text BG
  * is logged once, so a picture can be drawn for any scene.
  *
- * Only retained layers get bands: a frame with per-line register changes
- * draws none (its layers are rebuilt each frame and hashing their maps
- * every frame is not worth it).
+ * Only one-span pictures get bands: a frame with per-line register changes
+ * draws none.
  */
 
 #define ART_KEY_START 0xcbf29ce484222325ull
@@ -330,7 +329,8 @@ static uint64_t art_key_add(uint64_t h, uint32_t v) {
     return h;
 }
 
-static uint64_t text_art_key(const kj_g2d_span *c, int bg) {
+/* The key's first part: everything but the colours. */
+static void text_art_tiles(const kj_g2d_span *c, int bg, kj_g2d_art *art) {
     const uint16_t cnt = r16(c->regs, 0x08 + 2 * bg);
     const bool bpp8 = (cnt & 0x80u) != 0;
     const uint32_t entries =
@@ -343,6 +343,7 @@ static uint64_t text_art_key(const kj_g2d_span *c, int bg) {
     uint32_t screen_base = ((cnt >> 8) & 31u) * 0x800u;
     uint32_t used[1024 / 32];
     uint32_t banks = 0;
+    uint32_t lo = UINT32_MAX, hi = 0;
 
     if (c->engine == 0) {
         char_base += ((c->dispcnt >> 24) & 7u) * 0x10000u;
@@ -365,10 +366,21 @@ static uint64_t text_art_key(const kj_g2d_span *c, int bg) {
 #ifndef HGSS_PROFILE_OFF
         s_key_char_bytes += tile_bytes;
 #endif
+        const uint32_t off = (char_base + i * tile_bytes) & mask;
+        lo = off < lo ? off : lo;
+        hi = off + tile_bytes > hi ? off + tile_bytes : hi;
         for (uint32_t k = 0; k < tile_bytes; k += 4) {
-            h = art_key_add(h, r32(c->bg_vram, (char_base + i * tile_bytes + k) & mask));
+            h = art_key_add(h, r32(c->bg_vram, off + k));
         }
     }
+    *art = (kj_g2d_art){.known = true, .banks = banks, .char_lo = lo, .char_hi = hi, .hash = h};
+}
+
+/* The key's second part: the colours of the banks the map names. */
+static uint64_t text_art_colors(const kj_g2d_span *c, int bg, const kj_g2d_art *art) {
+    const bool bpp8 = (r16(c->regs, 0x08 + 2 * bg) & 0x80u) != 0;
+    const uint32_t banks = art->banks;
+    uint64_t h = art->hash;
     const uint16_t *pal = kj_g2d_pltt_ptr(c->in->mem, c->engine, 0);
     const uint8_t *ext = bpp8 ? text_ext_src(c, bg) : NULL;
     if (!bpp8) {
@@ -434,19 +446,34 @@ static uint32_t band_quads(const kj_wideart_pic *pic, int dx, kj_v2d *v) {
     return n;
 }
 
-/* A rebuilt layer's bands: its key, logged once, and its picture's quads. */
-static uint32_t layer_bands(const kj_g2d_span *c, int bg, kj_v2d *v) {
+/* Whether the first part of the layer's art key still stands: the same
+ * control bits, and every tile it hashed among the bytes just compared. */
+static bool art_tiles_same(const kj_g2d_layer_cache *lc, const uint8_t key[16], bool same_tiles) {
+    return same_tiles && lc->art.known && memcmp(lc->key, key, 2) == 0 &&
+           memcmp(lc->key + 6, key + 6, 4) == 0 && lc->art.char_lo >= lc->char_lo &&
+           lc->art.char_hi <= lc->char_lo + lc->char_len;
+}
+
+/* A rebuilt layer's bands: its key, logged once, and its picture's quads.
+ * `tiles_known`: lc->art holds for the layer as it is now. A fading layer
+ * has a new key every picture; those are logged only on request. */
+static uint32_t layer_bands(const kj_g2d_span *c, int bg, kj_g2d_layer_cache *lc,
+                            bool tiles_known) {
 #ifndef HGSS_PROFILE_OFF
     const uint64_t key_start = svcGetSystemTick();
 #endif
-    const uint64_t key = text_art_key(c, bg);
+    if (!tiles_known) {
+        text_art_tiles(c, bg, &lc->art);
+    }
+    const uint64_t key = text_art_colors(c, bg, &lc->art);
 #ifndef HGSS_PROFILE_OFF
     s_key_ticks += svcGetSystemTick() - key_start;
     ++s_key_calls[c->engine][bg];
 #endif
     const kj_wideart_pic *pic = kj_wideart_find(key);
 
-    const bool fresh = s_logged_key[c->engine][bg] != key;
+    const bool fresh = s_logged_key[c->engine][bg] != key &&
+                       (!tiles_known || (kj_script_debug() & KJ_DEBUG_ART_KEYS) != 0);
     if (fresh) {
         s_logged_key[c->engine][bg] = key;
         /* <key>_<hofs>_<vofs>.png is the name a picture for this layer
@@ -471,7 +498,7 @@ static uint32_t layer_bands(const kj_g2d_span *c, int bg, kj_v2d *v) {
         return 0;
     }
     ++s_art_matched;
-    return band_quads(pic, dx, v);
+    return band_quads(pic, dx, lc->band);
 }
 
 /* A text BG, retained when possible. */
@@ -501,17 +528,32 @@ static bool text_bg_retained(const kj_g2d_span *c, int bg, drawable *out, drawab
     if (!kj_g2d_cache_alloc(lc)) {
         return false;
     }
+    const bool same_tiles = kj_g2d_bg_tiles_match(lc, &src);
+    const bool tiles_known = art_tiles_same(lc, key, same_tiles);
+    lc->art.known = tiles_known;
     lc->band_count = 0;
     if (c->screen == KJ_SCREEN_TOP && c->view == NULL &&
         !(kj_script_debug() & KJ_DEBUG_NO_WIDEART) &&
         (kj_wideart_count() > 0 || (kj_script_debug() & KJ_DEBUG_ART_KEYS))) {
         kj_g2d_band_alloc(lc); /* retained module owns the allocation */
         if (lc->band != NULL) {
-            lc->band_count = layer_bands(c, bg, lc->band);
+            lc->band_count = layer_bands(c, bg, lc, tiles_known);
         }
     }
     band->base = lc->band;
     band->count = lc->band_count;
+    if (same_tiles && memcmp(lc->key, key, sizeof(key)) == 0) {
+        /* Only colours changed (a fade, a glow): every quad stands, and so do
+         * the edge bands, whose tiles are among the layer's. */
+        kj_g2d_recolor(lc->slots, lc->count);
+        kj_g2d_bg_keep_colors(lc, &src);
+        edge->base = lc->edge;
+        edge->count = lc->edge_count;
+        out->base = lc->quads;
+        out->count = lc->count;
+        ++kj_g2d_rebuilt_layers;
+        return true;
+    }
     bool edge_incomplete = false;
     lc->edge_count = 0;
     if (c->edge_stretch) {
@@ -639,6 +681,8 @@ typedef struct prepared {
     bool all_reused;
 } prepared;
 
+#define ALL_LAYERS 0x1Fu
+
 /* Edge bands for a span that is not retained: built in the frame arena. */
 static void prepare_edge(const kj_g2d_span *c, int bg, drawable *edge) {
     bool incomplete = false; /* nothing is retained, so nothing to retry */
@@ -654,9 +698,10 @@ static void prepare_edge(const kj_g2d_span *c, int bg, drawable *edge) {
     kj_gpu_quads_reset_to(first + edge->count);
 }
 
-static void prepare_span(const kj_g2d_span *c, bool retain, prepared *pr) {
+/* `layers`: which of them to prepare, a bit each as in DISPCNT bits 8-12. */
+static void prepare_span(const kj_g2d_span *c, uint32_t layers, bool retain, prepared *pr) {
     const int bgmode = (int)(c->dispcnt & 7u);
-    const uint32_t layers_on = (c->dispcnt >> 8) & 0x1Fu;
+    const uint32_t layers_on = (c->dispcnt >> 8) & layers;
     const bool bg0_3d = c->engine == 0 && (c->dispcnt & 8u);
     const uint32_t rebuilt_before = kj_g2d_rebuilt_layers;
 
@@ -752,6 +797,134 @@ static void prepare_span(const kj_g2d_span *c, bool retain, prepared *pr) {
         }
     }
     pr->all_reused = retain && kj_g2d_rebuilt_layers == rebuilt_before;
+}
+
+/*
+ * A picture with per-line registers is drawn in spans of equal lines. Often
+ * only a window edge or a blend factor moves (a circle wipe is a span every
+ * line or two), and decoding the same layers for each span costs more than
+ * the rest of the picture. The layers whose own registers hold still are
+ * built once, retained like those of a one-span picture, and each span draws
+ * the quads that reach its lines. Handing the GPU whole layers would be
+ * simpler and wrong: a hundred spans of 768 quads is a vertex load no
+ * scissor removes.
+ */
+
+/* The text BGs and OBJ whose registers are the same on all 192 lines. */
+static uint32_t steady_layers(const kj_line_regs *lines, int engine) {
+    const uint8_t(*regs)[KJ_LINE_REG_BYTES] = lines->regs[engine];
+    const uint32_t dispcnt = r32(regs[0], 0);
+    const unsigned mode = dispcnt & 7u;
+    uint32_t steady = 0x10u; /* OBJ reads DISPCNT and OAM */
+
+    if (mode > 5u) {
+        return 0;
+    }
+    /* Text BGs by mode: all, 0-2, 0-1, 0-2, 0-1, 0-1. */
+    steady |= mode == 0u ? 0xFu : (mode & 1u) != 0u && mode != 5u ? 0x7u : 0x3u;
+    if ((dispcnt & 8u) != 0u && engine == 0) {
+        steady &= ~1u; /* BG0 is the 3D picture */
+    }
+    for (int y = 1; y < 192 && steady != 0u; ++y) {
+        if (r32(regs[y], 0) != dispcnt) {
+            return 0;
+        }
+        for (int bg = 0; bg < 4; ++bg) {
+            if (r16(regs[y], 0x08 + 2 * bg) != r16(regs[0], 0x08 + 2 * bg) ||
+                r32(regs[y], 0x10 + 4 * bg) != r32(regs[0], 0x10 + 4 * bg)) {
+                steady &= ~(1u << bg);
+            }
+        }
+    }
+    return steady;
+}
+
+/* The quads of `d` that reach lines [y0, y1), when each quad starts no higher
+ * than the one before it (text BGs and edge bands are built by rows). */
+static drawable quads_by_row(const drawable *d, int y0, int y1) {
+    drawable part = {NULL, 0, 0};
+    uint32_t lo = 0, hi = d->count;
+
+    while (lo < hi) { /* the first quad whose bottom is below y0 */
+        const uint32_t mid = (lo + hi) / 2u;
+        if (d->base[mid * 4u + 2u].y <= y0) {
+            lo = mid + 1u;
+        } else {
+            hi = mid;
+        }
+    }
+    const uint32_t first = lo;
+    hi = d->count;
+    while (lo < hi) { /* the first quad that starts at or below y1 */
+        const uint32_t mid = (lo + hi) / 2u;
+        if (d->base[mid * 4u].y < y1) {
+            lo = mid + 1u;
+        } else {
+            hi = mid;
+        }
+    }
+    if (lo > first) {
+        part.base = d->base + first * 4u;
+        part.count = lo - first;
+    }
+    return part;
+}
+
+static bool quad_reaches(const kj_v2d *q, int y0, int y1) {
+    int lo = q[0].y, hi = q[0].y;
+
+    for (int i = 1; i < 4; ++i) { /* rotated OBJs have no top corner */
+        lo = q[i].y < lo ? q[i].y : lo;
+        hi = q[i].y > hi ? q[i].y : hi;
+    }
+    return lo < y1 && hi > y0;
+}
+
+/* `d` without the quads at either end that miss lines [y0, y1): OBJs are in
+ * drawing order, which has to stay. */
+static drawable quads_trimmed(const drawable *d, int y0, int y1) {
+    drawable part = {NULL, 0, 0};
+    uint32_t first = 0, end = d->count;
+
+    while (first < end && !quad_reaches(d->base + first * 4u, y0, y1)) {
+        ++first;
+    }
+    while (end > first && !quad_reaches(d->base + (end - 1u) * 4u, y0, y1)) {
+        --end;
+    }
+    if (end > first) {
+        part.base = d->base + first * 4u;
+        part.count = end - first;
+    }
+    return part;
+}
+
+/* The layers `whole` holds; one that is off or got no memory is not among
+ * them, and the spans build it themselves. */
+static uint32_t prepared_layers(const prepared *whole) {
+    uint32_t layers = whole->obj_ok ? 0x10u : 0u;
+
+    for (int bg = 0; bg < 4; ++bg) {
+        layers |= whole->bg_ok[bg] ? 1u << bg : 0u;
+    }
+    return layers;
+}
+
+/* Fill in the layers `whole` holds, for the lines of one span. */
+static void take_span_rows(prepared *pr, const prepared *whole, int y0, int y1) {
+    for (int bg = 0; bg < 4; ++bg) {
+        if (whole->bg_ok[bg]) {
+            pr->bg_ok[bg] = pr->bg_text[bg] = true;
+            pr->bg[bg] = quads_by_row(&whole->bg[bg], y0, y1);
+            pr->edge[bg] = quads_by_row(&whole->edge[bg], y0, y1);
+        }
+    }
+    if (whole->obj_ok) {
+        pr->obj_ok = true;
+        for (int i = 0; i < 9; ++i) {
+            pr->obj[i] = quads_trimmed(&whole->obj[i], y0, y1);
+        }
+    }
 }
 
 /* The physical rows a view draws DS lines [y0, y1) into; false if none. */
@@ -1011,7 +1184,7 @@ static void screen_draw(int screen, int engine, const kj_frame_input *in, const 
         c.y1 = 192;
         c.regs = io;
         c.dispcnt = dispcnt;
-        prepare_span(&c, true, &pr);
+        prepare_span(&c, ALL_LAYERS, true, &pr);
         prepared_ok = true;
         if (view == NULL && pr.all_reused && !has_3d && memo->drawn && memo->engine == engine &&
             memo->layout_generation == in->screen.generation &&
@@ -1072,6 +1245,16 @@ static void screen_draw(int screen, int engine, const kj_frame_input *in, const 
 #endif
         kj_perf_count(KJ_COUNT_SPANS, 1);
     } else {
+        prepared whole;
+        uint32_t steady = single_span ? 0u : steady_layers(&in->lines, engine);
+        if (steady != 0u) {
+            c.y0 = 0;
+            c.y1 = 192;
+            c.regs = in->lines.regs[engine][0];
+            c.dispcnt = r32(c.regs, 0);
+            prepare_span(&c, steady, true, &whole);
+            steady = prepared_layers(&whole);
+        }
         for (int y0 = 0; y0 < 192;) {
             const int y1 = span_end(&in->lines, engine, y0);
             c.y0 = y0;
@@ -1083,7 +1266,10 @@ static void screen_draw(int screen, int engine, const kj_frame_input *in, const 
                 y0 = y1; /* an empty scissor would be a disabled one */
                 continue;
             }
-            prepare_span(&c, false, &pr);
+            prepare_span(&c, ALL_LAYERS & ~steady, false, &pr);
+            if (steady != 0u) {
+                take_span_rows(&pr, &whole, y0, y1);
+            }
             draw_span(&c, &pr, has_3d, &drew_3d);
 #ifndef HGSS_PROFILE_OFF
             ++kj_g2d_counters.spans;

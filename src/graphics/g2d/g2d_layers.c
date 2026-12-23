@@ -31,6 +31,10 @@ void kj_g2d_layers_reset(void) {
     memset(s_pal, 0, sizeof(s_pal));
 }
 
+void kj_g2d_recolor(const uint16_t *slots, uint32_t count) {
+    kj_atlas_recolor(slots, count, s_pal);
+}
+
 const uint16_t *kj_g2d_pltt_ptr(const kj_ds_memory *mem, int engine, int kind) {
     return (const uint16_t *)(mem->pltt + engine * 0x400 + kind * 0x200);
 }

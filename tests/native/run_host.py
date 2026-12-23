@@ -132,6 +132,9 @@ def native_cases():
     native("gpu_commands_test",
            ["tests/native/gpu_commands_test.c", "src/graphics/pica/gpu_commands.c"],
            ["tests/native/stubs"])
+    native("gpu_uniforms_test",
+           ["tests/native/gpu_uniforms_test.c", "src/graphics/pica/gpu_uniforms.c"],
+           ["tests/native/stubs"])
     native("line_regs_test", ["tests/native/line_regs_test.c"],
            ["tests/native/stubs", "src/compat/nitro/include",
             "src/compat/nitro/src"])
@@ -164,7 +167,7 @@ def main():
     cases = native_cases()
     for script in ("test_textures.py", "test_hot_order.py", "test_wideart.py", "test_blend_order.py",
                    "test_wrapped_map.py", "test_g2d_retained.py", "test_transparent_tiles.py",
-                   "test_g3_diag.py",
+                   "test_atlas_recolor.py", "test_g3_diag.py",
                    "test_g3_lifecycle.py", "test_sound_gain.py", "test_renderer_diag.py",
                    "test_renderer_storage.py",
                    "test_save_backend.py", "test_save_import.py",

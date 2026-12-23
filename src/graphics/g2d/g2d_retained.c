@@ -147,6 +147,19 @@ bool kj_g2d_bg_cache_matches(const kj_g2d_layer_cache *lc, const kj_g2d_bg_cache
            kj_g2d_chars_same(lc, src->vram);
 }
 
+bool kj_g2d_bg_tiles_match(const kj_g2d_layer_cache *lc, const kj_g2d_bg_cache_source *src) {
+    return lc->valid && lc->ext_src == src->ext &&
+           kj_g2d_map_matches(lc, src->vram, src->vram_size, src->map_off, src->map_len) &&
+           kj_g2d_chars_same(lc, src->vram);
+}
+
+void kj_g2d_bg_keep_colors(kj_g2d_layer_cache *lc, const kj_g2d_bg_cache_source *src) {
+    memcpy(lc->pal, src->pal, 512);
+    if (src->ext != NULL) {
+        memcpy(lc->ext, src->ext, 0x2000);
+    }
+}
+
 void kj_g2d_bg_cache_keep(kj_g2d_layer_cache *lc, const kj_g2d_bg_cache_source *src,
                           uint32_t char_lo, uint32_t char_hi) {
     lc->valid = false;

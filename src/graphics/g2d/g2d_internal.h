@@ -67,6 +67,15 @@ static inline uint32_t r32(const uint8_t *regs, unsigned off) {
 /* One 32x8 quad per 8-line row on each side of a 192-line screen. */
 #define KJ_G2D_EDGE_QUADS 48u
 
+/* A text layer's wide-art key before its colours go in: the hash of its map
+ * and of every tile the map names, whose bytes lie in [char_lo, char_hi). */
+typedef struct kj_g2d_art {
+    bool known;
+    uint32_t banks; /* palette banks the map names */
+    uint32_t char_lo, char_hi;
+    uint64_t hash;
+} kj_g2d_art;
+
 typedef struct kj_g2d_layer_cache {
     /* Compared with VRAM and palette RAM every picture: kj_bytes_same is
      * only fast on word-aligned ranges, so these come before `valid`. */
@@ -89,6 +98,7 @@ typedef struct kj_g2d_layer_cache {
     /* text BG on the top screen: its wide-art bands (at most 2 quads) */
     kj_v2d *band;
     uint32_t band_count;
+    kj_g2d_art art; /* of the map and tiles as built */
     /* text BG with edge stretch: its side-band quads */
     kj_v2d *edge;
     uint32_t edge_count;
@@ -158,6 +168,11 @@ typedef struct kj_g2d_obj_cache_source {
  * if the map and character snapshots both succeeded; on failure valid is
  * false and the caller must rebuild. The compositor supplies char_lo/hi. */
 bool kj_g2d_bg_cache_matches(const kj_g2d_layer_cache *lc, const kj_g2d_bg_cache_source *src);
+/* tiles_match: the map, the character bytes read and the place of the
+ * extended palette are unchanged; registers and colours may not be.
+ * keep_colors: take the sources' colours into an entry whose tiles match. */
+bool kj_g2d_bg_tiles_match(const kj_g2d_layer_cache *lc, const kj_g2d_bg_cache_source *src);
+void kj_g2d_bg_keep_colors(kj_g2d_layer_cache *lc, const kj_g2d_bg_cache_source *src);
 void kj_g2d_bg_cache_keep(kj_g2d_layer_cache *lc, const kj_g2d_bg_cache_source *src,
                           uint32_t char_lo, uint32_t char_hi);
 bool kj_g2d_obj_cache_matches(const kj_g2d_layer_cache *lc, const kj_g2d_obj_cache_source *src);
@@ -212,6 +227,10 @@ uint32_t kj_g2d_objs(const kj_g2d_span *c, int prio, bool semi, kj_g2d_run *out)
  * `cap` quads). Returns the quad count; sets *incomplete when a tile found
  * no atlas slot. */
 uint32_t kj_g2d_edge_bands(const kj_g2d_span *c, int bg, kj_v2d *v, uint32_t cap, bool *incomplete);
+
+/* Recolour the atlas tiles a retained layer's quads name. Their bytes, and
+ * where their palettes live, must be as they were when the layer was built. */
+void kj_g2d_recolor(const uint16_t *slots, uint32_t count);
 
 /* Reset the per-engine palette snapshots. Called from kj_g2d_init. */
 void kj_g2d_layers_reset(void);

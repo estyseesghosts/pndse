@@ -47,8 +47,12 @@ PARTS = [
     function(G2D, "static void text_key("),
     function(G2D, "static void text_map_range("),
     function(G2D, "static const uint8_t *text_ext_src("),
+    function(G2D, "static bool art_tiles_same("),
     function(G2D, "static bool text_bg_retained("),
     function(G2D, "static bool objs_retained("),
+    function(G2D, "static drawable quads_by_row("),
+    function(G2D, "static bool quad_reaches("),
+    function(G2D, "static drawable quads_trimmed("),
 ]
 
 HARNESS = r"""
@@ -87,6 +91,11 @@ void kj_atlas_touch(const uint16_t *slots, uint32_t count) {
     (void)slots;
     (void)count;
 }
+static unsigned s_recolored;
+void kj_atlas_recolor(const uint16_t *slots, uint32_t count, kj_palette *palettes) {
+    (void)slots, (void)count, (void)palettes;
+    ++s_recolored;
+}
 kj_v2d *kj_gpu_quads_alloc(uint32_t quads, uint32_t *first) {
     (void)quads;
     (void)first;
@@ -103,8 +112,9 @@ int kj_layout_obj_dx(const kj_layout_row *rows, uint32_t n, int cx, int cy) {
 }
 uint32_t kj_wideart_count(void) { return 0; }
 static uint32_t kj_script_debug(void) { return 0; }
-static uint32_t layer_bands(const kj_g2d_span *c, int bg, kj_v2d *v) {
-    (void)c, (void)bg, (void)v;
+static uint32_t layer_bands(const kj_g2d_span *c, int bg, kj_g2d_layer_cache *lc,
+                            bool tiles_known) {
+    (void)c, (void)bg, (void)lc, (void)tiles_known;
     return 0;
 }
 
@@ -162,12 +172,26 @@ static void exercise(int engine) {
 
     /* A full atlas is not retained. */
     palettes[engine * 0x400 + 2] = 1;
+    bg[7 * 32] = 2;
     s_atlas_full = 1;
     assert(text_bg_retained(&c, 0, &draw, &band, &edge) && draw.count == 0);
     assert(!lc->valid);
     s_atlas_full = 0;
     assert(text_bg_retained(&c, 0, &draw, &band, &edge) && draw.count == 32 * 24);
     assert(lc->valid);
+
+    /* Only a colour changed: the quads stand and their slots are recoloured. */
+    before = s_recolored;
+    palettes[engine * 0x400 + 2] = 2;
+    const kj_v2d first = draw.base[0];
+    assert(text_bg_retained(&c, 0, &draw, &band, &edge) && draw.count == 32 * 24);
+    assert(s_recolored == before + 1 && memcmp(&first, draw.base, sizeof(first)) == 0);
+    assert(text_bg_retained(&c, 0, &draw, &band, &edge) && s_recolored == before + 1);
+    /* A colour and a tile together rebuild. */
+    palettes[engine * 0x400 + 2] = 3;
+    bg[7 * 32] = 1;
+    assert(text_bg_retained(&c, 0, &draw, &band, &edge) && s_recolored == before + 1);
+    assert(draw.count == 32 * 24);
 
     /* Turning edge stretch on rebuilds: 24 rows, two sides. */
     c.edge_stretch = true;
@@ -216,7 +240,44 @@ static void exercise(int engine) {
     assert(kj_g2d_obj_cache[engine].valid);
 }
 
+/* Every span of a scrolled layer gets the quads that reach it and no others. */
+static void span_rows(void) {
+    enum { COLS = 3 };
+    static kj_v2d v[64 * COLS * 4];
+
+    for (int scroll = 0; scroll < 8; ++scroll) {
+        drawable d = {v, 0, 0};
+        for (int y = -scroll; y < 192; y += 8) {
+            for (int x = 0; x < COLS; ++x) {
+                if ((y / 8 + x) % 5 == 0) {
+                    continue; /* blank tiles leave gaps, even whole rows */
+                }
+                kj_v2d *q = v + d.count++ * 4;
+                q[0].y = q[1].y = (int16_t)y;
+                q[2].y = q[3].y = (int16_t)(y + 8);
+            }
+        }
+        for (int y0 = 0; y0 < 192; ++y0) {
+            for (int y1 = y0 + 1; y1 <= 192; ++y1) {
+                uint32_t first = d.count, count = 0;
+                for (uint32_t i = 0; i < d.count; ++i) {
+                    if (v[i * 4].y < y1 && v[i * 4 + 2].y > y0) {
+                        first = first == d.count ? i : first;
+                        ++count;
+                    }
+                }
+                const drawable rows = quads_by_row(&d, y0, y1), ends = quads_trimmed(&d, y0, y1);
+                assert(rows.count == count && (count == 0 || rows.base == v + first * 4));
+                assert(ends.count == count && ends.base == rows.base);
+            }
+        }
+    }
+    const drawable none = {NULL, 0, 0};
+    assert(quads_by_row(&none, 0, 192).count == 0 && quads_trimmed(&none, 0, 192).count == 0);
+}
+
 int main(void) {
+    span_rows();
     exercise(0);
     exercise(1);
     for (int e = 0; e < 2; ++e) {

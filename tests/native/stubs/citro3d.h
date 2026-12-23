@@ -2,7 +2,7 @@
 #ifndef TESTS_CITRO3D_H
 #define TESTS_CITRO3D_H
 
-#include <3ds.h>
+#include "3ds.h"
 #include <stdbool.h>
 
 typedef uint16_t u16;

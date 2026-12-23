@@ -91,6 +91,11 @@ typedef struct kj_atlas_stats {
 
 void kj_atlas_take_stats(kj_atlas_stats *out);
 
+/* Bring the tiles in `slots` up to date with their palettes, for a caller that
+ * knows their bytes are unchanged and kept them alive (kj_atlas_touch).
+ * `palettes` is indexed by the pal_id the tiles were looked up with. */
+void kj_atlas_recolor(const uint16_t *slots, uint32_t count, kj_palette *palettes);
+
 /* Keep slots alive this frame (retained layers reuse quads that point at
  * them; call before anything else allocates in the frame). */
 void kj_atlas_touch(const uint16_t *slots, uint32_t count);

@@ -233,6 +233,70 @@ static void convert(uint16_t slot, const uint8_t *tile, bool bpp8, const kj_pale
     kj_perf_count(KJ_COUNT_TILE_CONV, 1);
 }
 
+/* Whether a palette newer than the slot's changed a colour the slot shows. A
+ * slot only one version behind can test the palette's last change mask
+ * against its own indices with eight ANDs. A slot further behind has an
+ * unknown change history, so it always reconverts. */
+static bool colors_changed(const slot_info *info, const kj_palette *pal) {
+#ifndef KJ_ATLAS_NO_SKIP
+    if (info->pal_version + 1u == pal->version) {
+        for (unsigned w = 0; w < 8; ++w) {
+            if ((info->used_idx[w] & pal->last_changed[w]) != 0u) {
+                return true;
+            }
+        }
+        return false;
+    }
+#endif
+    return true;
+}
+
+/* convert() for a slot whose tile is unchanged: only the texels. */
+static void convert_colors(uint16_t slot, const kj_palette *pal, const slot_info *info) {
+    uint16_t *dst = s_texels + (uint32_t)slot * 64u;
+    const uint16_t *conv = pal->converted;
+
+    if (info->bpp8) {
+        for (unsigned i = 0; i < 64; ++i) {
+            const unsigned idx = info->bytes[i];
+            dst[s_morton[i]] = idx ? conv[idx] : 0;
+        }
+    } else {
+        for (unsigned i = 0; i < 32; ++i) {
+            const unsigned lo = info->bytes[i] & 15u, hi = info->bytes[i] >> 4;
+            dst[s_morton[2 * i]] = lo ? conv[lo] : 0;
+            dst[s_morton[2 * i + 1]] = hi ? conv[hi] : 0;
+        }
+    }
+#ifndef HGSS_PROFILE_OFF
+    ++s_stats.conversions;
+    ++s_stats.conv_pal_only;
+#endif
+    kj_perf_count(KJ_COUNT_TILE_CONV, 1);
+}
+
+void kj_atlas_recolor(const uint16_t *slots, uint32_t count, kj_palette *palettes) {
+    kj_palette *pal = NULL;
+    uint32_t pal_id = UINT32_MAX;
+
+    for (uint32_t i = 0; i < count; ++i) {
+        slot_info *info = &s_slots[slots[i]];
+        const uint32_t id = (uint32_t)(info->key >> 32) & 0xFFFFu;
+        if (id != pal_id) {
+            pal_id = id;
+            pal = &palettes[id];
+            kj_palette_check(pal);
+        }
+        if (info->pal_version == pal->version) {
+            continue;
+        }
+        if (colors_changed(info, pal)) {
+            convert_colors(slots[i], pal, info);
+        }
+        info->pal_version = pal->version;
+    }
+}
+
 kj_tile_ref kj_atlas_tile(uint32_t source_id, const uint8_t *tile, uint32_t offset, bool bpp8,
                           kj_palette *pal, uint32_t pal_id) {
     kj_tile_ref ref = {0, 0, 0};
@@ -250,23 +314,7 @@ kj_tile_ref kj_atlas_tile(uint32_t source_id, const uint8_t *tile, uint32_t offs
             const bool pal_changed = info->pal_version != pal->version;
             const bool bytes_changed = memcmp(info->bytes, tile, nbytes) != 0;
             if (pal_changed || bytes_changed) {
-                /* A slot only one version behind can test the palette's last
-                 * change mask against its own indices with eight ANDs. A slot
-                 * further behind has an unknown change history, so it always
-                 * reconverts. */
-                bool relevant = true;
-#ifndef KJ_ATLAS_NO_SKIP
-                if (pal_changed && info->pal_version + 1u == pal->version) {
-                    relevant = false;
-                    for (unsigned w = 0; w < 8; ++w) {
-                        if ((info->used_idx[w] & pal->last_changed[w]) != 0u) {
-                            relevant = true;
-                            break;
-                        }
-                    }
-                }
-#endif
-                if (bytes_changed || relevant) {
+                if (bytes_changed || colors_changed(info, pal)) {
 #ifndef HGSS_PROFILE_OFF
                     if (pal_changed && !bytes_changed) {
                         ++s_stats.conv_pal_only;
