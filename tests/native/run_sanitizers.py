@@ -28,7 +28,10 @@ SANITIZE = os.environ.get("KJ_SANITIZER_FLAGS",
 BASE = ["-std=gnu11", "-Wall", "-Wextra", *SANITIZE]
 
 CASES = [
-    ("san_config", ["tests/native/config_test.c", "src/app/config.c"], ["src"]),
+    ("san_config", ["tests/native/config_test.c", "src/app/config.c", "src/app/keyvalue.c"],
+     ["src"]),
+    ("san_cheats", ["tests/native/cheats_test.c", "src/app/cheats.c", "src/app/keyvalue.c"],
+     ["src"]),
     ("san_matrix", ["tests/native/kj_g3_matrix_test.c", "src/runtime/kj_g3_matrix.c"],
      ["src", "src/runtime"]),
     ("san_arena", ["tests/native/kj_g3_arena_test.c", "src/runtime/kj_g3_arena.c"],

@@ -101,8 +101,10 @@ def native_cases():
             build_and_run, name=name, sources=sources, includes=includes,
             **kwargs)))
 
-    native("config_test", ["tests/native/config_test.c", "src/app/config.c"],
-           ["src"])
+    native("config_test", ["tests/native/config_test.c", "src/app/config.c",
+                           "src/app/keyvalue.c"], ["src"])
+    native("cheats_test", ["tests/native/cheats_test.c", "src/app/cheats.c",
+                           "src/app/keyvalue.c"], ["src"])
     native("field_view_test",
            ["tests/native/field_view_test.c", "src/runtime/kj_field_view.c"],
            ["src", "src/runtime"])

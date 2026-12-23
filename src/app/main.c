@@ -11,6 +11,7 @@
  */
 
 #include "app/app.h"
+#include "app/cheats.h"
 #include "app/config.h"
 #include "app/input.h"
 #include "app/script.h"
@@ -206,6 +207,8 @@ int main(int argc, char **argv) {
         kj_field_scale want, effective;
         snprintf(config, sizeof(config), "%s/config.txt", paths->root);
         kj_config_load(config, &want, &effective);
+        snprintf(config, sizeof(config), "%s/cheats/cheats.txt", paths->root);
+        kj_cheats_load(config);
     }
     if (kj_port.start != NULL) {
         kj_port.start(paths->root);
