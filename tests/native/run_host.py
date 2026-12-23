@@ -137,6 +137,10 @@ def native_cases():
     native("gpu_uniforms_test",
            ["tests/native/gpu_uniforms_test.c", "src/graphics/pica/gpu_uniforms.c"],
            ["tests/native/stubs"])
+    native("side_quads_test",
+           ["tests/native/side_quads_test.c", "src/graphics/g2d/g2d_sides.c"],
+           ["tests/native/stubs", "src"], extra=["-DHGSS_PROFILE_OFF"],
+           link_extra=["-lm"])
     native("line_regs_test", ["tests/native/line_regs_test.c"],
            ["tests/native/stubs", "src/compat/nitro/include",
             "src/compat/nitro/src"])

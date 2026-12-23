@@ -478,9 +478,10 @@ static uint32_t layer_bands(const kj_g2d_span *c, int bg, kj_g2d_layer_cache *lc
         s_logged_key[c->engine][bg] = key;
         /* <key>_<hofs>_<vofs>.png is the name a picture for this layer
          * as it is now would have. */
-        kj_log("[wide art] engine %d bg %d key %016llx_%d_%d%s", c->engine, bg,
-               (unsigned long long)key, r16(c->regs, 0x10 + 4 * bg) & 0x1FF,
-               r16(c->regs, 0x12 + 4 * bg) & 0x1FF, pic != NULL ? " (a picture)" : "");
+        kj_log("[wide art] engine %d bg %d tiles %016llx key %016llx_%d_%d%s", c->engine, bg,
+               (unsigned long long)lc->art.hash, (unsigned long long)key,
+               r16(c->regs, 0x10 + 4 * bg) & 0x1FF, r16(c->regs, 0x12 + 4 * bg) & 0x1FF,
+               pic != NULL ? " (a picture)" : "");
     }
     if (pic == NULL) {
         ++s_art_missing;
@@ -501,6 +502,43 @@ static uint32_t layer_bands(const kj_g2d_span *c, int bg, kj_g2d_layer_cache *lc
     return band_quads(pic, dx, lc->band);
 }
 
+/* The game's rule for a text BG's side columns, or NULL. Screens with a wide
+ * layout have their sides from it, so only the others pay for the hash. */
+static const kj_side_rule *side_rule(const kj_g2d_span *c, int bg, kj_g2d_layer_cache *lc) {
+    uint32_t count = 0;
+    const kj_side_rule *rules = kj_side_rules(&count);
+
+    if (count == 0 || c->nrows != 0 || c->screen != KJ_SCREEN_TOP || c->view != NULL ||
+        (kj_script_debug() & KJ_DEBUG_NO_WIDEART) != 0) {
+        return NULL;
+    }
+    if (!lc->art.known) {
+        text_art_tiles(c, bg, &lc->art);
+    }
+    for (uint32_t i = 0; i < count; ++i) {
+        if (rules[i].art == lc->art.hash) {
+            return &rules[i];
+        }
+    }
+    return NULL;
+}
+
+/* What a retained text BG draws: its quads in the DS columns and its side
+ * columns, from its rule or from its stretched edge tiles. */
+static void layer_drawables(const kj_g2d_layer_cache *lc, drawable *out, drawable *edge) {
+    const uint32_t inner = lc->count - lc->side_count;
+
+    out->base = lc->quads;
+    out->count = inner;
+    if (lc->side_count != 0) {
+        edge->base = lc->quads + inner * 4u;
+        edge->count = lc->side_count;
+    } else {
+        edge->base = lc->edge;
+        edge->count = lc->edge_count;
+    }
+}
+
 /* A text BG, retained when possible. */
 static bool text_bg_retained(const kj_g2d_span *c, int bg, drawable *out, drawable *band,
                              drawable *edge) {
@@ -514,12 +552,9 @@ static bool text_bg_retained(const kj_g2d_span *c, int bg, drawable *out, drawab
     const uint8_t *ext = text_ext_src(c, bg);
     const kj_g2d_bg_cache_source src = {key, pal, c->bg_vram, c->bg_vram_size, moff, mlen, ext};
     if (kj_g2d_bg_cache_matches(lc, &src)) {
-        out->base = lc->quads;
-        out->count = lc->count;
+        layer_drawables(lc, out, edge);
         band->base = lc->band;
         band->count = lc->band_count;
-        edge->base = lc->edge;
-        edge->count = lc->edge_count;
 #ifndef HGSS_PROFILE_OFF
         ++kj_g2d_reused_layers;
 #endif
@@ -547,16 +582,15 @@ static bool text_bg_retained(const kj_g2d_span *c, int bg, drawable *out, drawab
          * the edge bands, whose tiles are among the layer's. */
         kj_g2d_recolor(lc->slots, lc->count);
         kj_g2d_bg_keep_colors(lc, &src);
-        edge->base = lc->edge;
-        edge->count = lc->edge_count;
-        out->base = lc->quads;
-        out->count = lc->count;
+        layer_drawables(lc, out, edge);
         ++kj_g2d_rebuilt_layers;
         return true;
     }
+    const kj_side_rule *rule = side_rule(c, bg, lc);
     bool edge_incomplete = false;
     lc->edge_count = 0;
-    if (c->edge_stretch) {
+    lc->side_count = 0;
+    if (c->edge_stretch && rule == NULL) {
         if (kj_g2d_edge_alloc(lc)) {
             lc->edge_count =
                 kj_g2d_edge_bands(c, bg, lc->edge, KJ_G2D_EDGE_QUADS, &edge_incomplete);
@@ -564,8 +598,6 @@ static bool text_bg_retained(const kj_g2d_span *c, int bg, drawable *out, drawab
             edge_incomplete = true;
         }
     }
-    edge->base = lc->edge;
-    edge->count = lc->edge_count;
     kj_g2d_run r;
     memset(&r, 0, sizeof(r));
     r.ext = true;
@@ -573,13 +605,15 @@ static bool text_bg_retained(const kj_g2d_span *c, int bg, drawable *out, drawab
     r.cap = KJ_G2D_CACHE_QUADS;
     r.slots = lc->slots;
     kj_g2d_text_bg(c, bg, &r);
+    if (rule != NULL) {
+        lc->side_count = kj_g2d_side_quads(c, bg, rule, &r);
+    }
     kj_g2d_bg_cache_keep(lc, &src, r.char_lo, r.char_hi);
     if (r.incomplete || edge_incomplete) {
         lc->valid = false;
     }
     lc->count = r.count;
-    out->base = lc->quads;
-    out->count = r.count;
+    layer_drawables(lc, out, edge);
     ++kj_g2d_rebuilt_layers;
     return true;
 }
@@ -1093,8 +1127,10 @@ static void draw_span(kj_g2d_span *c, const prepared *pr, bool draw_3d, bool *dr
                 draw_layer(&f, bg, &pr->bg[bg], false);
             }
             if (pr->edge[bg].count != 0) {
-                /* Set only with edge_stretch, which opens this scissor. */
-                kj_g2d_open_wide_3d_scissor(c);
+                kj_gpu_scissor(c->target->width, kj_g2d_phys_x(c->target, KJ_LAYOUT_LEFT),
+                               kj_g2d_phys_y(c->target, c->y0),
+                               kj_g2d_phys_x(c->target, KJ_LAYOUT_RIGHT),
+                               kj_g2d_phys_y(c->target, c->y1));
                 draw_layer(&f, bg, &pr->edge[bg], false);
                 restore_2d_state(c, sx0);
             }

@@ -261,6 +261,47 @@ uint32_t kj_g2d_text_bg(const kj_g2d_span *c, int bg, kj_g2d_run *out) {
     return out->count;
 }
 
+bool kj_g2d_text_tile(const kj_g2d_span *c, int bg, int x, int y, kj_g2d_run *out,
+                      kj_g2d_text_ref *ref) {
+    const uint16_t cnt = r16(c->regs, 0x08 + 2 * bg);
+    const int w = ((cnt >> 14) & 1) ? 512 : 256;
+    const int h = ((cnt >> 14) & 2) ? 512 : 256;
+    const bool bpp8 = (cnt & 0x80) != 0;
+    uint32_t char_base = ((cnt >> 2) & 15u) * 0x4000u;
+    uint32_t scr_base = ((cnt >> 8) & 31u) * 0x800u;
+    if (c->engine == 0) {
+        char_base += ((c->dispcnt >> 24) & 7u) * 0x10000u;
+        scr_base += ((c->dispcnt >> 27) & 7u) * 0x10000u;
+    }
+    const uint32_t mask = c->bg_vram_size - 1u;
+    const int mx = x & (w - 1), my = y & (h - 1);
+    const uint32_t block = (uint32_t)((my >> 8) * (w >> 8) + (mx >> 8));
+    const uint32_t cell = (uint32_t)(((my & 255) >> 3) * 32 + ((mx & 255) >> 3));
+    const uint16_t entry = r16(c->bg_vram, (scr_base + block * 0x800u + cell * 2u) & mask);
+    const uint32_t tile_bytes = bpp8 ? 64u : 32u;
+    const uint32_t toff = (char_base + (entry & 0x3FFu) * tile_bytes) & mask;
+    uint32_t pal_id;
+    kj_palette *pal;
+    if (!bpp8) {
+        pal = pal_4bpp(c->in, c->engine, 0, entry >> 12, &pal_id);
+    } else if (c->dispcnt & (1u << 30)) {
+        const int slot = bg < 2 ? bg + (((cnt >> 13) & 1) ? 2 : 0) : bg;
+        pal = pal_ext_bg(c->in, c->engine, slot, entry >> 12, &pal_id);
+    } else {
+        pal = pal_256(c->in, c->engine, 0, &pal_id);
+    }
+    const kj_tile_ref t =
+        kj_atlas_tile((uint32_t)(c->engine * 2), c->bg_vram + toff, toff, bpp8, pal, pal_id);
+    run_note(out, t.slot, toff, tile_bytes);
+    if (!t.valid) {
+        out->incomplete = true;
+        return false;
+    }
+    *ref = (kj_g2d_text_ref){
+        .slot = t.slot, .hflip = ((entry >> 10) & 1) != 0, .vflip = ((entry >> 11) & 1) != 0};
+    return !t.transparent;
+}
+
 /* ---------------------------------------------------------- edge bands */
 
 /*

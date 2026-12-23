@@ -1,4 +1,4 @@
-/* The part of citro3d the host tests of GPU command recording use. */
+/* The part of citro3d the host tests use. */
 #ifndef TESTS_CITRO3D_H
 #define TESTS_CITRO3D_H
 
@@ -6,6 +6,12 @@
 #include <stdbool.h>
 
 typedef uint16_t u16;
+typedef struct {
+    int unused;
+} C3D_Tex;
+typedef struct {
+    int unused;
+} C3D_RenderTarget;
 typedef enum { GPU_VERTEX_SHADER = 0, GPU_GEOMETRY_SHADER = 1 } GPU_SHADER_TYPE;
 typedef struct {
     float c[4];

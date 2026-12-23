@@ -25,6 +25,11 @@ What this tool does *not* do is leave any work for the console:
     becomes transparent: the console draws the hand-drawn part of a band and
     leaves the rest to whatever is behind it.
 
+The pictures are public, so they may hold only hand-drawn pixels. A band that
+is the game's own art continued (its map, mirrored or repeated) is a rule
+instead (`src/runtime/kj_side_rules.h`): the console makes it from the
+player's own game.
+
 Usage:
     python tools/wideart/pack_wideart.py --source wideart --output build/wideart/wideart.bin
 

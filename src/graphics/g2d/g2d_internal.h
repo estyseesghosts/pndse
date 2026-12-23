@@ -7,6 +7,7 @@
 
 #include "graphics/g2d/g2d.h"
 #include "graphics/layout/layout.h"
+#include "runtime/kj_side_rules.h"
 
 #include <stdbool.h>
 #include <stddef.h>
@@ -102,6 +103,9 @@ typedef struct kj_g2d_layer_cache {
     /* text BG with edge stretch: its side-band quads */
     kj_v2d *edge;
     uint32_t edge_count;
+    /* text BG with a side rule: how many of `quads`, at its end, are the
+     * side columns' (g2d_sides.c) */
+    uint32_t side_count;
 } kj_g2d_layer_cache;
 
 _Static_assert(offsetof(kj_g2d_layer_cache, pal) % 4 == 0 &&
@@ -227,6 +231,20 @@ uint32_t kj_g2d_objs(const kj_g2d_span *c, int prio, bool semi, kj_g2d_run *out)
  * `cap` quads). Returns the quad count; sets *incomplete when a tile found
  * no atlas slot. */
 uint32_t kj_g2d_edge_bands(const kj_g2d_span *c, int bg, kj_v2d *v, uint32_t cap, bool *incomplete);
+
+/* The atlas tile of a text BG at map position (x, y), which wraps. Notes the
+ * tile's bytes in `out`. False when there is nothing to draw: a blank tile,
+ * or no atlas slot (then out->incomplete is set). */
+typedef struct kj_g2d_text_ref {
+    uint16_t slot;
+    bool hflip, vflip;
+} kj_g2d_text_ref;
+bool kj_g2d_text_tile(const kj_g2d_span *c, int bg, int x, int y, kj_g2d_run *out,
+                      kj_g2d_text_ref *ref);
+
+/* g2d_sides.c: append the quads of a text BG's side columns, as its rule
+ * says, to a retained run (out->slots is required). Returns their count. */
+uint32_t kj_g2d_side_quads(const kj_g2d_span *c, int bg, const kj_side_rule *rule, kj_g2d_run *out);
 
 /* Recolour the atlas tiles a retained layer's quads name. Their bytes, and
  * where their palettes live, must be as they were when the layer was built. */

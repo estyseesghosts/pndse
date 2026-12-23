@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Host tests for retained BG/OBJ layers over blank tiles and a full atlas,
-and for the edge-stretched side bands.
+for the edge-stretched side bands and for side columns made by a rule.
 
 g2d_layers.c and g2d_retained.c are compiled whole; the retained-layer
 builders are extracted from g2d.c. Small headers stand in for libctru and
@@ -44,10 +44,16 @@ void linearFree(void *p);
 
 PARTS = [
     G2D[G2D.index("typedef struct drawable"):G2D.index("} drawable;")] + "} drawable;\n",
+    G2D[G2D.index("#define ART_KEY_START"):G2D.index("#define ART_REST")],
+    G2D[G2D.index("static const int s_text_sizes"):G2D.index("static uint64_t s_logged_key")],
+    function(G2D, "static uint64_t art_key_add("),
+    function(G2D, "static void text_art_tiles("),
     function(G2D, "static void text_key("),
     function(G2D, "static void text_map_range("),
     function(G2D, "static const uint8_t *text_ext_src("),
     function(G2D, "static bool art_tiles_same("),
+    function(G2D, "static const kj_side_rule *side_rule("),
+    function(G2D, "static void layer_drawables("),
     function(G2D, "static bool text_bg_retained("),
     function(G2D, "static bool objs_retained("),
     function(G2D, "static drawable quads_by_row("),
@@ -91,9 +97,16 @@ void kj_atlas_touch(const uint16_t *slots, uint32_t count) {
     (void)slots;
     (void)count;
 }
-static unsigned s_recolored;
+static kj_side_rule s_rule;
+static uint32_t s_rules;
+const kj_side_rule *kj_side_rules(uint32_t *count) {
+    *count = s_rules;
+    return &s_rule;
+}
+static unsigned s_recolored, s_recolored_quads;
 void kj_atlas_recolor(const uint16_t *slots, uint32_t count, kj_palette *palettes) {
-    (void)slots, (void)count, (void)palettes;
+    (void)slots, (void)palettes;
+    s_recolored_quads = count;
     ++s_recolored;
 }
 kj_v2d *kj_gpu_quads_alloc(uint32_t quads, uint32_t *first) {
@@ -217,6 +230,25 @@ static void exercise(int engine) {
     c.edge_stretch = false;
     assert(text_bg_retained(&c, 0, &draw, &band, &edge) && edge.count == 0);
 
+    /* A rule for this layer: its sides follow the DS columns' quads in the
+     * retained buffer (24 rows of 4 tiles on 2 sides) and fade with them. A
+     * screen with a wide layout has no use for the rule. */
+    text_art_tiles(&c, 0, &lc->art);
+    s_rule = (kj_side_rule){.art = lc->art.hash, .kind = KJ_SIDE_MAP};
+    s_rules = 1;
+    lc->valid = false;
+    assert(text_bg_retained(&c, 0, &draw, &band, &edge));
+    assert(draw.count == 32 * 24 && edge.count == 24 * 4 * 2);
+    assert(edge.base == draw.base + draw.count * 4u && lc->count == draw.count + edge.count);
+    assert(text_bg_retained(&c, 0, &draw, &band, &edge) && edge.count == 24 * 4 * 2);
+    write16(palettes + (engine ? 0x400 : 0) + 2, 0x1234);
+    assert(text_bg_retained(&c, 0, &draw, &band, &edge) && edge.count == 24 * 4 * 2);
+    assert(s_recolored_quads == draw.count + edge.count);
+    s_rule.art ^= 1;
+    lc->valid = false;
+    assert(text_bg_retained(&c, 0, &draw, &band, &edge) && edge.count == 0);
+    s_rules = 0;
+
     /* An all-blank priority group still watches its character range. */
     uint8_t *sprite = oam + engine * 0x400;
     write16(sprite, 0);
@@ -286,7 +318,7 @@ int main(void) {
         }
         kj_g2d_layer_cache_reset(&kj_g2d_obj_cache[e]);
     }
-    puts("PASS G2D transparent tiles, full atlas and edge bands");
+    puts("PASS G2D transparent tiles, full atlas, edge bands and side rules");
     return 0;
 }
 """
@@ -305,6 +337,7 @@ def main():
                         "-I", tmp.as_posix(), "-I", (ROOT / "src").as_posix(), source.as_posix(),
                         (ROOT / "src/graphics/g2d/g2d_layers.c").as_posix(),
                         (ROOT / "src/graphics/g2d/g2d_retained.c").as_posix(),
+                        (ROOT / "src/graphics/g2d/g2d_sides.c").as_posix(),
                         "-lm", "-o", exe.as_posix()], check=True)
         subprocess.run([exe.as_posix()], check=True)
 
