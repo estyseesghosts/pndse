@@ -39,7 +39,7 @@ off for the rest of the session, and the log says which line it was on.
 A script can:
 
 *   answer the events below, with values in their range;
-*   turn the built-in switches on;
+*   turn the built-in switches on and off;
 *   look at your party, bag, money and Badges;
 *   give items and money, heal, set the Repel, use a Key Item, and save;
 *   move a Pokemon to the PC while you walk through a door;
@@ -53,9 +53,12 @@ A script can't:
 *   take away items or money;
 *   add new species, moves, items, types, maps or story;
 *   read other files, use the network, or reach the game's memory;
-*   run in link battles, the Battle Frontier or recorded battles.
+*   change its own settings, or turn another script on or off;
+*   run during link battles, Battle Frontier battles or recorded battles.
 
-What needs drawing or work on every frame has to be a switch in the game itself.
+A script only runs when one of the events below happens. If no event fits your
+idea, a script can't do it, and the engine needs a new event first. What needs
+drawing or work on every frame has to be a switch in the game itself.
 
 ## How events work
 
@@ -226,7 +229,7 @@ All three are kept.
     word. It is `nil` when the file doesn't have it, so write
     `option.level or 1`.
 *   Settings show up in the menu when the script lists them, as described below.
-*   `set.NAME = true` turns a built-in switch on.
+*   `set.NAME = true` turns a built-in switch on, and `false` turns it off.
 *   `log(...)` or `print(...)` writes to the log, up to 100 lines per script.
 *   `roll(6)` is a random whole number from 1 to 6.
 

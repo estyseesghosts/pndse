@@ -239,13 +239,43 @@ harder game, add `no_battle_items` and `leader_cap`.
 
 ## What cheats can and can't do
 
-*   They pause in link battles, the Battle Frontier and recorded battles.
-*   They change your save only the way playing does. A Pokemon caught with
-    `sure_catch` stays caught, also after you turn the cheat off.
+### Playing with others
+
+*   Cheats pause during link battles, Battle Frontier battles and recorded
+    battles, and start again afterwards.
+*   **They don't pause anywhere else.** They still run while you trade or walk
+    around the Battle Frontier, and a Pokemon you caught or edited with them goes
+    along into a trade or a link battle.
+
+### Your save
+
+*   What you do with a cheat on is saved like anything else. A Pokemon caught
+    with `sure_catch` stays caught, and one you edited in the menu stays edited.
 *   Turning a cheat off doesn't undo what it did.
+*   Randomizers change what you meet and find from then on, not what you already
+    have. Changing the seed halfway changes the rest of the game.
+
+### The menu
+
+*   It opens only while you walk around, not in battle or before a new game
+    lets you walk.
+*   It edits Pokemon in your party, not in the PC. It can change the name, moves,
+    nature and Ability. It can't change the species, level or shininess, and it
+    only shows IVs and EVs.
+*   It only teaches moves the Pokemon could relearn.
+*   Key Items lists the ones you have. It doesn't give you any.
 *   The PC boxes stay closed in places like the Safari Zone, Pal Park and the
     Battle Frontier.
-*   The Fairy type and a DexNav are not there.
+
+### What isn't there
+
+*   The Fairy type and a DexNav.
+*   New Pokemon, moves, items, maps or story. Cheats change the numbers and rules
+    of what the game already has.
+*   Codes from cheat devices, like Action Replay. They don't work here.
+
+A script can only change what the game asks scripts about. The
+[scripting guide](SCRIPTING.md) lists all of it.
 
 <a id="differences-between-the-games"></a>
 
