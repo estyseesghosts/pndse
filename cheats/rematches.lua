@@ -1,5 +1,6 @@
 -- Trainers you have beaten want to battle again, once each time you walk in
 -- through a door or come back from one.
+--@ group = Cheats
 local fought = {}
 
 on.trainer_sees(function(e)

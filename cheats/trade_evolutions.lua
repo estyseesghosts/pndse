@@ -1,6 +1,7 @@
 -- Pokemon that evolve when traded do so by growing a level instead. The ones
 -- that must hold something still have to hold it.
--- Settings: trade_evolutions.level = 36   the first level this works at
+--@ group = Modern
+--@ level = 36; 1 to 100; From level
 local first_level = option.level or 36
 
 local plain = {

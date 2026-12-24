@@ -1,6 +1,7 @@
 -- Saves by itself after a door, once you have walked far enough since the last
 -- time. It is the game's one save, so turn save_backups on too.
--- Settings: auto_save.steps = 300
+--@ group = Modern
+--@ steps = 300; 50 to 5000 by 50; Steps between
 local walked = 0
 
 on.step(function()

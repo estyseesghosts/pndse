@@ -1,6 +1,8 @@
 -- Trainers bring stronger Pokemon.
--- Settings: tougher_trainers.percent = 120   of the usual level
---           tougher_trainers.allies = on     your battle partners too
+-- The percentage is of the usual level.
+--@ group = Challenge
+--@ percent = 120; 10 to 500 by 5; Level %
+--@ allies = off; on or off; Partners too
 local percent = option.percent or 120
 
 on.trainer_party(function(e)

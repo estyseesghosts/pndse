@@ -1,8 +1,9 @@
 -- Items lying around, hidden ones included, are swapped for others. Each spot
 -- always has the same one for as long as the seed does. Key Items, HMs and what
 -- the story hands you stay as they are.
--- Settings: random_items.seed = 1
---           random_items.gifts = off   swap what people give you too
+--@ group = Randomizers
+--@ seed = 1; 0 to 99999; Seed
+--@ gifts = off; on or off; Gifts too
 local seed = option.seed or 1
 
 -- Balls and medicine, berries and things to hold, TMs.

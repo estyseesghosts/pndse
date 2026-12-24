@@ -1,6 +1,7 @@
 -- Your Pokemon stop at the level of the next Gym Leader's strongest one, Rare
 -- Candies included. After the last Johto or Sinnoh Badge it is the Champion's.
--- Settings: leader_cap.extra = 0 (this many levels above that)
+--@ group = Challenge
+--@ extra = 0; 0 to 50; Levels above
 local caps = {13, 17, 19, 25, 31, 35, 35, 41, 50, 53, 54, 54, 55, 56, 59, 60, 100}
 if game.id == "platinum" then
   caps = {14, 22, 26, 32, 37, 41, 44, 50, 62}

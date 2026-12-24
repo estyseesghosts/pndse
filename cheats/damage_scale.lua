@@ -1,6 +1,7 @@
 -- Deal or take more damage, for an easier or a harder game.
--- Settings: damage_scale.dealt = 100   percent of the damage you do
---           damage_scale.taken = 100   percent of the damage done to you
+--@ group = Cheats
+--@ dealt = 100; 0 to 1000 by 10; You deal %
+--@ taken = 100; 0 to 1000 by 10; You take %
 local dealt = option.dealt or 100
 local taken = option.taken or 100
 

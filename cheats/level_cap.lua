@@ -1,5 +1,6 @@
 -- Your Pokemon stop at a level of your choice, Rare Candies included.
--- Settings: level_cap.limit = 50
+--@ group = Challenge
+--@ limit = 50; 1 to 100; Level
 local limit = option.limit or 50
 
 on.exp(function(e)

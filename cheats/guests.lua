@@ -1,5 +1,6 @@
 -- Now and then a wild Pokemon from another version turns up in the grass.
--- Settings: guests.one_in = 10
+--@ group = Cheats
+--@ one_in = 10; 1 to 1000; One in
 local one_in = math.max(option.one_in or 10, 1)
 
 -- The ones each game cannot give you in the wild.

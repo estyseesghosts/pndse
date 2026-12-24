@@ -806,6 +806,45 @@ static void ask_everything(void) {
     }
 }
 
+static int lines_with(const char *text, const char *start) {
+    int count = 0;
+    for (const char *at = text; (at = strstr(at, start)) != NULL; at += strlen(start)) {
+        ++count;
+    }
+    return count;
+}
+
+/* Every `--@` line is understood, the script reads no setting without one, and
+ * the list has each at its usual value. */
+static void check_declared(const char *name, const char *source, const char *list) {
+    kj_setting settings[KJ_SETTINGS_MAX];
+    char line[KJ_SETTING_NAME + KJ_SETTING_VALUE + 64], value[KJ_SETTING_VALUE];
+    const int count = kj_settings_read(name, source, strlen(source), "", 0, settings);
+
+    assert(lines_with(source, "\n--@ group = ") == 1);
+    assert(count == lines_with(source, "\n--@ ") - 1);
+    for (const char *at = source; (at = strstr(at, "option.")) != NULL;) {
+        at += strlen("option.");
+        const size_t length = strspn(at, "abcdefghijklmnopqrstuvwxyz_");
+        bool found = false;
+        for (int i = 0; i < count; ++i) {
+            found = found || (strlen(settings[i].name) == length &&
+                              strncmp(settings[i].name, at, length) == 0);
+        }
+        assert(found);
+    }
+    for (int i = 0; i < count; ++i) {
+        kj_setting_text(&settings[i], value);
+        snprintf(line, sizeof(line), "\n%.31s.%.15s = %.23s\n", name, settings[i].name, value);
+        if (strstr(list, line) == NULL) {
+            fprintf(stderr, "not in the list:%s", line);
+        }
+        assert(strstr(list, line) != NULL);
+    }
+    snprintf(line, sizeof(line), "\n%s.", name);
+    assert(lines_with(list, line) == count);
+}
+
 static void test_shipped(const char *folder) {
     static const char *const games[] = {"heartgold", "soulsilver", "platinum"};
     DIR *directory = opendir(folder);
@@ -846,6 +885,7 @@ static void test_shipped(const char *folder) {
         snprintf(listed, sizeof(listed), "\n%s = off\n", name);
         assert(read_text(folder, "cheats", ".txt", text, sizeof(text)) > 0);
         assert(strstr(text, listed) != NULL);
+        check_declared(name, source, text);
         ++count;
     }
     assert(closedir(directory) == 0);

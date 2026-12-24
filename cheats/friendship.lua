@@ -1,5 +1,6 @@
 -- Pokemon take to you faster, and never hold a grudge.
--- Settings: friendship.percent = 300
+--@ group = Cheats
+--@ percent = 300; 0 to 1000 by 50; Friendship %
 local percent = option.percent or 300
 
 on.friendship(function(e)

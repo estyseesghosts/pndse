@@ -315,6 +315,137 @@ static void test_cheats_page(const char *program) {
     assert(rmdir(folder) == 0);
 }
 
+/* ------------------------------------------------------------ the settings */
+
+static bool shows(const kj_setting *setting, const char *text) {
+    char got[KJ_SETTING_VALUE];
+    kj_setting_text(setting, got);
+    return strcmp(got, text) == 0;
+}
+
+static void test_settings(void) {
+    static const char k_source[] = "-- Words = that; mean; nothing\r\n"
+                                   "--@ group = Challenge\r\n"
+                                   "--@ limit = 50; 1 to 100 by 10; Level\r\n"
+                                   "--@ sky = clear; clear, rain,snow; The sky\n"
+                                   "--@ first = 133; species; First\n"
+                                   "--@ more = off; on or off; More\n"
+                                   "--@ bad = 5; 9 to 1; Backwards\n"
+                                   "--@ bad = 5; 6 to 9; Usual value outside\n"
+                                   "--@ bad = 5; 1 to 9 by 2 x; Words after\n"
+                                   "--@ bad = 5; 1 to 9\n"
+                                   "--@ bad = 5; 1 to 9; a label with more letters than fit\n"
+                                   "--@ bad = -5; 1 to 9; Negative\n"
+                                   "--@\n"
+                                   "local x = 1\n"
+                                   "--@ late = 1; 1 to 9; After the code\n";
+    static const char k_list[] = "cap.limit = 7\nCap.limit = 25 # mine\ncap.sky = Fog\n"
+                                 "caps.more = on\ncap.first = 700\n";
+    kj_setting got[KJ_SETTINGS_MAX];
+
+    const int count =
+        kj_settings_read("cap", k_source, sizeof(k_source) - 1, k_list, sizeof(k_list) - 1, got);
+    assert(count == 4);
+    assert(strcmp(got[0].name, "limit") == 0 && strcmp(got[0].label, "Level") == 0);
+    assert(shows(&got[0], "25") && shows(&got[1], "Fog") && shows(&got[3], "off"));
+
+    /* Steps land on round numbers and stop at the ends. */
+    kj_setting_step(&got[0], 1);
+    assert(shows(&got[0], "30"));
+    got[0].value = 25;
+    kj_setting_step(&got[0], -1);
+    assert(shows(&got[0], "20"));
+    for (int i = 0; i < 9; ++i) {
+        kj_setting_step(&got[0], -1);
+    }
+    assert(shows(&got[0], "1"));
+    kj_setting_step(&got[0], 1);
+    assert(shows(&got[0], "10"));
+
+    /* A word that is not in the list stays until it changes. */
+    kj_setting_step(&got[1], -1);
+    assert(shows(&got[1], "snow"));
+    kj_setting_step(&got[1], 1);
+    assert(shows(&got[1], "clear") && kj_setting_digits(&got[1]) == 0);
+
+    assert(shows(&got[2], "700") && kj_setting_digits(&got[2]) == 3);
+    kj_setting_turn_digit(&got[2], 0, 0);
+    assert(shows(&got[2], "493"));
+    kj_setting_turn_digit(&got[2], 1, 1);
+    assert(shows(&got[2], "403"));
+    kj_setting_turn_digit(&got[2], 2, 1);
+    assert(shows(&got[2], "493"));
+
+    assert(kj_settings_read("cap", "", 0, "", 0, got) == 0);
+    assert(kj_settings_read("cap", "--@ a = 1; 1 to 9; A", 20, "", 0, got) == 1);
+}
+
+static void test_settings_page(const char *program) {
+    char folder[512], path[600];
+    snprintf(folder, sizeof(folder), "%s.d", program);
+    assert(mkdir(folder, 0700) == 0);
+    write_file(folder, "cheats.txt", "menu = on\ncap = on\ncap.limit = 12 # mine\n");
+    write_file(folder, "cap.lua",
+               "--@ limit = 50; 1 to 100; Level\n--@ old_rod = off; on or off; Too\n"
+               "--@ first = 133; species; First\n"
+               "on.gift(function(e) e.level = option.limit end)\n");
+    kj_cheats_load(folder, "heartgold", 1);
+    assert(NitroPort_MenuOpen());
+    press(A, 2);
+    assert(title_is("Cap") && row_is(0, "Turned on", "Yes", true) &&
+           row_is(1, "Level", "12", false) && row_is(2, "Too", "Off", false) &&
+           row_is(3, "First", "Eevee", false));
+    press(DOWN, 1);
+    press(RIGHT, 1);
+    assert(row_is(1, "Level", "13", true));
+    press(A, 1);
+    assert(title_is("A: Done  B: Undo") && row_is(1, "Level", "01(3)", true));
+    press(LEFT, 1);
+    press(UP, 2);
+    assert(row_is(1, "Level", "0(3)3", true));
+    press(B, 1);
+    assert(title_is("Cap") && row_is(1, "Level", "13", true));
+    press(A, 1);
+    press(LEFT, 1);
+    press(DOWN, 1);
+    press(A, 1);
+    assert(row_is(1, "Level", "3", true));
+    press(DOWN, 1);
+    press(A, 1);
+    assert(row_is(2, "Too", "On", true));
+    press(DOWN, 1);
+    press(A, 1);
+    assert(row_is(3, "Eevee", "13(3)", true));
+    press(DOWN, 1);
+    press(A, 1);
+    press(B, 1);
+    assert(title_is("Cheats"));
+    NitroPort_MenuClose();
+    assert(file_is(folder, "cheats.txt",
+                   "menu = on\ncap = on\ncap.limit = 3 # mine\ncap.old_rod = on\n"
+                   "cap.first = 132\n"));
+    int gift[] = {25, 5, 0};
+    NitroPort_CheatEvent(NITRO_PORT_EVENT_GIFT, gift, 3);
+    assert(gift[1] == 3); /* it counts at once */
+
+    /* Closed without going back first. */
+    assert(NitroPort_MenuOpen());
+    press(A, 2);
+    press(DOWN, 1);
+    press(LEFT, 1);
+    NitroPort_MenuClose();
+    NitroPort_CheatEvent(NITRO_PORT_EVENT_GIFT, gift, 3);
+    assert(gift[1] == 2);
+
+    static const char *const k_files[] = {"cheats.txt", "cap.lua", "heartgold.dat"};
+    for (size_t i = 0; i < sizeof(k_files) / sizeof(k_files[0]); ++i) {
+        snprintf(path, sizeof(path), "%s/%s", folder, k_files[i]);
+        remove(path);
+    }
+    assert(rmdir(folder) == 0);
+    kj_cheats_load(folder, "heartgold", 1);
+}
+
 static void test_items_and_saves(void) {
     kj_cheats_set_switch(kj_cheats_find_switch("menu"), true);
     assert(NitroPort_MenuOpen());
@@ -467,6 +598,8 @@ int main(int argc, char **argv) {
     test_change_personality();
     test_edit();
     test_cheats_page(argv[0]);
+    test_settings();
+    test_settings_page(argv[0]);
     test_mon_pages();
     test_items_and_saves();
     test_script_pages();

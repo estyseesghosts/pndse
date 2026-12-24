@@ -1,4 +1,5 @@
 -- Moves as strong as later games made them.
+--@ group = Modern
 local power = {
   [move.TACKLE] = 40, [move.VINE_WHIP] = 45, [move.THUNDERBOLT] = 90, [move.THUNDER] = 110,
   [move.FLAMETHROWER] = 90, [move.FIRE_BLAST] = 110, [move.HEAT_WAVE] = 95, [move.OVERHEAT] = 130,

@@ -227,23 +227,29 @@ void kj_cheats_load(const char *folder, const char *game, uint32_t seed) {
 
 /* ------------------------------------------------------------ changing it */
 
-char *kj_cheats_edit(const char *text, size_t length, const char *name, bool on,
-                     size_t *new_length) {
+static bool is_on_or_off(const char *value, size_t length) {
+    return kj_keyvalue_equals(value, length, "on") || kj_keyvalue_equals(value, length, "off");
+}
+
+char *kj_cheats_set_line(const char *text, size_t length, const char *key_wanted, const char *word,
+                         size_t *new_length) {
     kj_keyvalue_reader reader;
     const char *key, *value, *old = NULL;
     size_t key_n, value_n, old_n = 0;
-    const char *const word = on ? "on" : "off";
+    /* A cheat's own line with another word is ignored, so it stays. */
+    const bool is_cheat = strchr(key_wanted, '.') == NULL;
 
     kj_keyvalue_init(&reader, text, length);
     while (kj_keyvalue_next(&reader, &key, &key_n, &value, &value_n)) {
-        if (kj_keyvalue_equals(key, key_n, name) && (kj_keyvalue_equals(value, value_n, "on") ||
-                                                     kj_keyvalue_equals(value, value_n, "off"))) {
+        if (kj_keyvalue_equals(key, key_n, key_wanted) &&
+            (!is_cheat || is_on_or_off(value, value_n))) {
             old = value;
             old_n = value_n;
         }
     }
 
-    const size_t room = length + strlen(name) + 16;
+    const size_t word_n = strlen(word);
+    const size_t room = length + strlen(key_wanted) + word_n + 8;
     char *out = malloc(room);
     if (out == NULL) {
         return NULL;
@@ -252,17 +258,22 @@ char *kj_cheats_edit(const char *text, size_t length, const char *name, bool on,
         const size_t before = (size_t)(old - text);
         const size_t after = length - before - old_n;
         memcpy(out, text, before);
-        memcpy(out + before, word, strlen(word));
-        memcpy(out + before + strlen(word), old + old_n, after);
-        *new_length = before + strlen(word) + after;
+        memcpy(out + before, word, word_n);
+        memcpy(out + before + word_n, old + old_n, after);
+        *new_length = before + word_n + after;
     } else {
         const bool open_line = length > 0 && text[length - 1] != '\n';
         memcpy(out, text, length);
-        const int added =
-            snprintf(out + length, room - length, "%s%s = %s\n", open_line ? "\n" : "", name, word);
+        const int added = snprintf(out + length, room - length, "%s%s = %s\n",
+                                   open_line ? "\n" : "", key_wanted, word);
         *new_length = length + (size_t)added;
     }
     return out;
+}
+
+char *kj_cheats_edit(const char *text, size_t length, const char *name, bool on,
+                     size_t *new_length) {
+    return kj_cheats_set_line(text, length, name, on ? "on" : "off", new_length);
 }
 
 static bool in_list(const kj_cheats_list *list, const char *name) {
@@ -333,28 +344,72 @@ static bool replace_file(const char *path, const char *text, size_t length) {
     return rename(other, path) == 0;
 }
 
-static bool write_changes(const kj_cheats_list *changes) {
+static char *read_list(size_t *length) {
     char path[256];
-    size_t length = 0;
-
     snprintf(path, sizeof(path), "%s/cheats.txt", s_source.folder);
-    char *text = read_file(path, CHEATS_MAX_FILE, &length);
-    for (int i = 0; text != NULL && i < changes->count; ++i) {
-        char *edited =
-            kj_cheats_edit(text, length, changes->cheats[i].name, changes->cheats[i].on, &length);
-        free(text);
-        text = edited;
-    }
+    return read_file(path, CHEATS_MAX_FILE, length);
+}
+
+/* Takes over `text`, which may be NULL. */
+static bool write_list(char *text, size_t length) {
+    char path[256];
+    snprintf(path, sizeof(path), "%s/cheats.txt", s_source.folder);
     /* A longer file would not be read back. */
     const bool ok = text != NULL && length <= CHEATS_MAX_FILE && replace_file(path, text, length);
     free(text);
     return ok;
 }
 
+static bool write_changes(const kj_cheats_list *changes) {
+    size_t length = 0;
+    char *text = read_list(&length);
+    for (int i = 0; text != NULL && i < changes->count; ++i) {
+        char *edited =
+            kj_cheats_edit(text, length, changes->cheats[i].name, changes->cheats[i].on, &length);
+        free(text);
+        text = edited;
+    }
+    return write_list(text, length);
+}
+
+int kj_cheats_settings(const char *name, kj_setting out[KJ_SETTINGS_MAX]) {
+    char path[256];
+    size_t length = 0, source_length = 0;
+    int count = 0;
+
+    snprintf(path, sizeof(path), "%s/%s.lua", s_source.folder, name);
+    char *source = read_file(path, SCRIPT_MAX_FILE, &source_length);
+    char *list = source != NULL ? read_list(&length) : NULL;
+    if (list != NULL) {
+        count = kj_settings_read(name, source, source_length, list, length, out);
+    }
+    free(list);
+    free(source);
+    return count;
+}
+
+bool kj_cheats_write_settings(const char *name, const kj_setting *settings, int count) {
+    size_t length = 0;
+    char *text = read_list(&length);
+    for (int i = 0; text != NULL && i < count; ++i) {
+        char key[KJ_CHEAT_NAME_MAX + KJ_SETTING_NAME + 2], value[KJ_SETTING_VALUE];
+        snprintf(key, sizeof(key), "%s.%s", name, settings[i].name);
+        kj_setting_text(&settings[i], value);
+        char *edited = kj_cheats_set_line(text, length, key, value, &length);
+        free(text);
+        text = edited;
+    }
+    const bool ok = write_list(text, length);
+    if (!ok) {
+        kj_log("[cheats] the settings can't be written to cheats.txt");
+    }
+    return ok;
+}
+
 static uint8_t s_kept[KJ_STATE_BYTES];
 
 bool kj_cheats_change(const kj_cheats_list *changes) {
-    if (!write_changes(changes)) {
+    if (changes->count > 0 && !write_changes(changes)) {
         kj_log("[cheats] the changes can't be written to cheats.txt");
         return false;
     }

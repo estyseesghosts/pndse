@@ -14,13 +14,26 @@ Without a `cheats.txt` nothing loads, and the game plays as the original.
 3.  In `cheats.txt`, change `off` to `on` for each cheat you want.
 4.  Start the game. The file is read once, at the start.
 
-If you turn on `menu`, you can switch the rest on and off while you play.
+If you turn on `menu`, you can change the rest while you play, settings included.
 
 There are two kinds of cheat, and one file turns on both:
 
 *   **Switches** are built into the game. They need no other file.
 *   **Scripts** are `.lua` files. `NAME = on` needs `NAME.lua` in the same
     folder.
+
+## Changing settings in the game
+
+Press SELECT and choose Cheats. A turns a cheat on or off. If the cheat has
+settings, A opens them instead, and its first line turns it on or off.
+
+*   Left and Right change a setting. Hold one to go faster.
+*   A on a number changes it digit by digit: Up and Down turn the digit, Left and
+    Right pick another, A keeps the number and B puts the old one back.
+*   Changes are saved to `cheats.txt` and count once you close the menu.
+
+`custom_starters` and the randomizers' seeds are best set before a new game. The
+menu only opens once you can walk around, so put those in `cheats.txt` first.
 
 ## Writing cheats.txt
 
@@ -232,8 +245,6 @@ harder game, add `no_battle_items` and `leader_cap`.
 *   Turning a cheat off doesn't undo what it did.
 *   The PC boxes stay closed in places like the Safari Zone, Pal Park and the
     Battle Frontier.
-*   The menu changes only cheats that are on or off. To change a setting, edit
-    `cheats.txt` and start the game again.
 *   The Fairy type and a DexNav are not there.
 
 <a id="differences-between-the-games"></a>

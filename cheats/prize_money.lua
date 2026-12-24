@@ -1,5 +1,6 @@
 -- More or less money for winning.
--- Settings: prize_money.percent = 200
+--@ group = Cheats
+--@ percent = 200; 0 to 1000 by 50; Money %
 local percent = option.percent or 200
 
 on.prize_money(function(e)

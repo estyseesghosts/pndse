@@ -1,5 +1,7 @@
 -- Everything a shop sells for money costs less. Nothing goes below 1.
--- Settings: shop_sale.percent = 50   of the usual price
+-- The percentage is of the usual price.
+--@ group = Cheats
+--@ percent = 50; 0 to 100 by 5; Price %
 local percent = option.percent or 50
 
 on.shop_price(function(e)

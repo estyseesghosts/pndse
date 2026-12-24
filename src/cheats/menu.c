@@ -6,6 +6,7 @@
 #include "app/cheats.h"
 #include "cheats/names.h"
 #include "cheats/scripts.h"
+#include "cheats/settings.h"
 #include "compat/nitro/include/nitro_port_cheats.h"
 #include "compat/nitro/include/nitro_port_menu.h"
 
@@ -17,11 +18,13 @@
 #define NATURES 25
 #define STATS 6
 #define NO_MOVE (-1)
+#define NO_DIGIT (-1)
 #define PAGE_ROWS_MAX 100
 
 typedef enum {
     PAGE_MAIN,
     PAGE_CHEATS,
+    PAGE_SETTINGS, /* of one cheat: on or off, then what it says it has */
     PAGE_PARTY,
     PAGE_MON,
     PAGE_VALUES,
@@ -46,6 +49,14 @@ typedef struct {
 
     kj_cheats_list cheats; /* as they are now on the page */
     uint8_t was_on[KJ_CHEATS_MAX];
+
+    int cheat; /* the one whose settings these are */
+    kj_setting settings[KJ_SETTINGS_MAX];
+    int setting_count;
+    bool settings_changed; /* on this page */
+    bool settings_written; /* on any, so the cheats must start again */
+    int digit;             /* the one being changed from 0, or NO_DIGIT */
+    kj_setting before;     /* the setting as it was before its digits changed */
 
     int slot;
     bool mon_known; /* `mon` is about `slot`, and not about an Egg */
@@ -120,6 +131,28 @@ static void put_number_name(const char *table, int number,
     }
 }
 
+/* A value as the menu shows it: Old Rod, Eevee, or 0[1]33 while its digits
+ * change. */
+static void put_setting(const kj_setting *setting, int digit,
+                        unsigned short out[NITRO_PORT_MENU_TEXT]) {
+    char text[KJ_SETTING_VALUE], marked[NITRO_PORT_MENU_TEXT];
+
+    if (digit != NO_DIGIT) {
+        const int digits = kj_setting_digits(setting);
+        const int at = digits - 1 - digit;
+        snprintf(text, sizeof(text), "%0*d", digits, setting->value);
+        snprintf(marked, sizeof(marked), "%.*s(%c)%s", at, text, text[at], text + at + 1);
+        put_text(marked, out);
+        return;
+    }
+    kj_setting_text(setting, text);
+    if (setting->other[0] == '\0' && setting->kind == KJ_SETTING_SPECIES) {
+        put_number_name("species", setting->value, out);
+    } else {
+        put_name(text, out);
+    }
+}
+
 /* ------------------------------------------------------------- the Pokemon */
 
 static void read_mon(void) {
@@ -162,6 +195,8 @@ static int row_count(void) {
         return s_menu->script_row_count;
     case PAGE_CHEATS:
         return s_menu->cheats.count;
+    case PAGE_SETTINGS:
+        return 1 + s_menu->setting_count;
     case PAGE_PARTY:
         return NitroPort_GamePartyCount();
     case PAGE_MON:
@@ -208,6 +243,22 @@ static void mon_row(int row, NitroPortMenuRow *out) {
     }
 }
 
+static void settings_row(int row, NitroPortMenuRow *out) {
+    if (row == 0) {
+        put_text("Turned on", out->left);
+        put_text(s_menu->cheats.cheats[s_menu->cheat].on ? "Yes" : "No", out->right);
+        return;
+    }
+    const kj_setting *setting = &s_menu->settings[row - 1];
+    const bool editing = s_menu->digit != NO_DIGIT && row == s_menu->at[PAGE_SETTINGS].row;
+    if (editing && setting->kind == KJ_SETTING_SPECIES) {
+        put_number_name("species", setting->value, out->left);
+    } else {
+        put_text(setting->label, out->left);
+    }
+    put_setting(setting, editing ? s_menu->digit : NO_DIGIT, out->right);
+}
+
 static void save_row(int row, NitroPortMenuRow *out) {
     static const char *const k_states[] = {
         [BACKUP_IDLE] = "", [BACKUP_MADE] = "Done", [BACKUP_FAILED] = "Not now"};
@@ -252,6 +303,10 @@ void NitroPort_MenuTitle(unsigned short out[NITRO_PORT_MENU_TEXT]) {
 
     if (s_menu->page == PAGE_MON && mon_is_changed()) {
         put_text("A: Change  B: Undo", out);
+    } else if (s_menu->page == PAGE_SETTINGS && s_menu->digit != NO_DIGIT) {
+        put_text("A: Done  B: Undo", out);
+    } else if (s_menu->page == PAGE_SETTINGS) {
+        put_name(s_menu->cheats.cheats[s_menu->cheat].name, out);
     } else if (s_menu->page == PAGE_FORGET) {
         put_text("Forget this move?", out);
     } else if (s_menu->page == PAGE_PUT_BACK) {
@@ -282,6 +337,9 @@ int NitroPort_MenuRow(int row, NitroPortMenuRow *out) {
     case PAGE_CHEATS:
         put_name(s_menu->cheats.cheats[index].name, out->left);
         put_text(s_menu->cheats.cheats[index].on ? "On" : "Off", out->right);
+        break;
+    case PAGE_SETTINGS:
+        settings_row(index, out);
         break;
     case PAGE_PARTY:
         NitroPort_GameMonName(index, out->left, NITRO_PORT_MENU_TEXT);
@@ -445,6 +503,83 @@ static int press_mon(int row) {
     }
 }
 
+/* A cheat without settings only goes on or off. */
+static int press_cheat(int row) {
+    if (row >= s_menu->cheats.count) {
+        return NITRO_PORT_MENU_STAY;
+    }
+    s_menu->setting_count = kj_cheats_settings(s_menu->cheats.cheats[row].name, s_menu->settings);
+    if (s_menu->setting_count == 0) {
+        s_menu->cheats.cheats[row].on = !s_menu->cheats.cheats[row].on;
+        return NITRO_PORT_MENU_REDRAW;
+    }
+    s_menu->cheat = row;
+    s_menu->settings_changed = false;
+    s_menu->digit = NO_DIGIT;
+    return go_to_start_of(PAGE_SETTINGS);
+}
+
+static int step_setting(int row, int by) {
+    if (row == 0) {
+        s_menu->cheats.cheats[s_menu->cheat].on = !s_menu->cheats.cheats[s_menu->cheat].on;
+    } else {
+        kj_setting_step(&s_menu->settings[row - 1], by);
+        s_menu->settings_changed = true;
+    }
+    return NITRO_PORT_MENU_REDRAW;
+}
+
+/* A changes a word, and opens and closes the digits of a number. */
+static int press_setting(int row) {
+    if (row == 0 || kj_setting_digits(&s_menu->settings[row - 1]) == 0) {
+        return step_setting(row, 1);
+    }
+    if (s_menu->digit != NO_DIGIT) {
+        s_menu->digit = NO_DIGIT;
+        return NITRO_PORT_MENU_REDRAW;
+    }
+    s_menu->before = s_menu->settings[row - 1];
+    kj_setting_turn_digit(&s_menu->settings[row - 1], 0, 0); /* into the range */
+    s_menu->digit = 0;
+    return NITRO_PORT_MENU_REDRAW;
+}
+
+static int press_digit(int key) {
+    const int row = s_menu->at[PAGE_SETTINGS].row;
+    kj_setting *setting = &s_menu->settings[row - 1];
+    const int digits = kj_setting_digits(setting);
+
+    switch (key) {
+    case NITRO_PORT_MENU_KEY_UP:
+    case NITRO_PORT_MENU_KEY_DOWN:
+        kj_setting_turn_digit(setting, s_menu->digit, key == NITRO_PORT_MENU_KEY_UP ? 1 : -1);
+        s_menu->settings_changed = true;
+        break;
+    case NITRO_PORT_MENU_KEY_LEFT:
+        s_menu->digit = (s_menu->digit + 1) % digits;
+        break;
+    case NITRO_PORT_MENU_KEY_RIGHT:
+        s_menu->digit = (s_menu->digit + digits - 1) % digits;
+        break;
+    case NITRO_PORT_MENU_KEY_B:
+        *setting = s_menu->before;
+        s_menu->digit = NO_DIGIT;
+        break;
+    default:
+        return press_setting(row);
+    }
+    return NITRO_PORT_MENU_REDRAW;
+}
+
+/* The page's settings go to the card when the player leaves it. */
+static void keep_settings(void) {
+    if (s_menu->page == PAGE_SETTINGS && s_menu->settings_changed) {
+        s_menu->settings_written |= kj_cheats_write_settings(
+            s_menu->cheats.cheats[s_menu->cheat].name, s_menu->settings, s_menu->setting_count);
+        s_menu->settings_changed = false;
+    }
+}
+
 static int press_a(void) {
     const int row = s_menu->at[s_menu->page].row;
 
@@ -452,11 +587,9 @@ static int press_a(void) {
     case PAGE_MAIN:
         return press_main(row);
     case PAGE_CHEATS:
-        if (row >= s_menu->cheats.count) {
-            return NITRO_PORT_MENU_STAY;
-        }
-        s_menu->cheats.cheats[row].on = !s_menu->cheats.cheats[row].on;
-        return NITRO_PORT_MENU_REDRAW;
+        return press_cheat(row);
+    case PAGE_SETTINGS:
+        return press_setting(row);
     case PAGE_PARTY:
         s_menu->slot = row;
         read_mon();
@@ -489,6 +622,9 @@ static int press_b(void) {
     case PAGE_SCRIPT:
         close_script_page();
         return go_to(PAGE_MAIN);
+    case PAGE_SETTINGS:
+        keep_settings();
+        return go_to(PAGE_CHEATS);
     case PAGE_PUT_BACK:
         return go_to(PAGE_SAVES);
     case PAGE_CHEATS:
@@ -515,6 +651,9 @@ static int press_b(void) {
 static int press_sideways(int by) {
     const int row = s_menu->at[s_menu->page].row;
 
+    if (s_menu->page == PAGE_SETTINGS) {
+        return step_setting(row, by);
+    }
     if (s_menu->page != PAGE_MON) {
         return move_cursor(by * NITRO_PORT_MENU_ROWS, false);
     }
@@ -530,6 +669,9 @@ static int press_sideways(int by) {
 }
 
 int NitroPort_MenuPress(int key) {
+    if (s_menu->page == PAGE_SETTINGS && s_menu->digit != NO_DIGIT) {
+        return press_digit(key);
+    }
     switch (key) {
     case NITRO_PORT_MENU_KEY_UP:
         return move_cursor(-1, true);
@@ -602,13 +744,14 @@ void NitroPort_MenuClose(void) {
     kj_cheats_list *list = &s_menu->cheats;
     int changed = 0;
 
+    keep_settings();
     for (int i = 0; i < list->count; ++i) {
         if (list->cheats[i].on != (s_menu->was_on[i] != 0)) {
             list->cheats[changed++] = list->cheats[i];
         }
     }
     list->count = changed;
-    if (changed > 0) {
+    if (changed > 0 || s_menu->settings_written) {
         kj_cheats_change(list);
     }
     close_script_page();

@@ -1,6 +1,8 @@
 #ifndef KJ_APP_CHEATS_H
 #define KJ_APP_CHEATS_H
 
+#include "cheats/settings.h"
+
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
@@ -29,13 +31,26 @@ void kj_cheats_parse(const char *text, size_t length, kj_cheats_list *list);
 char *kj_cheats_edit(const char *text, size_t length, const char *name, bool on,
                      size_t *new_length);
 
+/* The same for any line, like `level_cap.limit`. Only a line that is there with
+ * on or off counts when `value` is one of those. */
+char *kj_cheats_set_line(const char *text, size_t length, const char *key, const char *value,
+                         size_t *new_length);
+
+/* The settings that the script `name` says it has, with the values they have in
+ * cheats.txt now. Returns how many, 0 for a switch. */
+int kj_cheats_settings(const char *name, kj_setting out[KJ_SETTINGS_MAX]);
+
+/* Writes settings to cheats.txt. They count once kj_cheats_change starts the
+ * cheats again. False when the file can't be written. */
+bool kj_cheats_write_settings(const char *name, const kj_setting *settings, int count);
+
 /* Everything the menu can turn on: the file's cheats in its order, then the
  * switches and scripts the file does not mention. False when nothing was
  * loaded yet. */
 bool kj_cheats_list_all(kj_cheats_list *list);
 
-/* Writes `changes` to cheats.txt and starts the cheats again, with what
- * the scripts have kept so far. When the file can't be written nothing
+/* Writes `changes`, if there are any, to cheats.txt and starts the cheats again,
+ * with what the scripts have kept so far. When the file can't be written nothing
  * changes and the result is false. */
 bool kj_cheats_change(const kj_cheats_list *changes);
 

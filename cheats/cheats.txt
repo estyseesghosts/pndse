@@ -2,28 +2,28 @@
 # sdmc:/3ds/kohjoh/cheats/ or sdmc:/3ds/sinjoh/cheats/
 # and change off to on. Read once, when the game starts.
 
-# Built into the game. menu: SELECT opens a menu while you walk around
-menu = off
-fast_text = off
-fast_hp_bars = off
-no_low_hp_beep = off
-always_run = off
-walk_through_walls = off
-hm_without_move = off
-fast_heal = off
-set_mode = off
-type_hints = off
-repel_prompt = off
-use_another = off
-bike_anywhere = off
-fly_anywhere = off
-light_caves = off
-fast_walk = off
-forget_hms = off
-fast_forward = off
-skip_scenes = off
-battle_info = off
-save_backups = off
+# Built into the game
+menu = off  # Modern: SELECT opens a menu while you walk around
+fast_text = off  # Speed: messages appear at once
+fast_hp_bars = off  # Speed: HP bars move faster
+no_low_hp_beep = off  # Modern: no beeping when HP is low
+always_run = off  # Modern: run without holding B
+walk_through_walls = off  # Cheats: walk through anything
+hm_without_move = off  # Modern: use HMs outside battle without teaching them
+fast_heal = off  # Speed: Pokemon Centers skip the wait
+set_mode = off  # Challenge: no free switch after a foe faints
+type_hints = off  # Modern: moves show how well they work
+repel_prompt = off  # Modern: asks to use another Repel when one ends
+use_another = off  # Modern: asks to use another of the same item
+bike_anywhere = off  # Cheats: ride the Bicycle indoors too
+fly_anywhere = off  # Cheats: Fly from places that forbid it
+light_caves = off  # Cheats: dark caves are lit
+fast_walk = off  # Speed: walk and run faster
+forget_hms = off  # Modern: Pokemon can forget HM moves
+fast_forward = off  # Speed: L and R together speed up the game
+skip_scenes = off  # Speed: hold B to rush through scenes
+battle_info = off  # Modern: SELECT in battle shows stat changes
+save_backups = off  # Modern: keeps copies of your save
 
 # Scripts
 exp_all = off
@@ -58,6 +58,7 @@ obedience = off
 prize_money = off
 prize_money.percent = 200
 no_encounters = off
+no_encounters.only = both
 sure_bite = off
 fast_eggs = off
 fast_eggs.steps = 25

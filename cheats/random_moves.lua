@@ -1,6 +1,7 @@
 -- The moves Pokemon learn by level are swapped for others. What each kind knows
 -- from the start stays, so everyone can fight. The same for as long as the seed.
--- Settings: random_moves.seed = 1
+--@ group = Randomizers
+--@ seed = 1; 0 to 99999; Seed
 local seed = option.seed or 1
 
 on.learn_move(function(e)

@@ -1,6 +1,7 @@
 -- Trainers think before they act, and their Pokemon hold something useful.
--- Settings: smarter_trainers.items = on     berries for those with nothing
---           smarter_trainers.medicine = off a Full Restore for every trainer
+--@ group = Challenge
+--@ items = on; on or off; Held Berries
+--@ medicine = off; on or off; Full Restores
 on.trainer_ai(function(e)
   e.basic, e.strong, e.expert = true, true, true
 end)

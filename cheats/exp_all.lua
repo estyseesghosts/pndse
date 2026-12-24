@@ -1,5 +1,6 @@
 -- Everyone in the party gains Exp. Points, not only the ones that fought.
--- Settings: exp_all.percent = 50   how much the others get
+--@ group = Modern
+--@ percent = 50; 0 to 100 by 5; Others get %
 local percent = option.percent or 50
 
 on.exp(function(e)

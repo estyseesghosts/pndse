@@ -1,7 +1,8 @@
 -- Choose your own three to start with, by their National Pokedex numbers.
--- Settings: custom_starters.first = 133
---           custom_starters.second = 147
---           custom_starters.third = 246
+--@ group = Cheats
+--@ first = 133; species; First
+--@ second = 147; species; Second
+--@ third = 246; species; Third
 local chosen = { option.first or species.EEVEE, option.second or species.DRATINI,
                  option.third or species.LARVITAR }
 

@@ -2,13 +2,16 @@
 --   * Only the first wild Pokemon you meet in each area may be caught.
 --   * One that faints is dead. It goes to the PC the next time you walk through
 --     a door, for good, unless nobody else could fight.
--- Settings, all on unless you turn them off:
---   nuzlocke.dupes     families you already had don't count and can't be caught
---   nuzlocke.shinies   shiny Pokemon don't count and may always be caught
---   nuzlocke.nicknames everyone gets a name
---   nuzlocke.set_mode  no free switch after a foe faints
+-- Families you already had don't count and can't be caught. Shiny Pokemon don't
+-- count and may always be caught. Set mode gives no free switch after a foe
+-- faints. Each of these can be turned off.
 -- For more, add no_battle_items and leader_cap. With menu = on, the menu shows
 -- which areas are used up and who has died.
+--@ group = Challenge
+--@ dupes = on; on or off; Skip families you had
+--@ shinies = on; on or off; Shinies don't count
+--@ nicknames = on; on or off; Must nickname
+--@ set_mode = on; on or off; Set mode
 save.areas = {}
 save.families = {}
 save.dead = {}

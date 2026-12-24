@@ -27,7 +27,7 @@ CHEATS_SOURCES = tuple(
     [f"src/cheats/{name}.c" for name in (
         "ask", "ask_data", "ask_kept", "battle_info", "events", "facts", "heap",
         "keep", "lua_unit", "name_find", "names", "personality", "repel",
-        "scripts", "state", "text")]
+        "scripts", "settings", "state", "text")]
     + ["src/app/cheats.c", "src/app/keyvalue.c"])
 
 

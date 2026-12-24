@@ -10,7 +10,9 @@ already exist, read the [cheats guide](README.md).
 Save this as `bugs.lua` in the `cheats` folder:
 
 ```lua
--- Caterpie you meet are always shiny. Settings: bugs.level = 5
+-- Caterpie you meet are always shiny.
+--@ group = Cheats
+--@ level = 1; 1 to 100; From level
 on.wild_made(function(e)
   if e.species == species.CATERPIE and e.level >= (option.level or 1) then
     e.shiny = true
@@ -223,9 +225,38 @@ All three are kept.
 *   `option.NAME` is a setting from `cheats.txt`: a number, `true`, `false` or a
     word. It is `nil` when the file doesn't have it, so write
     `option.level or 1`.
+*   Settings show up in the menu when the script lists them, as described below.
 *   `set.NAME = true` turns a built-in switch on.
 *   `log(...)` or `print(...)` writes to the log, up to 100 lines per script.
 *   `roll(6)` is a random whole number from 1 to 6.
+
+### Listing your settings
+
+Lines that start with `--@` tell the menu which settings there are. They go in
+the comments at the top, before the first line of code:
+
+```lua
+-- Wild Pokemon are a few levels higher.
+--@ group = Challenge
+--@ extra = 5; 0 to 50; Levels above
+--@ caves = off; on or off; Caves too
+```
+
+Each one is `name = usual value; what it may be; label`. It may be:
+
+*   `on or off`
+*   `1 to 100`, or `0 to 1000 by 10` to move in tens. The highest is 99999, and
+    nothing goes below 0.
+*   `species`, for a Pokemon by its National Pokedex number
+*   `clear, rain, snow`, a list of words
+
+A script can list 8. Names can have 15 letters, labels 23, and words 23. A line
+the menu can't read is left out. The menu doesn't run your script to read these,
+so the script still needs its own usual value, as in `option.extra or 5`, and
+must cope with whatever someone writes in `cheats.txt`.
+
+`group` is where Johjoh shows the cheat: `Modern`, `Speed`, `Cheats`,
+`Challenge` or `Randomizers`. The menu in the game ignores it.
 
 ### Names
 

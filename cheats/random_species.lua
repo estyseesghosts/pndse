@@ -1,7 +1,8 @@
 -- Every kind of Pokemon is swapped for another one, wild, gift and trainer's
 -- alike. The swaps stay the same for as long as the seed does.
--- Settings: random_species.seed = 1
---           random_species.trainers = off   leave trainers as they are
+--@ group = Randomizers
+--@ seed = 1; 0 to 99999; Seed
+--@ trainers = on; on or off; Trainers too
 local COUNT = 493
 local seed = (option.seed or 1) % 100000
 
