@@ -456,9 +456,9 @@ static void test_items_and_saves(void) {
     kj_cheats_set_switch(kj_cheats_find_switch("menu"), true);
     assert(NitroPort_MenuOpen());
     press(DOWN, 2);
-    assert(row_is(2, "Items", "", true) && row_is(4, "Save Backups", "", false));
+    assert(row_is(2, "Key Items", "", true) && row_is(4, "Save Backups", "", false));
     press(A, 1);
-    assert(title_is("Items") && row_is(0, "Bicycle", "", true) && !row_is(2, "", "", false));
+    assert(title_is("Key Items") && row_is(0, "Bicycle", "", true) && !row_is(2, "", "", false));
     press(DOWN, 1);
     assert(press(A, 1) == NITRO_PORT_MENU_USE_ITEM && NitroPort_MenuItem() == 447);
     press(B, 1);

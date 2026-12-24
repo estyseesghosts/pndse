@@ -214,7 +214,7 @@ static int row_count(void) {
 }
 
 static void main_row(int row, NitroPortMenuRow *out) {
-    static const char *const k_names[MAIN_ROWS] = {"Cheats", "Pokemon", "Items", "PC Boxes",
+    static const char *const k_names[MAIN_ROWS] = {"Cheats", "Pokemon", "Key Items", "PC Boxes",
                                                    "Save Backups"};
     if (row >= MAIN_ROWS) {
         put_text(kj_scripts_page_title(row - MAIN_ROWS), out->left);
@@ -300,7 +300,7 @@ void NitroPort_MenuTitle(unsigned short out[NITRO_PORT_MENU_TEXT]) {
     static const char *const k_titles[PAGE_COUNT] = {[PAGE_MAIN] = "Menu",
                                                      [PAGE_CHEATS] = "Cheats",
                                                      [PAGE_PARTY] = "Pokemon",
-                                                     [PAGE_ITEMS] = "Items",
+                                                     [PAGE_ITEMS] = "Key Items",
                                                      [PAGE_SAVES] = "Save Backups"};
 
     if (s_menu->page == PAGE_MON && mon_is_changed()) {
