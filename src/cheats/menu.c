@@ -97,7 +97,8 @@ static bool is_short_form(const char *word, size_t length) {
     return false;
 }
 
-/* SP_ATTACK and fast_hp_bars become Sp Attack and Fast HP Bars. */
+/* SP_ATTACK, fast_hp_bars and good_ivs become Sp Attack, Fast HP Bars and Good
+ * IVs. */
 static void put_name(const char *name, unsigned short out[NITRO_PORT_MENU_TEXT]) {
     char text[NITRO_PORT_MENU_TEXT];
     size_t n = 0;
@@ -107,7 +108,8 @@ static void put_name(const char *name, unsigned short out[NITRO_PORT_MENU_TEXT])
         const bool capitals = is_short_form(name + n, length);
         for (size_t i = 0; i < length && n < sizeof(text) - 1; ++i, ++n) {
             const unsigned char c = (unsigned char)name[n];
-            text[n] = (char)(capitals || i == 0 ? toupper(c) : tolower(c));
+            const bool plural = i == 2 && c == 's'; /* HMs, TMs, IVs */
+            text[n] = (char)((capitals && !plural) || i == 0 ? toupper(c) : tolower(c));
         }
         if (name[n] == '_' && n < sizeof(text) - 1) {
             text[n++] = ' ';

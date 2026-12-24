@@ -420,6 +420,12 @@ static void test_settings_page(const char *program) {
     press(A, 1);
     press(B, 1);
     assert(title_is("Cheats"));
+    bool plural = false;
+    for (int i = 0; i < 40; ++i) {
+        press(DOWN, 1);
+        plural = plural || row_is(NITRO_PORT_MENU_ROWS - 1, "Forget HMs", "Off", true);
+    }
+    assert(plural);
     NitroPort_MenuClose();
     assert(file_is(folder, "cheats.txt",
                    "menu = on\ncap = on\ncap.limit = 3 # mine\ncap.old_rod = on\n"
