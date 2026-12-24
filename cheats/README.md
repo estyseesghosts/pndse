@@ -146,7 +146,7 @@ Copy the `.lua` file, then turn it on. Settings show their usual value.
 *   `sure_catch`: every ball catches.
 *   `sure_bite`: something bites every time you fish.
 *   `sure_escape`: running always works, unless something holds you there.
-*   `guests`: pokemon from another version turn up in the grass.
+*   `guests`: Pokemon from another version turn up in the grass.
     `guests.one_in = 10`
 *   `event_pokemon`: event Pokemon turn up in the grass, very rarely.
     `event_pokemon.one_in = 300`, `event_pokemon.badges = 8`
@@ -158,17 +158,17 @@ Copy the `.lua` file, then turn it on. Settings show their usual value.
 
 *   `good_ivs`: new Pokemon have good IVs. `good_ivs.at_least = 31`,
     `good_ivs.trainers = off`. Ones you own stay as they are.
-*   `trade_evolutions`: pokemon that evolve by trading grow a level instead.
+*   `trade_evolutions`: Pokemon that evolve by trading grow a level instead.
     `trade_evolutions.level = 36`. The held item is still needed.
 *   `any_tm`: every Pokemon can learn every TM. `any_tm.hms = on`
-*   `friendship`: pokemon like you faster. `friendship.percent = 300`
+*   `friendship`: Pokemon like you faster. `friendship.percent = 300`
 *   `fast_eggs`: Eggs hatch sooner. `fast_eggs.steps = 25`; the game counts 255.
 *   `must_nickname`: every Pokemon you catch gets a name.
 *   `obedience`: traded Pokemon always listen.
 
 ### Items and money
 
-*   `reusable_tms`: tMs last. `endless_items`: so does everything else you use.
+*   `reusable_tms`: TMs last. `endless_items`: so does everything else you use.
 *   `shop_sale`: `shop_sale.percent = 50` of the usual price.
 *   `prize_money`: `prize_money.percent = 200`
 *   `coin_rate`: more Coins from the Game Corner. `coin_rate.percent = 300`
