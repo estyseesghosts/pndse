@@ -155,11 +155,14 @@ static void make_fixup(const kj_target *t, uint32_t vp, bool wbuffer, float f[4]
 
     memset(f, 0, sizeof(float) * 16);
     if (t->unrotated) {
-        /* Capture surface: DS x and y keep their axes (x right, y down). */
+        /* Capture surface: clip space is y up on both sides, like the 2D
+         * pass, which puts DS line 0 at +1. y1 counts from the bottom, as in
+         * the rotated form below; both must keep the winding, or culling
+         * shows the back faces. */
         f[0][0] = b * vw / 2.0f;
         f[0][3] = b * (w->offset_x + x1 + vw / 2.0f) - 1.0f;
-        f[1][1] = -a * vh / 2.0f;
-        f[1][3] = 1.0f - a * (w->offset_y + y1 + vh / 2.0f);
+        f[1][1] = a * vh / 2.0f;
+        f[1][3] = 1.0f - a * (w->offset_y + 192.0f - y1 - vh / 2.0f);
     } else {
         f[0][1] = a * vh / 2.0f;
         f[0][3] = 1.0f - 2.0f * w->offset_y / (float)w->surface_h - a * (192.0f - y1 - vh / 2.0f);
