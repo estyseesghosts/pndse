@@ -140,6 +140,7 @@ static void fill_window(unsigned seed) {
     s_work.block_appends = 7u;
     s_work.block_cull_skips = 8u;
     s_work.whole_list_reuse = 9u;
+    s_work.same_words_key_hit = 34u;
     s_work.same_words_key_miss = 12u;
     s_work.game_frames = 800u;
     s_work.pictures = 600u;
@@ -186,7 +187,7 @@ int main(void) {
     assert(first.work.live_decodes + first.work.never_decodes + first.work.state_hits +
                first.work.block_hits + first.work.plan_calls == first.work.calls);
     assert(first.work.emitted_verts == 300u && first.work.emitted_indices == 600u);
-    assert(first.work.same_words_key_miss == 12u);
+    assert(first.work.same_words_key_hit == 34u && first.work.same_words_key_miss == 12u);
     assert(first.work.game_frames == 800u && first.work.pictures == 600u);
 #ifdef KJ_G3_CULL
     assert(first.cull_tests == 18u && first.cull_blocks == 19u);
@@ -233,7 +234,8 @@ int main(void) {
     assert(count("[dlcov]") == 2u);
     assert(count("[g3sample]") == 1u);
     assert(count("[g3work]") == 3u);
-    assert(strstr(s_log, "unchanged words but a missed key 12") != NULL);
+    assert(strstr(s_log, "large lists replayed with unchanged words 34") != NULL);
+    assert(strstr(s_log, "true key misses 12") != NULL);
     assert(strstr(s_log, "per game frame: calls 2 words 3") != NULL);
     assert(strstr(s_log, "per picture: calls 3 words 4") != NULL);
     assert(strstr(s_log, "flushes 2") != NULL);

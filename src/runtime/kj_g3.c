@@ -95,6 +95,7 @@ static void fifo_words_impl(const uint32_t *words, size_t count) {
     }
     /* count <= 0xFFFFF is established above, so the word-copy narrowing and
      * multiplication below are already bounded. */
+    bool words_same = false;
     dl_entry *e = dl_slot(words, (uint32_t)count);
     if (e == NULL) {
 #ifndef HGSS_PROFILE_OFF
@@ -172,15 +173,7 @@ static void fifo_words_impl(const uint32_t *words, size_t count) {
             e->key_misses = 1;
         }
 #endif
-        const bool words_same = kj_g3_dl_content_same(e, words, (uint32_t)count);
-#ifndef HGSS_PROFILE_OFF
-        /* A large list whose bytes did not change but whose key missed is
-         * geometry being rebuilt for a state dependency, not new content.
-         * This counts the work Phase B would eliminate if immutability holds. */
-        if (count >= 512u && words_same) {
-            ++s_work.same_words_key_miss;
-        }
-#endif
+        words_same = kj_g3_dl_content_same(e, words, (uint32_t)count);
         if (!words_same) {
 #ifndef HGSS_PROFILE_OFF
             s_dl_cov[DLC_CHANGED] += (uint32_t)count;
@@ -231,8 +224,9 @@ static void fifo_words_impl(const uint32_t *words, size_t count) {
 #endif
     const size_t key_bytes = dl_key_size(lit, texgen, reads);
     bool regen = false;
-    if (e->recorded && e->lit == lit && e->texgen == texgen &&
-        dl_key_hit_regen(&e->key, lit, texgen, reads, e->texgen_baked, &regen)) {
+    const bool key_hit = e->recorded && e->lit == lit && e->texgen == texgen &&
+                         dl_key_hit_regen(&e->key, lit, texgen, reads, e->texgen_baked, &regen);
+    if (key_hit) {
         frame_buf *fb = &s_buf[s_build];
         if (fb->frame.vert_count + dl_vertex_bound(e) <= KJ_G3_MAX_VERTS &&
             fb->frame.index_count + e->nidx <= KJ_G3_MAX_INDICES &&
@@ -250,6 +244,11 @@ static void fifo_words_impl(const uint32_t *words, size_t count) {
 #ifndef HGSS_PROFILE_OFF
             ++s_dl_hits;
             ++s_work.block_hits;
+            /* Large list replayed with unchanged words: counted here so the
+             * hit never inflates the key-miss tally in the record path. */
+            if (count >= 512u && words_same) {
+                ++s_work.same_words_key_hit;
+            }
 #endif
 #ifndef HGSS_PROFILE_OFF
             s_dl_cov[DLC_HIT] += (uint32_t)count;
@@ -263,6 +262,11 @@ static void fifo_words_impl(const uint32_t *words, size_t count) {
         /* State/tests/counts still run; never record unwritten GPU vertices. */
 #ifndef HGSS_PROFILE_OFF
         ++s_work.live_decodes;
+        /* A true key miss outside scene capture still rebuilds geometry; a
+         * capacity fallthrough from a hit does not count here. */
+        if (count >= 512u && words_same && !key_hit) {
+            ++s_work.same_words_key_miss;
+        }
 #endif
         decode_words(words, count);
         return;
@@ -271,7 +275,12 @@ static void fifo_words_impl(const uint32_t *words, size_t count) {
     dl_key key;
     dl_make_key(&key, lit, texgen, reads);
 #ifndef HGSS_PROFILE_OFF
-    if (e->recorded && !verify && lit && s_dl_key_logs < 32u &&
+    /* A large list whose bytes did not change but whose key missed is
+     * geometry being rebuilt for a state dependency, not new content. */
+    if (count >= 512u && words_same && !key_hit && !verify) {
+        ++s_work.same_words_key_miss;
+    }
+    if (e->recorded && !verify && s_dl_key_logs < 32u &&
         kj_bytes_same(e->words, words, count * 4u)) {
         const uint32_t *a = (const uint32_t *)&key, *b = (const uint32_t *)&e->key;
         const unsigned words = (unsigned)(key_bytes / 4u);

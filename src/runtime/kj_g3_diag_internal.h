@@ -86,9 +86,10 @@ typedef struct kj_g3_work {
     /* Whole-list cull shortcut: snapshots captured lazily and shortcuts
      * taken (their blocks are already in block_cull_skips). */
     uint32_t cull_list_captures, cull_list_hits;
-    /* Large lists whose command words are byte-identical to the recording but
-     * whose dependency key missed: geometry rebuilt due to state churn. */
-    uint32_t same_words_key_miss;
+    /* Large lists (>=512 words) whose command words are byte-identical to
+     * the recording, split by the dependency-key outcome: hit = replayed
+     * unchanged, miss = geometry rebuilt for state churn. */
+    uint32_t same_words_key_hit, same_words_key_miss;
     uint32_t game_frames, pictures;
 } kj_g3_work;
 #endif
