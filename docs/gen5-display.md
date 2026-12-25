@@ -17,7 +17,7 @@ the verdict).
 
 The sibling game's use of these features is the acceptance target:
 
-- Wild encounter transition: a V-blank task arms a 3D-only capture into
+- Wild encounter transition: a V-blank handler arms a 3D-only capture into
   bank D, waits two V-blanks, remaps bank D as a texture and draws the
   captured picture on a model (`ov076/enceff_model_scene.c`,
   `arm9/screentex.c`). `DISPCAPCNT = 0x81330010`.
@@ -83,7 +83,7 @@ stamp read before its last upload. Every lookup reads only the stamp:
 - If the range's latest stamp is not after the entry stamp and no palette
   change is seen, the texture is reused. The only read is a rotating spot
   check of 16 pixels (direct) or up to 16 index bytes (indexed) per frame.
-  A mismatch logs once and forces a full resync.
+  A mismatch is logged (at most 8 such lines) and forces a full resync.
 - If the range stamp moved, the cache checks each 8-line tile strip's
   watch stamp separately and re-reads/re-expands **only the touched rows of
   tiles** from VRAM (or from the indexed shadow), then updates the stamp.
@@ -188,8 +188,8 @@ is the latest completed capture; the back is the only texture the capture
 renders into. At the end of a capture the front index swaps and the result
 is stamped with `kj_vram_watch_now()`.
 
-`kj_capture_texture(bank, base_ofs, direct_fmt)` returns the front texture
-when:
+`kj_capture_texture(bank, base_ofs, direct_fmt, consumer_width,
+consumer_height)` returns the front texture when:
 
 - `direct_fmt` is true (3D `TEXIMAGE_PARAM` format 7, or a direct-colour
   bitmap; indexed bitmaps never use it),
@@ -222,10 +222,12 @@ Consumers:
 
 A capture never writes the CPU-visible VRAM arrays (that would need a
 readback). `kj_vram_watch` watches the LCDC view, and a flat BG view from
-its first bitmap background on; any SDK copy, clear, DMA or decompression reports there. If the CPU writes
-the captured bank after the capture stamp, the next lookup sees the later
-stamp and drops the capture result: the slot is invalidated, logged once
-(`[capture] bank written after capture; stale result dropped bank X (stamp)`)
+its first bitmap background on (`kj_vram_watch_add` in
+`src/graphics/g2d/g2d_bitmap.c`); any SDK copy, clear, DMA or
+decompression reports there. If the CPU writes the captured bank after the
+capture stamp, the next lookup sees the later stamp and drops the capture
+result: the slot is invalidated, logged (at most 8 such lines in all,
+`[capture] bank written after capture; stale result dropped bank X (stamp)`)
 and counted in `capture_stale`. Consumers then fall back to the CPU view of the
 bank (the 3D texture cache's normal comparison path, the bitmap upload
 cache, or the VRAM-display upload). The CPU byte array holds whatever the
@@ -245,7 +247,7 @@ Existing VRAM (from `targets.c` and `offscreen.c` arithmetic; coffeepot
 | --- | ---: | ---: |
 | Top target 240x400 RGBA8 + D24S8 | 768,000 | 750 |
 | Bottom target 240x320 RGBA8 + D24S8 | 614,400 | 600 |
-| Optional 2x world 256x256 colour + depth | 262,144 | 256 |
+| Optional 2x world 128x256 colour + depth | 262,144 | 256 |
 | **Existing total without 2x / with 2x** | **1,382,400 / 1,644,544** | **1,350 / 1,606** |
 
 Added only when a feature is first used (all VRAM is `vramAlloc` /
@@ -364,10 +366,10 @@ and counted, not a silent substitute.
 
 ## 7. What is not verified here
 
-- No hardware or emulator run was possible in this slice: the GPU paths
-  (TEV blend rounding, viewport/sampler orientation, VRAM-display output,
-  bitmap affine sampling, init blits) are compiled for ARM and reasoned
-  from the sources below, not pixel-compared against an oracle.
+- These GPU paths (TEV blend rounding, viewport/sampler orientation,
+  VRAM-display output, bitmap affine sampling, init blits) are reasoned
+  from the sources below and compiled for ARM; they have not been
+  pixel-compared against an oracle here.
 - Capture texture sampling through `TEXIMAGE_PARAM` with a DS texture
   smaller than 256 in either dimension normalises through the capture's
   256x256 backing, so a repeat wrap period is 256 texels rather than the
@@ -380,10 +382,10 @@ and counted, not a silent substitute.
   change, reads the bank's full 128 KiB CPU view once to seed the
   untouched rows; that is a setup cost, not a per-frame read.
 
-## 8. Readback boundary (step 3)
+## 8. Readback boundary
 
-Step 3 (capture result as a GPU texture served to 3D textures, bitmap BGs
-and VRAM display, with the enable bit cleared when the DS would) needs no
+Serving the capture result as a GPU texture to 3D textures, bitmap BGs
+and VRAM display, with the enable bit cleared when the DS would, needs no
 readback and is implemented. The case that would need one is a **CPU read
 or CPU-to-CPU copy of the captured bank's bytes**: the capture result only
 exists in GPU textures, and the emulated VRAM byte array is not written by
@@ -393,9 +395,9 @@ the GPU. The known site is `SCREENTEX_CaptureDisplay` in
 `captureIndex != copyIndex`. Black/White's only call site is
 `SCREENTEX_CaptureDisplay(3, 3)`, so that copy does not run; if a future
 call copies to another bank, it would read stale CPU bytes unless the copy
-is implemented as a GPU texture copy at the call site (not in this slice's
-allowed paths). Likewise any direct CPU read of a captured bank is stale.
-This is reported rather than papered over; no readback was added.
+is implemented as a GPU texture copy at the call site. Likewise any
+direct CPU read of a captured bank is stale. This is reported rather than
+papered over; no readback was added.
 
 ## Sources consulted
 

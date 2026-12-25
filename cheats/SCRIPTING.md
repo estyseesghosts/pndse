@@ -178,7 +178,7 @@ look at. Values that are yes or no are `true` or `false`.
 
 ### Rules of the game
 
-All three are kept.
+All three are kept. So is `hour`, above.
 
 | Event | When | You can read | You can change |
 | --- | --- | --- | --- |
@@ -211,7 +211,7 @@ All three are kept.
 | `step` | each step you finish | `map`, `x`, `y` | |
 | `map_enter` | you walk into another map, or `warp` through a door | `map`, `area`, `warp` | |
 | `hotkey` | you press L, R or SELECT while you walk around | `button`, `with_b` | |
-| `hour` | the game reads the clock | | `hour` 0-23 |
+| `hour` (kept) | the game reads the clock | | `hour` 0-23 |
 | `weather` | a map's weather is set | `map` | `weather` 0-5 |
 | `badge_check` | an HM asks for its Badge | `badge` | `has` yes/no |
 | `berry_growth` | berries grow | | `percent` 0-1000 |
@@ -230,7 +230,7 @@ All three are kept.
     `option.level or 1`.
 *   Settings show up in the menu when the script lists them, as described below.
 *   `set.NAME = true` turns a built-in switch on, and `false` turns it off.
-*   `log(...)` or `print(...)` writes to the log, up to 100 lines per script.
+*   `log(...)` or `print(...)` writes to the log, up to 100 lines in all.
 *   `roll(6)` is a random whole number from 1 to 6.
 
 ### Listing your settings

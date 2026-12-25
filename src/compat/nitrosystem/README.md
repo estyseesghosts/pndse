@@ -2,8 +2,8 @@
 
 Nintendo's NitroSystem libraries compiled with GCC for PC and Nintendo 3DS.
 The build uses the **pinned, publicly decompiled NitroSystem sources** fetched
-by `tools/game/bootstrap.py`; source modifications are committed only as patches
-under `patches/NitroSystem/`. No ROM or extracted game content is tracked.
+by the port's `tools/game/bootstrap.py`; patches to those sources live in the
+port, not in this repository. No ROM or extracted game content is tracked.
 
 ## Architecture
 
@@ -35,7 +35,7 @@ in compiled objects to avoid duplicate external definitions.
 
 ## Build and test
 
-From the repository root:
+From a port's root:
 
 ```sh
 python tools/game/bootstrap.py --clean
@@ -51,14 +51,15 @@ make -C engine/src/compat/nitro TARGET=3ds
 make -C engine/src/compat/nitrosystem TARGET=3ds
 ```
 
-GitHub Actions runs the above three targets in separate jobs. It also tests
-that a **clean** checkout applies the pinned patch series successfully.
+(This repository's own CI does not run these builds; it runs the xtask
+checks. See `docs/quality.md`.)
 
 ### Host tests
 
-`tests/test_nitrosystem.c` covers Fnd heap operations, Gfd texture/palette
-allocators, G2d OAM buffering, G3d model/resource parsing and render-object
-initialization, and G2d resource loaders. The tests read the data files
+The test beside this README's Makefile, `tests/test_nitrosystem.c`, covers
+Fnd heap operations, Gfd texture/palette allocators, G2d OAM buffering, G3d
+model/resource parsing and render-object initialization, and G2d resource
+loaders. The tests read the data files
 **fetched from the public decompilation** in `build/upstream/res`; do not
 commit generated files, dumped ROM resources, or test build output.
 

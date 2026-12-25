@@ -19,9 +19,10 @@ program links against it.
                                              BIOS, the ARM7 link
 ```
 
-Everything is switched on by one define, `SDK_PORT_3DS`. Our patches to the
-SDK (`patches/NitroSDK/`) only change behaviour when it's set, so the patched
-SDK still builds the original game with Metrowerks.
+Everything is switched on by one define, `SDK_PORT_3DS`. The port's patches
+to the SDK only change behaviour when it's set, so the patched SDK still
+builds the original game with Metrowerks. (The patch series itself lives in
+the port, not in this repository; see `../common.mk`.)
 
 ## What's real and what's stubbed
 
@@ -90,8 +91,9 @@ signed 16-bit stereo at 32,768 Hz. No DSP/libctru headers are needed
 for PC unit tests. Source wave buffers are private game/runtime memory;
 neither ROM files nor actual sound assets are in this repository.
 
-`src/audio` plays the result through NDSP. If `sdmc:/3ds/dspfirm.cdc` is missing,
-it logs that sound is unavailable and still runs the audio clock.
+`src/audio` plays the result through NDSP. If NDSP cannot start, most
+often because `sdmc:/3ds/dspfirm.cdc` is missing, it logs that sound is
+unavailable and runs the audio clock on a silent thread.
 
 This isn't a promise of exact hardware-level audio fidelity. Mix/capture
 timing and long-run game playback still need Azahar/console comparison.
@@ -184,6 +186,6 @@ When the game first runs, these lines are the to-do list.
 
 ## Building
 
-A port's own build runs this Makefile with `TARGET=3ds`, after
+A port's own build runs this Makefile with `TARGET=3ds`, after the port's
 `tools/game/bootstrap.py` has fetched the SDK. The engine's host tests cover
-`port_sound_chip.c`, `port_save_import.c` and the per-line registers.
+`port_save_import.c` and the per-line registers.
