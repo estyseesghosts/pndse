@@ -1,0 +1,5 @@
+/local.toml
+__pycache__/
+savetool/bin/
+savetool/obj/
+savetool/dist/

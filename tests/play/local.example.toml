@@ -1,0 +1,28 @@
+# Copy to local.toml, which jj and git ignore, and point it at your files.
+lotus = "~/lotus-release"
+out = "~/scratch/play"
+saves = ["~/saves"]
+savetool = "~/scratch/savetool/SaveTool"
+hgss_save = "~/sav4hgss-cli/dist/hgss-save"
+hgss_registry = "~/sav4hgss-cli/registry"
+
+[ports.hg]
+folder = "kohjoh"
+edition = "heartgold"
+artifact = "~/kohjoh/build/dist/kohjoh-gold.3dsx"
+pack = "~/kohjoh/build/heartgold.pak"
+manifest = "~/kohjoh/build/heartgold.manifest.json"
+
+[ports.pt]
+folder = "sinjoh"
+edition = "platinum"
+artifact = "~/sinjoh/build/dist/sinjoh-platinum.3dsx"
+pack = "~/sinjoh/build/platinum.pak"
+manifest = "~/sinjoh/build/platinum.manifest.json"
+
+[ports.ss]
+folder = "kohjoh"
+edition = "soulsilver"
+artifact = "~/kohjoh/build/dist/kohjoh-silver.3dsx"
+pack = "~/kohjoh/build/soulsilver.pak"
+manifest = "~/kohjoh/build/soulsilver.manifest.json"

@@ -1,0 +1,77 @@
+# The starting saves, by the SHA-256 of their raw 512 KiB. See README.md.
+
+[hg-ash-0]
+sha256 = "6f70eb0ee066b6a108de7c0d586f844f59bf81ec2cf8a580c9bdfc1bf8008eaf"
+about = "HeartGold, Ash, no badges"
+
+[hg-master-1]
+sha256 = "c5f8ad0656cf0a06ba2d7bd78a49ca118a8e26529f295b7e604e099be5c57ea3"
+about = "HeartGold, Master, 1 badge"
+
+[hg-master-2]
+sha256 = "4ced4d1a154fd6e7f751168ca13294df4b8edead9c23c3b3655f972e0f42d990"
+about = "HeartGold, Master, 2 badges"
+
+[hg-master-3]
+sha256 = "98cda5b438e668e5af06e2bd387068f6efd0ddbc532c8ef50b8cebe133970028"
+about = "HeartGold, Master, 3 badges"
+
+[hg-master-4]
+sha256 = "45b8a9f70e0a63536c2165d4be51867775ab7fc271bfd34acda778d5215b9bc8"
+about = "HeartGold, Master, 4 badges"
+
+[hg-master-5]
+sha256 = "0be278e8143c13e67364a94a6548c5c884a51849f1154b7d2397d1d5d4220b36"
+about = "HeartGold, Master, 5 badges"
+
+[hg-master-6]
+sha256 = "64287599de6a3ef316e8740091772a4f9f16914c407efcb0b059bd0a918b6b3a"
+about = "HeartGold, Master, 6 badges"
+
+[hg-master-7]
+sha256 = "ffc51c7b063c9cf98fbb525c2229f7fa947f9fc83937c137659cdf3e602ce37e"
+about = "HeartGold, Master, 7 badges"
+
+[hg-master-league]
+sha256 = "cab74aef97b2ccb230b813d0dc0dbbe346aa55b8b5d63dc221ebdc92bb713d0e"
+about = "HeartGold, Master, at the League; Electabuzz and Espeon are not legal"
+
+[hg-master-champion]
+sha256 = "aeb8ad10602c931a449f804bbac3479ae6adf2f2fa1548202fe73b843b6cd27a"
+about = "HeartGold, Master, after Lance; Electabuzz and Espeon are not legal"
+
+[pt-lucky-6]
+sha256 = "a3635a83a02bfb41bad5b592fc8d32044487b8ce40a958a08b30c975006fdbee"
+about = "Platinum, Lucky, 6 badges, before Snowpoint"
+
+[pt-lucas-8]
+sha256 = "9d7fc64f0f8ac48fa97f2679066791cc4591cefb51d4926eec1b6f605cea73a3"
+about = "Platinum, Lucas, 8 badges; Luxray and Mewtwo are not legal"
+
+[hg-master-8]
+sha256 = "fff327271aea57b00e53dbe7e2bb5f850b0b093b1dc095fbe249d98b58d7e871"
+about = "HeartGold, Master, 8 badges; Electabuzz is not legal"
+
+[hg-master-16]
+sha256 = "4ca72eeb0d0fd42b6860f0939eb909421c35e68069d6416cd9511fbe942583ee"
+about = "HeartGold, Master, 16 badges; Gengar is not legal"
+
+[ss-notkris-0]
+sha256 = "6182d4f5369c02929ee8a7d0aa1953f2ae36b8ce82cbdebfb6ddb31345c950db"
+about = "SoulSilver, NotKris, no badges"
+
+[ss-master-1]
+sha256 = "7337e3b4f77b7d5077e5c967484e3f1fb2fc86086b91fbbd0dfc5027d0baf50f"
+about = "SoulSilver, 1 badge"
+
+[ss-master-2]
+sha256 = "959e9b26bc84fa7c6d70a5ced4bf28ad37bd0e569c6c174c8dc845ac468b6310"
+about = "SoulSilver, 2 badges"
+
+[hg-lyra-enigma]
+sha256 = "6e17ba8af61f57fac071f181b99fe9e04af5af1998139a572f6350aa3a85ff60"
+about = "HeartGold, Lyra, DeSmuME .dsv (Lyra - Enigma Stone.dsv)"
+
+[ss-master-4]
+sha256 = "02b54e537d850275e58bb0b3f1b7c93ec3425cd77bda3e7512b00c63a540fd2b"
+about = "SoulSilver, M@ster, 4 badges; Croconaw is not legal"
