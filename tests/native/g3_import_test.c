@@ -122,8 +122,7 @@ static uint64_t imp_mix(uint64_t h, const void *p, size_t n) {
     return h;
 }
 
-static uint64_t imp_digest_vertex(uint64_t h, const kj_g3_vertex *v,
-                                  const kj_g3_matrix *matrix) {
+static uint64_t imp_digest_vertex(uint64_t h, const kj_g3_vertex *v, const kj_g3_matrix *matrix) {
     const int16_t xyz[3] = {v->x, v->y, v->z};
     const uint8_t rgba[4] = {v->r, v->g, v->b, v->a};
     const int16_t st[2] = {v->s, v->t};
@@ -253,9 +252,8 @@ int main(int argc, char **argv) {
                 assert(imp->source_vert < bl->first_vert);
                 assert(imp->source_seg < bl->batch_seq);
                 assert(imp->source_vert >= e->blocks[imp->source_block].first_vert);
-                assert(imp->source_vert <
-                       e->blocks[imp->source_block].first_vert +
-                           e->blocks[imp->source_block].nverts);
+                assert(imp->source_vert < e->blocks[imp->source_block].first_vert +
+                                              e->blocks[imp->source_block].nverts);
             }
         }
         assert(segments == first->run_batches);
@@ -263,6 +261,9 @@ int main(int argc, char **argv) {
         assert(need_sum == first->run_palette);
         assert(imported_blocks != 0);
         assert(e->blocks[first->run_blocks].run_blocks == 1);
+#endif
+#ifndef HGSS_PROFILE_OFF
+        assert(s_dl_hits > 0u);
 #endif
     }
 #else

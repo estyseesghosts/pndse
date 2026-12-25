@@ -19,13 +19,16 @@ typedef struct dl_rec {
     uint32_t nevents;
     dl_block blocks[DL_MAX_EVENTS];
     uint32_t nblocks;
+    dl_import imports[DL_MAX_IMPORTS];
+    uint32_t nimports;
+    uint32_t block_import0;                /* first pending import of the open block */
     uint32_t block_v0, block_i0, block_b0; /* frame positions at block start */
     uint32_t v0, i0;                       /* frame positions at list start */
     int32_t texsrc[KJ_G3_MAX_VERTS][6];    /* per-vertex texgen source, raw, mode */
     uint32_t ntexsrc;
     bool texgen_bad, texgen_pending;
+    bool import_source_bad, import_overflow;
     uint32_t entry_clipver;
-    bool local_copy;
     uint32_t palette_need;
     uint16_t block_batch[DL_MAX_EVENTS];
     uint16_t block_mtx[DL_MAX_EVENTS]; /* clip gid; bit 15: block at entry clip */
@@ -468,6 +471,40 @@ static int palette_slot(uint32_t gid) {
     return count;
 }
 
+/* Palette slot of matrix VALUE `m` in the open batch, adding it if absent.
+ * Imported vertices carry no pool gid at replay, so they match the values the
+ * open batch already holds. */
+static int palette_slot_matrix(const kj_g3_matrix *m) {
+    const uint16_t count = s_batch->matrix_count;
+    const uint32_t cap = (s_batch->flags & KJ_G3_BATCH_LIT) ? KJ_G3_LIT_PALETTE : KJ_G3_PALETTE;
+    frame_buf *fb = build();
+
+    if (s_batch->first_matrix != 0xFFFF && s_capture_scene) {
+        for (int i = count - 1; i >= 0; --i) {
+            const kj_g3_matrix *have = &fb->matrices[s_batch->first_matrix + i];
+            if (memcmp(have, m, sizeof(*have)) == 0) {
+                return i;
+            }
+        }
+    }
+    if (count >= cap) {
+        return -1;
+    }
+    if (s_batch->first_matrix == 0xFFFF) {
+        s_batch->first_matrix = (uint16_t)fb->frame.matrix_count;
+    }
+    if (fb->frame.matrix_count >= KJ_G3_MAX_MATRICES) {
+        return -1;
+    }
+    if (s_capture_scene) {
+        fb->matrices[fb->frame.matrix_count] = *m;
+    }
+    ++fb->frame.matrix_count;
+    s_palette_gid[count] = UINT32_MAX;
+    s_batch->matrix_count = count + 1;
+    return count;
+}
+
 static bool batch_matches_state(void) {
     if (s_batch_ok) {
         return true;
@@ -507,10 +544,25 @@ static bool local_vertex(uint32_t v, uint32_t *out) {
     if (slot < 0) {
         return false;
     }
-    if (s_rec.active && fb->vert_gmtx[v] != s_cur_gmtx) {
-        s_rec.local_copy = true;
-    }
     const uint32_t n = fb->frame.vert_count++;
+    if (s_rec.active && fb->vert_gmtx[v] != s_cur_gmtx && !s_rec.bad) {
+        if (v < s_rec.v0 || n < s_rec.block_v0) {
+            s_rec.bad = true;
+            s_rec.import_source_bad = true;
+        } else if (s_rec.nimports >= DL_MAX_IMPORTS) {
+            s_rec.bad = true;
+            s_rec.import_overflow = true;
+        } else {
+            dl_import *imp = &s_rec.imports[s_rec.nimports++];
+            imp->dest_vert = (uint16_t)(n - s_rec.block_v0);
+            imp->source_vert = (uint16_t)(v - s_rec.v0);
+            imp->source_block = 0;
+            imp->matrix_gid = (uint16_t)fb->vert_gmtx[v];
+            imp->source_seg = 0;
+            imp->slot_flag = 0;
+            imp->pad = 0;
+        }
+    }
     if (s_capture_scene) {
         fb->verts[n] = fb->verts[v];
         kj_g3_vertex *vertex = &fb->verts[n];

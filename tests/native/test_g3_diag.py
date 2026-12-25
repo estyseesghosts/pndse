@@ -60,7 +60,7 @@ static uint32_t s_skipped_producers;
 static uint64_t s_skipped_producer_fifo;
 static uint32_t s_captured_scenes, s_discarded_scenes;
 static uint64_t s_discarded_vertices, s_discarded_indices;
-static uint32_t s_dl_why[6], s_dl_cov[DLC_COUNT];
+static uint32_t s_dl_why[8], s_dl_cov[DLC_COUNT];
 static uint32_t s_arena_bytes, s_store_flushes;
 #ifndef HGSS_PROFILE_OFF
 static kj_g3_work s_work;
@@ -106,6 +106,8 @@ static void fill_window(unsigned seed) {
     s_arena_bytes = 4096u + seed; /* occupancy: must survive a reset */
     s_store_flushes = 2u + seed;
     s_dl_why[0] = 100u + seed;
+    s_dl_why[6] = 40u + seed;
+    s_dl_why[7] = 50u + seed;
     s_dl_cov[DLC_HIT] = 200u + seed;
 #ifndef HGSS_PROFILE_OFF
     s_coarse_n = 7u + seed;
@@ -166,7 +168,8 @@ int main(void) {
     kj_g3_diag_capture(&first);
     assert(first.dl_hits == 10u && first.dl_misses == 20u && first.dl_uncacheable == 30u);
     assert(first.dl_bytes == 4096u && first.flushes == 2u);
-    assert(first.why[0] == 100u && first.cov[DLC_HIT] == 200u);
+    assert(first.why[0] == 100u && first.why[6] == 40u && first.why[7] == 50u &&
+           first.cov[DLC_HIT] == 200u);
 #ifndef HGSS_PROFILE_OFF
     assert(first.sample_n == 7u && first.sample_total == 1000u);
     assert(first.sample_decode == 400u && first.sample_replay == 300u);
@@ -197,7 +200,7 @@ int main(void) {
     assert(kj_g3_dl_store_flushes() == 0u);
     assert(kj_g3_dl_store_used() == 4096u);
     assert(s_dl_hits == 0u && s_dl_misses == 0u && s_dl_uncacheable == 0u);
-    assert(s_dl_why[0] == 0u && s_dl_cov[DLC_HIT] == 0u);
+    assert(s_dl_why[0] == 0u && s_dl_why[7] == 0u && s_dl_cov[DLC_HIT] == 0u);
 #ifndef HGSS_PROFILE_OFF
     assert(s_coarse_n == 0u && s_coarse_total == 0u && s_dl_profile[0].samples == 0u);
     assert(s_dl_profile[1].samples == 0u && s_dl_layout_checks == 0u);

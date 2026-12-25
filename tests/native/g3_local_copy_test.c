@@ -198,6 +198,9 @@ int main(void) {
         }
         assert(runs != 0 && with_imports != 0 && multi_batch != 0);
     }
+#ifndef HGSS_PROFILE_OFF
+    assert(s_dl_hits > 0u);
+#endif
 #endif
 #endif
     printf("local copy checks: %lu triangles\n", (unsigned long)s_checked);

@@ -257,7 +257,7 @@ static void dl_drop_recording(dl_entry *e) {
     if (e->cull_snap != NULL) {
         e->cull_snap->mask = 0;
     }
-    e->nevents = e->nblocks = e->nverts = e->nidx = 0;
+    e->nevents = e->nblocks = e->nimports = e->nverts = e->nidx = 0;
     e->recorded = false;
     e->command_plan = false;
     e->vertex_plan = false;

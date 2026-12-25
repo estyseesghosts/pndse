@@ -19,6 +19,7 @@
 #define DL_SLOTS 1024u
 #define DL_MIN_WORDS 16u
 #define DL_MAX_EVENTS 4096u
+#define DL_MAX_IMPORTS 1024u
 #define DL_NEVER_RECHECK_MASK 63u
 
 typedef struct dl_key {
@@ -49,12 +50,32 @@ typedef struct dl_exit {
 /* event: high bit set = BLOCK (index into blocks), else STATE (word offset) */
 #define DL_EV_BLOCK 0x80000000u
 
+/* A vertex the live path copied from an earlier batch into this one. Its
+ * matrix is the source vertex's, not the block's; slot_flag encodes the
+ * record-time stack slot and entry-clip aliasing flag (0xFF: none). */
+typedef struct dl_import {
+    uint16_t dest_vert;    /* block-relative offset of the copied vertex */
+    uint16_t source_vert;  /* absolute index into the entry's vertex array */
+    uint16_t source_block; /* entry block containing the source vertex */
+    uint16_t matrix_gid;   /* record-time vert_gmtx (accounting and verify) */
+    uint16_t source_seg;   /* run batch segment of the source */
+    uint8_t slot_flag;
+    uint8_t pad;
+} dl_import;
+_Static_assert(sizeof(dl_import) == 12u, "dl_import layout is part of the stored format");
+
 typedef struct dl_block {
-    uint32_t first_vert, nverts; /* into the entry's vertex array */
+    uint32_t first_vert, nverts; /* into the entry's vertex array (copies included) */
     uint32_t first_idx, nidx;    /* relative to the block's first vertex */
     int16_t lo[3], hi[3];        /* object-space bounds of its vertices */
     uint16_t run_blocks;         /* consecutive blocks in this run (>1: first block) */
-    uint16_t run_matrices;       /* palette entries the run can need */
+    uint16_t run_matrices;       /* max palette entries any one segment needs */
+    uint16_t run_batches;        /* batch segments in the run (first block) */
+    uint16_t run_palette;        /* sum of per-segment palette needs (first block) */
+    uint16_t first_import;       /* index into the entry's import array */
+    uint16_t nimports;           /* imports belonging to this block */
+    uint16_t batch_seq;          /* this block's batch segment ordinal in the run */
+    uint16_t segment_need;       /* first block of each segment: its palette need */
 } dl_block;
 
 /* Pure state-list snapshot groups (see dl_state_replay). */
@@ -143,11 +164,14 @@ typedef struct dl_entry {
     uint32_t nevents;
     dl_block *blocks;
     uint32_t nblocks;
+    dl_import *imports;
+    uint32_t nimports;
     kj_g3_vertex *verts;
     uint32_t nverts;
     uint16_t *idx;
     uint32_t nidx;
-    uint32_t cap_events, cap_blocks, cap_verts, cap_idx; /* storage kept across re-recordings */
+    /* storage kept across re-recordings */
+    uint32_t cap_events, cap_blocks, cap_imports, cap_verts, cap_idx;
     uint32_t last_frame;
     uint32_t trust_epoch; /* see kj_g3_dl_trust.h; 0: compare in full */
     uint32_t trust_probe; /* next word the spot check reads */

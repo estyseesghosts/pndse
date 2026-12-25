@@ -41,7 +41,7 @@ void kj_g3_diag_log(const kj_g3_diag *d) {
     NitroPort_Log("[dltop] top 20 by sampled total ticks; random 1/64; omitted samples %lu ticks "
                   "%llu; src NULL groups short calls; copy is inside replay; "
                   "reject bits: batch=1 shared=2 drops/split=4 "
-                  "lit+matrix=8 swap=16 open-prim=32",
+                  "lit+matrix=8 swap=16 open-prim=32 import-source=64 import-palette=128",
                   (unsigned long)d->profile_overflow, (unsigned long long)d->profile_omitted_ticks);
     for (uint32_t i = 0; i < d->profile_top_count; ++i) {
         const dl_profile *p = &d->profile_top[i];
@@ -112,10 +112,10 @@ void kj_g3_diag_log(const kj_g3_diag *d) {
      * counters are compiled out there. Report them only with profiling on. */
 #ifndef HGSS_PROFILE_OFF
     NitroPort_Log("[dlwhy] batch-in-block %lu shared-verts %lu straddle/drops %lu lit+matrix %lu "
-                  "swap %lu open-prim %lu flushes %lu",
+                  "swap %lu open-prim %lu import-source %lu import-palette %lu flushes %lu",
                   (unsigned long)d->why[0], (unsigned long)d->why[1], (unsigned long)d->why[2],
                   (unsigned long)d->why[3], (unsigned long)d->why[4], (unsigned long)d->why[5],
-                  (unsigned long)d->flushes);
+                  (unsigned long)d->why[6], (unsigned long)d->why[7], (unsigned long)d->flushes);
     NitroPort_Log("[dlcov] bypass: small %lu split %lu open-begin %lu (begin first %lu)",
                   (unsigned long)d->cov[DLC_SMALL], (unsigned long)d->cov[DLC_SPLIT],
                   (unsigned long)d->cov[DLC_BEGIN], (unsigned long)d->cov[DLC_BEGIN_FIRST]);

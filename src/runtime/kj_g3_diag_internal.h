@@ -63,7 +63,7 @@ enum {
  *   skipped_producer_fifo       their FIFO words (count)
  *   captured/discarded_scenes   swapped scenes (counts)
  *   discarded_vertices/indices  discarded geometry (counts)
- *   why[6]                      unrecordable reasons (counts)
+ *   why[8]                      unrecordable reasons (counts)
  *   cov[DLC_COUNT]              word coverage per bypass/hit category (words)
  */
 /* Mutually exclusive work census. Compiled out with HGSS_PROFILE_OFF: a normal
@@ -112,7 +112,7 @@ typedef struct kj_g3_diag {
     uint64_t skipped_producer_fifo;
     uint32_t captured_scenes, discarded_scenes;
     uint64_t discarded_vertices, discarded_indices;
-    uint32_t why[6];
+    uint32_t why[8];
     uint32_t cov[DLC_COUNT];
 #ifndef HGSS_PROFILE_OFF
     kj_g3_work work;

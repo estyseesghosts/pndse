@@ -107,8 +107,12 @@ static bool dl_append_block(const dl_entry *e, const dl_block *b, bool regen,
 
 /* Append one block of a run: the run already opened a matching batch with
  * palette room, and its blocks are never moved by vertex reuse, so every
- * relative index inside the run preserves its recorded offset. */
-static bool dl_append_run_block(const dl_entry *e, const dl_block *b, uint32_t *v_first_out) {
+ * relative index inside the run preserves its recorded offset. Imported
+ * vertices resolve their slots from the materialised source vertex's batch
+ * matrix value. */
+static bool dl_append_run_block(const dl_entry *e, const dl_block *b, uint32_t run_vert_base,
+                                uint32_t run_entry_vert0, uint32_t run_batch_base,
+                                uint32_t *v_first_out) {
     frame_buf *fb = &s_buf[s_build];
     uint32_t gid;
 
@@ -120,24 +124,78 @@ static bool dl_append_run_block(const dl_entry *e, const dl_block *b, uint32_t *
         return false;
     }
     const uint32_t v0 = fb->frame.vert_count;
-    const uint32_t hi = (uint32_t)slot << 16;
     const uint32_t nverts = b->nverts, nidx = b->nidx;
-    if (s_capture_scene) {
-        const uint32_t *src = (const uint32_t *)(e->verts + b->first_vert);
-        const uint32_t *const src_end = src + nverts * 4u;
-        uint32_t *dst = (uint32_t *)&fb->verts[v0];
-        for (; src != src_end; src += 4, dst += 4) {
-            const uint32_t xy = src[0], z = src[1], rgba = src[2], st = src[3];
-            dst[0] = xy;
-            dst[1] = (z & 0xFFFFu) | hi;
-            dst[2] = rgba;
-            dst[3] = st;
+    const uint32_t imp_end = (uint32_t)b->first_import + b->nimports;
+    uint32_t prev_dest = 0;
+    bool have_prev = false;
+
+    for (uint32_t ii = b->first_import; ii < imp_end; ++ii) {
+        const dl_import *imp = &e->imports[ii];
+        if (imp->dest_vert >= nverts || (have_prev && imp->dest_vert <= prev_dest) ||
+            imp->source_vert < run_entry_vert0 || imp->source_seg >= b->batch_seq) {
+            return false;
+        }
+        prev_dest = imp->dest_vert;
+        have_prev = true;
+        const uint32_t src_rel = (uint32_t)imp->source_vert - run_entry_vert0;
+        if (src_rel > KJ_G3_MAX_VERTS) {
+            return false;
+        }
+        const uint32_t src_idx = run_vert_base + src_rel;
+        if (src_idx < run_vert_base || src_idx >= v0) {
+            return false;
+        }
+        if (s_capture_scene) {
+            const uint32_t sb_idx = run_batch_base + imp->source_seg;
+            if (sb_idx >= fb->frame.batch_count) {
+                return false;
+            }
+            const kj_g3_batch *sb = &fb->batches[sb_idx];
+            const uint32_t src_slot = fb->verts[src_idx].mtx;
+            if (sb->first_matrix == 0xFFFF || src_slot >= sb->matrix_count ||
+                (uint32_t)sb->first_matrix + src_slot >= fb->frame.matrix_count) {
+                return false;
+            }
         }
     }
-    if (e->exit.in_begin) {
-        uint16_t *gmtx = &fb->vert_gmtx[v0];
-        for (uint16_t *const gmtx_end = gmtx + nverts; gmtx != gmtx_end; ++gmtx) {
-            *gmtx = (uint16_t)gid;
+    if (s_capture_scene || e->exit.in_begin) {
+        uint32_t ii = b->first_import;
+        for (uint32_t off = 0; off < nverts; ++off) {
+            uint32_t v_slot = (uint32_t)slot;
+            uint16_t imp_gmtx = (uint16_t)gid;
+            bool is_import = false;
+            if (ii < imp_end && e->imports[ii].dest_vert == off) {
+                const dl_import *imp = &e->imports[ii++];
+                const uint32_t src_rel = (uint32_t)imp->source_vert - run_entry_vert0;
+                const uint32_t src_idx = run_vert_base + src_rel;
+                if (s_capture_scene) {
+                    const uint32_t sb_idx = run_batch_base + imp->source_seg;
+                    const kj_g3_batch *sb = &fb->batches[sb_idx];
+                    const uint32_t src_slot = fb->verts[src_idx].mtx;
+                    const kj_g3_matrix *m = &fb->matrices[sb->first_matrix + src_slot];
+                    const int islot = palette_slot_matrix(m);
+                    if (islot < 0) {
+                        return false;
+                    }
+                    v_slot = (uint32_t)islot;
+                }
+                imp_gmtx = fb->vert_gmtx[src_idx];
+                is_import = true;
+            }
+            if (s_capture_scene) {
+                const uint32_t *s = (const uint32_t *)(e->verts + b->first_vert + off);
+                uint32_t *d = (uint32_t *)&fb->verts[v0 + off];
+                d[0] = s[0];
+                d[1] = (s[1] & 0xFFFFu) | (v_slot << 16);
+                d[2] = s[2];
+                d[3] = s[3];
+            }
+            if (e->exit.in_begin) {
+                fb->vert_gmtx[v0 + off] = is_import ? imp_gmtx : (uint16_t)gid;
+            }
+        }
+        if (ii != imp_end) {
+            return false;
         }
     }
     const uint16_t *si = e->idx + b->first_idx;
@@ -303,29 +361,44 @@ static bool dl_run_culled(const dl_entry *e, const dl_block *first, int list_vis
 #endif
 
 /* Make room for a whole run before its first block: frame vertex, index and
- * matrix lists, and an open batch matching state with palette room for every
- * matrix the run can need. Returns true when the run must be dropped. */
+ * matrix lists, and per-segment batches with palette room for each segment's
+ * own matrices plus its imported matrices. Returns true when the run must be
+ * dropped. */
 static bool dl_run_drop(const dl_entry *e, const dl_block *first, uint32_t verts, uint32_t nidx) {
     frame_buf *fb = &s_buf[s_build];
-    const uint32_t matrices = first->run_matrices;
+    const uint32_t run_batches = first->run_batches != 0u ? first->run_batches : 1u;
+    const uint32_t total = first->run_palette != 0u ? first->run_palette : first->run_matrices;
+    const uint32_t first_need =
+        first->segment_need != 0u ? first->segment_need : first->run_matrices;
+    const uint32_t max_cap = s_color_gpu ? KJ_G3_LIT_PALETTE : KJ_G3_PALETTE;
+    const uint32_t b0 = (uint32_t)(first - e->blocks);
 
-    if (verts > KJ_G3_MAX_VERTS - fb->frame.vert_count ||
+    if (b0 >= e->nblocks || first->run_blocks > e->nblocks - b0 ||
+        verts > KJ_G3_MAX_VERTS - fb->frame.vert_count ||
         nidx > KJ_G3_MAX_INDICES - fb->frame.index_count ||
-        matrices > KJ_G3_MAX_MATRICES - fb->pool_count ||
-        matrices > KJ_G3_MAX_MATRICES - fb->frame.matrix_count) {
+        total > KJ_G3_MAX_MATRICES - fb->pool_count ||
+        total > KJ_G3_MAX_MATRICES - fb->frame.matrix_count || run_batches > KJ_G3_MAX_BATCHES ||
+        first->run_matrices > max_cap || first_need > max_cap) {
         return true;
     }
-    if (batch_matches_state()) {
-        const uint32_t cap = (s_batch->flags & KJ_G3_BATCH_LIT) ? KJ_G3_LIT_PALETTE : KJ_G3_PALETTE;
-        if (s_batch->matrix_count <= cap && matrices <= cap - s_batch->matrix_count) {
-            return false;
+    for (uint32_t i = 0; i < first->run_blocks; ++i) {
+        if (e->blocks[b0 + i].segment_need > max_cap) {
+            return true;
         }
     }
-    if (fb->frame.batch_count >= KJ_G3_MAX_BATCHES) {
+    bool reuse = false;
+    if (batch_matches_state()) {
+        const uint32_t cap = (s_batch->flags & KJ_G3_BATCH_LIT) ? KJ_G3_LIT_PALETTE : KJ_G3_PALETTE;
+        if (s_batch->matrix_count <= cap && first_need <= cap - s_batch->matrix_count) {
+            reuse = true;
+        }
+    }
+    const uint32_t new_batches = (reuse ? 0u : 1u) + (run_batches - 1u);
+    if (new_batches > KJ_G3_MAX_BATCHES - fb->frame.batch_count) {
         return true;
     }
-    if (matrices > (s_color_gpu ? KJ_G3_LIT_PALETTE : KJ_G3_PALETTE)) {
-        return true;
+    if (reuse) {
+        return false;
     }
     close_batch();
     if (!open_batch()) {
@@ -335,15 +408,18 @@ static bool dl_run_drop(const dl_entry *e, const dl_block *first, uint32_t verts
 }
 
 /* Replay a run of cross-referencing blocks as one unit. State events between
- * its blocks still execute; blocks append into the batch prepared above. */
+ * its blocks still execute; blocks append into the batch prepared above,
+ * rotating to a fresh batch when a block starts a new batch segment. */
 static uint32_t dl_replay_run(dl_entry *e, const uint32_t *words, uint32_t k, const dl_block *first,
                               bool regen, int list_vis, uint32_t *last_block_v0,
                               uint32_t *last_block_rel) {
+    frame_buf *fb = &s_buf[s_build];
     const uint32_t count = first->run_blocks;
     const uint32_t b0 = (uint32_t)(first - e->blocks);
     bool culled = false;
     bool drop = false;
     uint32_t j = k;
+    uint32_t run_batch_base = 0, run_vert_base = 0, cur_seq = 0;
 
 #ifdef KJ_G3_CULL
     culled = dl_run_culled(e, first, list_vis);
@@ -357,6 +433,10 @@ static uint32_t dl_replay_run(dl_entry *e, const uint32_t *words, uint32_t k, co
             nidx += e->blocks[b0 + i].nidx;
         }
         drop = dl_run_drop(e, first, verts, nidx);
+    }
+    if (!culled && !drop) {
+        run_batch_base = fb->frame.batch_count - 1u;
+        run_vert_base = fb->frame.vert_count;
     }
     uint32_t left = count;
     while (left > 0u && j < e->nevents) {
@@ -374,23 +454,39 @@ static uint32_t dl_replay_run(dl_entry *e, const uint32_t *words, uint32_t k, co
 #endif
 #endif
             } else if (drop) {
-                ++s_buf[s_build].frame.dropped_verts;
+                ++fb->frame.dropped_verts;
+            } else if (b->batch_seq < cur_seq) {
+                drop = true;
+                ++fb->frame.dropped_verts;
             } else {
-                uint32_t v0;
-                if (!dl_append_run_block(e, b, &v0)) {
-                    drop = true;
-                    ++s_buf[s_build].frame.dropped_verts;
-                } else {
-                    if (e->texgen_baked && regen) {
-                        dl_regen_block(e, b, v0);
+                while (cur_seq < b->batch_seq) {
+                    close_batch();
+                    if (!open_batch()) {
+                        drop = true;
+                        break;
                     }
+                    ++cur_seq;
+                }
+                if (drop) {
+                    ++fb->frame.dropped_verts;
+                } else {
+                    uint32_t v0;
+                    if (!dl_append_run_block(e, b, run_vert_base, first->first_vert, run_batch_base,
+                                             &v0)) {
+                        drop = true;
+                        ++fb->frame.dropped_verts;
+                    } else {
+                        if (e->texgen_baked && regen) {
+                            dl_regen_block(e, b, v0);
+                        }
 #ifndef HGSS_PROFILE_OFF
-                    ++s_work.block_appends;
-                    s_work.emitted_verts += b->nverts;
-                    s_work.emitted_indices += b->nidx;
+                        ++s_work.block_appends;
+                        s_work.emitted_verts += b->nverts;
+                        s_work.emitted_indices += b->nidx;
 #endif
-                    *last_block_v0 = v0;
-                    *last_block_rel = b->first_vert;
+                        *last_block_v0 = v0;
+                        *last_block_rel = b->first_vert;
+                    }
                 }
             }
         } else {
