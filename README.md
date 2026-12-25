@@ -30,6 +30,9 @@ The port describes its game in one place: it defines `kj_port`,
 `kj_port_classify_screen` and `kj_layouts_for`. See `src/runtime/kj_port.h`
 and `src/runtime/kj_layouts.h`.
 
+After an engine update, a port has to retrain its link order, or it quietly gets
+slower. See [Link order](docs/link-order.md).
+
 ## Licence
 
 GPL-3.0, except where a file says otherwise. `PROVENANCE.md` lists where the
