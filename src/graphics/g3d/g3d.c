@@ -49,6 +49,7 @@ static uint32_t s_join_verts_used, s_join_indices_used;
 static int s_last_tev;
 static C3D_Tex *s_last_tex;
 static uint32_t s_last_wrap;
+static uint32_t s_last_tex_epoch;
 static const kj_g3_matrix *s_last_pal;
 static uint32_t s_last_pal_count;
 static uint32_t s_last_pal_vp;
@@ -153,10 +154,18 @@ static void make_fixup(const kj_target *t, uint32_t vp, bool wbuffer, float f[4]
     const float b = 2.0f * w->scale / (float)w->surface_w;
 
     memset(f, 0, sizeof(float) * 16);
-    f[0][1] = a * vh / 2.0f;
-    f[0][3] = 1.0f - 2.0f * w->offset_y / (float)w->surface_h - a * (192.0f - y1 - vh / 2.0f);
-    f[1][0] = -b * vw / 2.0f;
-    f[1][3] = 1.0f - 2.0f * w->offset_x / (float)w->surface_w - b * (x1 + vw / 2.0f);
+    if (t->unrotated) {
+        /* Capture surface: DS x and y keep their axes (x right, y down). */
+        f[0][0] = b * vw / 2.0f;
+        f[0][3] = b * (w->offset_x + x1 + vw / 2.0f) - 1.0f;
+        f[1][1] = -a * vh / 2.0f;
+        f[1][3] = 1.0f - a * (w->offset_y + y1 + vh / 2.0f);
+    } else {
+        f[0][1] = a * vh / 2.0f;
+        f[0][3] = 1.0f - 2.0f * w->offset_y / (float)w->surface_h - a * (192.0f - y1 - vh / 2.0f);
+        f[1][0] = -b * vw / 2.0f;
+        f[1][3] = 1.0f - 2.0f * w->offset_x / (float)w->surface_w - b * (x1 + vw / 2.0f);
+    }
     if (wbuffer) {
         f[2][3] = -W_DEPTH_SCALE;
     } else {
@@ -398,6 +407,7 @@ static void apply_batch_state(const kj_g3_batch *b, bool translucent, uint32_t d
         s_draw_program = program;
         s_last_pal = NULL;
         s_last_tex = NULL;
+        s_last_tex_epoch = 0;
         s_last_lighting = NULL;
         s_shininess_valid = false;
     }
@@ -416,14 +426,17 @@ static void apply_batch_state(const kj_g3_batch *b, bool translucent, uint32_t d
         tex = kj_tex_get(b->tex_param, b->tex_pltt);
     }
     const uint32_t wrap = (b->tex_param >> 16) & 0xFu;
-    if (tex != NULL && (tex != s_last_tex || wrap != s_last_wrap)) {
+    const uint32_t tex_epoch = kj_gpu_tex_epoch();
+    if (tex != NULL &&
+        (tex != s_last_tex || wrap != s_last_wrap || tex_epoch != s_last_tex_epoch)) {
         C3D_TexSetWrap(tex, wrap_mode((b->tex_param >> 16) & 1u, (b->tex_param >> 18) & 1u),
                        wrap_mode((b->tex_param >> 17) & 1u, (b->tex_param >> 19) & 1u));
-        C3D_TexBind(0, tex);
+        kj_gpu_bind_texture_force(0, tex);
         C3D_FVUnifSet(GPU_VERTEX_SHADER, kj_gpu_uloc_3d_texscale(), 1.0f / (16.0f * tex->width),
                       -1.0f / (16.0f * tex->height), 0.0f, 1.0f);
         s_last_tex = tex;
         s_last_wrap = wrap;
+        s_last_tex_epoch = kj_gpu_tex_epoch();
     }
     const int tev = (int)((b->poly_attr >> 4) & 3u) | (tex != NULL ? 4 : 0);
     if (tev != s_last_tev) {
@@ -751,6 +764,7 @@ void kj_g3d_draw(const kj_target *target, bool wide, uint8_t stencil_flags, uint
     s_last_lighting = NULL;
     s_last_tev = -1;
     s_last_tex = NULL;
+    s_last_tex_epoch = 0;
     s_last_pal = NULL;
     s_last_cull = s_last_depth = s_last_blend = 0xFFFFFFFFu;
     s_shininess_valid = false;

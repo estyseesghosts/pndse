@@ -11,6 +11,7 @@
 typedef enum kj_program_id {
     KJ_PROGRAM_NONE,
     KJ_PROGRAM_2D,
+    KJ_PROGRAM_2D_CAP, /* unrotated 2D for display-capture surfaces */
     KJ_PROGRAM_3D,
     KJ_PROGRAM_3D_LIT
 } kj_program_id;
@@ -22,6 +23,12 @@ void kj_gpu_invalidate(void);
 
 void kj_gpu_use_program(kj_program_id id);
 void kj_gpu_bind_texture(int unit, C3D_Tex *tex);
+/* Rebind even when the unit already names `tex` (texture parameters such
+ * as wrap changed on the same texture between draws). */
+void kj_gpu_bind_texture_force(int unit, C3D_Tex *tex);
+/* Bumped whenever a bind or invalidate changes what unit 0 holds, so the 3D
+ * path can tell a shared texture was rebound with other parameters. */
+uint32_t kj_gpu_tex_epoch(void);
 
 /* 2D vertex: DS pixel position, atlas texel coordinates, colour. */
 typedef struct kj_v2d {

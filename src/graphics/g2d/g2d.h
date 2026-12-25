@@ -50,6 +50,13 @@ typedef struct kj_g2d_tile_rect {
 } kj_g2d_tile_rect;
 void kj_g2d_tiles(int screen, const kj_g2d_tile_rect *rects, int count);
 
+/* Fill the 256x192 backbuffer of capture target `target` from composed
+ * engine A (2D + 3D + OBJ, before master brightness) or from the 3D layer
+ * alone. `target` is an unrotated capture surface configured by capture.c;
+ * depth is cleared here and colour is cleared to the composed backdrop (or
+ * the 3D clear colour for 3D-only). */
+void kj_g2d_capture_source(const kj_frame_input *in, const kj_target *target, bool source_3d_only);
+
 /* Fill the top screen's 32-column side bands by stretching each text BG's
  * edge tiles, and run windows that reach a DS screen edge across those
  * bands. Off by default. Has no effect while a wide layout is active. */
@@ -58,6 +65,9 @@ void kj_g2d_set_edge_stretch(bool enabled);
 typedef struct kj_g2d_stats {
     uint32_t bg_quads, obj_quads, draws, spans;
     uint32_t unsupported_modes; /* modes drawn as nothing; must be zero in the corpus */
+    uint32_t capture_frames;    /* display captures executed */
+    uint32_t capture_stale;     /* capture results dropped after a CPU bank write */
+    uint32_t bitmap_uploads;    /* bitmap VRAM reads / palette recolours */
     uint32_t wide_windows;      /* window side rectangles over the wide columns */
     uint32_t layout_segments;   /* wide-layout segments drawn (issue #16) */
     uint32_t dropped_quads;
@@ -69,6 +79,12 @@ typedef struct kj_g2d_stats {
     uint32_t wide_key_map_bytes, wide_key_char_bytes, wide_key_pal_bytes;
     uint64_t wide_key_ticks;
 } kj_g2d_stats;
+
+/* Shared counters for modules outside g2d (capture runs, bitmap uploads). */
+void kj_g2d_note_unsupported(void);
+void kj_g2d_note_capture_frame(void);
+void kj_g2d_note_capture_stale(void);
+void kj_g2d_note_bitmap_upload(void);
 
 /* Start of a frame (after kj_atlas_begin_frame): pins retained layers. */
 void kj_g2d_begin_frame(void);

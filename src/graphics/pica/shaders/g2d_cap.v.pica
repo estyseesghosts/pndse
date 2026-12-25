@@ -1,0 +1,42 @@
+; g2d_cap.v.pica: 2D quads on an unrotated capture surface.
+; Positions are DS screen pixels (x right, y down), transformed to clip space
+; directly by xform = (a, b, c, d): clip.x = a*x + b, clip.y = c*y + d.
+; The capture render target is a landscape texture (not a rotated screen
+; target), so no axis swap or world rotation applies. Vertex colours and
+; texture coordinates have the same layout and 1/16-texel units as g2d.v.
+
+.fvec xform
+.fvec uvscale
+
+.constf consts(0.0, 1.0, -1.0, 0.5)
+.constf colscale(0.00392156862745, 0.00392156862745, 0.00392156862745, 0.00392156862745)
+.alias  zeros consts.xxxx
+.alias  ones  consts.yyyy
+
+.out outpos position
+.out outtc0 texcoord0
+.out outclr color
+
+.alias inpos v0
+.alias intc  v1
+.alias inclr v2
+
+.proc main
+    mov r0, inpos
+    mul r1.x, xform.xxxx, r0.xxxx
+    add r1.x, xform.yyyy, r1.xxxx
+    mul r1.y, xform.zzzz, r0.yyyy
+    add r1.y, xform.wwww, r1.yyyy
+    mov r1.z, consts.zzzz
+    mov r1.w, ones
+    mov outpos, r1
+
+    mul r2.xy, uvscale.xyyy, intc.xyyy
+    add r2.y, ones, r2.yyyy
+    mov r2.zw, zeros
+    mov outtc0, r2
+
+    mul r3, colscale, inclr
+    mov outclr, r3
+    end
+.end

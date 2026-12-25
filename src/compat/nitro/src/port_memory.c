@@ -112,5 +112,13 @@ unsigned char NitroPort_BgVram[0x80000] ALIGNED;
 unsigned char NitroPort_DbBgVram[0x20000] ALIGNED;
 unsigned char NitroPort_ObjVram[0x40000] ALIGNED;
 unsigned char NitroPort_DbObjVram[0x20000] ALIGNED;
+const unsigned char *NitroPort_VramBgView(int engine) {
+    return engine == 0 ? NitroPort_BgVram : NitroPort_DbBgVram;
+}
+
+const unsigned char *NitroPort_VramObjView(int engine) {
+    return engine == 0 ? NitroPort_ObjVram : NitroPort_DbObjVram;
+}
+
 /* 4 KB aligned: the texture loader stores LCDC addresses as 4 KB page numbers. */
 unsigned char NitroPort_LcdcVram[0xA4000] __attribute__((aligned(4096)));

@@ -143,6 +143,9 @@ def native_cases():
            ["src", "src/runtime"])
     native("kj_bytes_test",
            ["tests/native/kj_bytes_test.c", "src/runtime/kj_bytes.c"], ["src"])
+    native("capture_rules_test",
+           ["tests/native/capture_rules_test.c", "src/runtime/kj_capture_rules.c"],
+           ["src"])
     native("fog_test",
            ["tests/native/fog_test.c", "src/graphics/g3d/fog.c"], ["src"])
     native("gpu_commands_test",

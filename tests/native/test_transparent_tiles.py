@@ -43,7 +43,7 @@ void linearFree(void *p);
 """
 
 PARTS = [
-    G2D[G2D.index("typedef struct drawable"):G2D.index("} drawable;")] + "} drawable;\n",
+    "typedef kj_g2d_drawable drawable;\n",
     G2D[G2D.index("#define ART_KEY_START"):G2D.index("#define ART_REST")],
     G2D[G2D.index("static const int s_text_sizes"):G2D.index("static uint64_t s_logged_key")],
     function(G2D, "static uint64_t art_key_add("),

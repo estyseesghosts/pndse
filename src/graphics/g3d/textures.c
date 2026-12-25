@@ -15,6 +15,7 @@
 
 #include "diagnostics/log.h"
 #include "diagnostics/perf.h"
+#include "graphics/capture/capture.h"
 #include "runtime/kj_bytes.h"
 #include "runtime/kj_vram_watch.h"
 
@@ -61,6 +62,7 @@ static tex_entry s_cache[CACHE_ENTRIES];
 static uint32_t s_cache_bytes;
 static uint32_t s_frame = 1;
 static const uint8_t *s_tex_slot[4];
+static int8_t s_tex_bank[4]; /* bank index 0..3 mapped to each texture slot, or -1 */
 static const uint8_t *s_pal_slot[6];
 
 /* A format-5 block picks a palette address from its index word, so one
@@ -191,10 +193,12 @@ void kj_tex_begin_frame(const kj_frame_input *in) {
     ++s_frame;
     for (int s = 0; s < 4; ++s) {
         s_tex_slot[s] = NULL;
+        s_tex_bank[s] = -1;
     }
     for (int i = 0; i < 4; ++i) { /* A-D */
         if (b[i].enabled && b[i].mst == 3) {
             s_tex_slot[b[i].ofs & 3] = lcdc + b[i].lcdc_offset;
+            s_tex_bank[b[i].ofs & 3] = (int8_t)i;
         }
     }
     for (int s = 0; s < 6; ++s) {
@@ -684,6 +688,19 @@ C3D_Tex *kj_tex_get(uint32_t tex_param, uint32_t pltt_base) {
     desc d;
     if (!describe(tex_param, pltt_base, &d)) {
         return NULL;
+    }
+    /* Direct-colour textures whose source is a fresh display-capture result
+     * sample the GPU capture texture instead of the bank's CPU bytes. */
+    if (d.fmt == 7u && d.data_len != 0u) {
+        const unsigned slot = (d.addr >> 17) & 3u;
+        const uint32_t off = d.addr & 0x1FFFFu;
+        const int bank = s_tex_bank[slot];
+        if (bank >= 0 && bank < 4 && d.data_len <= 0x20000u - off) {
+            C3D_Tex *cap = kj_capture_texture((uint8_t)bank, off, true, (int)d.w, (int)d.h);
+            if (cap != NULL) {
+                return cap;
+            }
+        }
     }
     const uint32_t key = tex_param & 0x3FF0FFFFu; /* not repeat/flip/texgen bits */
     const uint32_t pkey = d.fmt == 7 ? 0 : pltt_base;

@@ -22,6 +22,17 @@
 #include SOURCE
 #include "nitro_port_gx3d.h"
 
+/* Display capture is not part of this fixture: no bank has a capture result. */
+C3D_Tex *kj_capture_texture(uint8_t bank, uint32_t base_ofs, bool direct_fmt, int consumer_width,
+                            int consumer_height) {
+    (void)bank;
+    (void)base_ofs;
+    (void)direct_fmt;
+    (void)consumer_width;
+    (void)consumer_height;
+    return NULL;
+}
+
 #ifndef HGSS_PROFILE_OFF
 /* The fixture does not link perf.c; the counters are plain storage here. */
 uint32_t kj_perf_counts[KJ_COUNT_COUNT];

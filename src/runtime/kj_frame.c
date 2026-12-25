@@ -21,6 +21,7 @@
 #include "kj_g3.h"
 #include "kj_g3_diag_internal.h"
 #include "kj_screen.h"
+#include "kj_capture_rules.h"
 
 #include <nitro.h>
 #include <nitro_port.h>
@@ -29,10 +30,6 @@
 extern unsigned char NitroPort_IoReg[];
 extern unsigned char NitroPort_Pltt[];
 extern unsigned char NitroPort_Oam[];
-extern unsigned char NitroPort_BgVram[];
-extern unsigned char NitroPort_DbBgVram[];
-extern unsigned char NitroPort_ObjVram[];
-extern unsigned char NitroPort_DbObjVram[];
 extern unsigned char NitroPort_LcdcVram[];
 
 void NitroPort_SoundPumpReplies(void);
@@ -70,6 +67,7 @@ static kj_ds_memory s_memory;
 static u32 s_vblanks;
 static u32 s_publishes;
 static u32 s_last_publish_vblank;
+static kj_capture_latch s_capture_latch;
 
 static const u32 BANK_LCDC_OFFSET[9] = {
     0x00000, 0x20000, 0x40000, 0x60000, 0x80000, 0x90000, 0x94000, 0x98000, 0xA0000,
@@ -88,10 +86,6 @@ const kj_ds_memory *kj_ds_get_memory(void) {
         s_memory.io_size = HW_IOREG_SIZE;
         s_memory.pltt = NitroPort_Pltt;
         s_memory.oam = NitroPort_Oam;
-        s_memory.bg_vram_a = NitroPort_BgVram;
-        s_memory.bg_vram_b = NitroPort_DbBgVram;
-        s_memory.obj_vram_a = NitroPort_ObjVram;
-        s_memory.obj_vram_b = NitroPort_DbObjVram;
         s_memory.lcdc_vram = NitroPort_LcdcVram;
     }
     return &s_memory;
@@ -132,6 +126,10 @@ static void publish(void) {
     in.mem = kj_ds_get_memory();
     s_memory.oam_wide_dx = NitroPort_WideObjOffsets();
     decode_banks(in.banks);
+    s_memory.bg_vram_a = NitroPort_VramBgView(0);
+    s_memory.bg_vram_b = NitroPort_VramBgView(1);
+    s_memory.obj_vram_a = NitroPort_VramObjView(0);
+    s_memory.obj_vram_b = NitroPort_VramObjView(1);
     in.lines.active = NitroPort_LineRegs.active != 0;
     in.lines.regs =
         in.lines.active ? (const uint8_t(*)[192][KJ_LINE_REG_BYTES])NitroPort_LineRegs.regs : NULL;
@@ -139,6 +137,22 @@ static void publish(void) {
     in.vblank_count = s_vblanks;
     in.game_frame = ++s_publishes;
     in.engine_a_on_top = NitroPort_EngineAOnTop() != FALSE;
+    /* DISPCAPCNT is armed for the next frame during this V-blank. Latch it
+     * and the destination bank's range now; the capture itself runs with the
+     * next publish's picture (kj_capture_rules.h). */
+    {
+        const u8 *cap = NitroPort_IoReg + 0x64;
+        const u32 raw =
+            (u32)cap[0] | ((u32)cap[1] << 8) | ((u32)cap[2] << 16) | ((u32)cap[3] << 24);
+        kj_capture_reg reg;
+        u32 dst_off = 0, dst_size = 0;
+
+        if (kj_capture_decode(raw, &reg)) {
+            dst_off = in.banks[reg.dst_bank].lcdc_offset;
+            dst_size = in.banks[reg.dst_bank].size;
+        }
+        kj_capture_latch_publish(&s_capture_latch, raw, dst_off, dst_size, &in.capture);
+    }
     kj_screen_snapshot(&in.screen);
     /* Resolved text operations since the last publish. The list is static on
      * the DS side and stays valid for this call only. */
@@ -147,7 +161,7 @@ static void publish(void) {
     kj_field_view_set_scene(in.screen.screen_id, in.screen.generation);
     s_last_publish_vblank = s_vblanks;
     kj_ctr_publish_frame(&in);
-    kj_g3_set_capture(kj_ctr_capture_next_frame());
+    kj_g3_set_capture(kj_ctr_capture_next_frame(kj_capture_latch_armed(&s_capture_latch)));
 }
 
 void NitroPort_VBlankWorkDone(void) {
@@ -158,6 +172,9 @@ void NitroPort_OnFrame(void) {
     const kj_input *input;
 
     ++s_vblanks;
+    /* Line 192 of the capture frame: the capture unit clears DISPCAPCNT's
+     * enable bit before the game's V-blank handler can read or re-arm it. */
+    kj_capture_vblank_clear(&s_capture_latch, (uint32_t *)(void *)(NitroPort_IoReg + 0x64));
     {
 #ifndef HGSS_PROFILE_OFF
         const u64 t0 = svcGetSystemTick();

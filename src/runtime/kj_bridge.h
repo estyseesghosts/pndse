@@ -256,16 +256,31 @@ typedef struct kj_screen_state {
     const kj_layout_row *rows[2]; /* immutable while generation holds */
 } kj_screen_state;
 
+/* Display capture to run with this publish (DISPCAPCNT armed in the previous
+ * V-blank): the latched register and destination bank descriptor at arming.
+ * `active` is 0 when no capture is due. The 3DS renderer executes it after
+ * drawing the screens and serves later direct-colour reads of the bank from
+ * the resulting GPU texture. */
+typedef struct kj_frame_capture {
+    uint8_t active;
+    uint8_t dst_bank; /* 0..3 = VRAM A..D */
+    uint8_t pad[2];
+    uint32_t reg;             /* latched DISPCAPCNT */
+    uint32_t dst_lcdc_offset; /* destination bank's LCDC-view offset */
+    uint32_t dst_size;        /* destination bank size in bytes */
+} kj_frame_capture;
+
 /* What the DS side hands the renderer at the frame boundary. */
 typedef struct kj_frame_input {
     const kj_ds_memory *mem;
     kj_vram_bank banks[9];
     kj_line_regs lines;
-    const kj_g3_frame *g3;  /* NULL if no new 3D scene was swapped */
-    uint32_t vblank_count;  /* DS V-blanks so far */
-    uint32_t game_frame;    /* publishes so far */
-    bool engine_a_on_top;   /* POWCNT1 bit 15 */
-    kj_screen_state screen; /* same generation as this frame's DS state */
+    const kj_g3_frame *g3;    /* NULL if no new 3D scene was swapped */
+    uint32_t vblank_count;    /* DS V-blanks so far */
+    uint32_t game_frame;      /* publishes so far */
+    bool engine_a_on_top;     /* POWCNT1 bit 15 */
+    kj_screen_state screen;   /* same generation as this frame's DS state */
+    kj_frame_capture capture; /* latched display capture for this frame */
 } kj_frame_input;
 
 /* DS side -> 3DS side, on the game thread. */
@@ -275,8 +290,10 @@ typedef struct kj_frame_input {
 void kj_ctr_publish_frame(const kj_frame_input *in);
 
 /* Decide the next picture before game/geometry work starts. False skips
- * capture and publication together, never the simulation or DS tests. */
-bool kj_ctr_capture_next_frame(void);
+ * capture and publication together, never the simulation or DS tests.
+ * `capture_armed`: a display capture is latched for that picture, which may
+ * never be skipped. */
+bool kj_ctr_capture_next_frame(bool capture_armed);
 
 /* Each emulated DS V-blank (the game's OS_Halt). Paces the game to the 3DS
  * display, reads input, services APT. Returns false when the app must

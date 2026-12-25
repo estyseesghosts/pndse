@@ -5,6 +5,7 @@
 #ifndef KJ_GRAPHICS_G2D_G2D_INTERNAL_H
 #define KJ_GRAPHICS_G2D_G2D_INTERNAL_H
 
+#include "runtime/kj_capture_rules.h"
 #include "graphics/g2d/g2d.h"
 #include "graphics/layout/layout.h"
 #include "runtime/kj_side_rules.h"
@@ -34,6 +35,9 @@ typedef struct kj_g2d_span {
     const kj_g2d_view *view;
     /* Edge-stretched side bands (top screen, no view, no wide layout). */
     bool edge_stretch;
+    /* Offscreen capture surface: unrotated projection, no wide layout or
+     * side bands, no master brightness (display capture runs before it). */
+    bool capture;
 } kj_g2d_span;
 
 /* A kj_g2d_run of quads: either in the frame arena (reserve a worst case, give the
@@ -249,6 +253,47 @@ uint32_t kj_g2d_side_quads(const kj_g2d_span *c, int bg, const kj_side_rule *rul
 /* Recolour the atlas tiles a retained layer's quads name. Their bytes, and
  * where their palettes live, must be as they were when the layer was built. */
 void kj_g2d_recolor(const uint16_t *slots, uint32_t count);
+
+/* One layer's prepared quads: retained buffer (base != NULL) or frame arena. */
+typedef struct kj_g2d_drawable {
+    const kj_v2d *base;
+    uint32_t first;
+    uint32_t count;
+} kj_g2d_drawable;
+
+#define KJ_G2D_ALL_LAYERS 0x1Fu
+
+typedef struct kj_g2d_prepared {
+    kj_g2d_drawable bg[4];
+    kj_g2d_drawable band[4]; /* wide-art bands (retained top-screen text BGs) */
+    kj_g2d_drawable edge[4]; /* edge-stretched side bands (text BGs) */
+    bool bg_ok[4];
+    bool bg_text[4];
+    C3D_Tex *bg_tex[4]; /* bitmap BG texture; NULL for text/affine/3D */
+    bool bg_wrap[4];
+    kj_g2d_drawable obj[9]; /* priority * 2 + semi; [8]: OBJ-window OBJs */
+    bool obj_ok;
+    bool all_reused;
+} kj_g2d_prepared;
+
+void kj_g2d_prepare_span(const kj_g2d_span *c, uint32_t layers, bool retain, kj_g2d_prepared *pr);
+void kj_g2d_draw_span(kj_g2d_span *c, const kj_g2d_prepared *pr, bool draw_3d, bool *drew_3d);
+
+/* DS VRAM display mode (DISPCNT mode 2): draw the bank's raw 256x192 bitmap. */
+void kj_g2d_vram_display_draw(kj_g2d_span *c, uint8_t bank);
+
+/* A bitmap BG's prepared draw: quads in the frame arena, the texture they
+ * sample, and whether the texture was uploaded or recoloured this frame. */
+typedef struct kj_g2d_bitmap_draw {
+    uint32_t first, count; /* arena quads */
+    C3D_Tex *tex;
+    bool wrap;
+    bool changed;
+    bool capture; /* tex is a capture result texture */
+} kj_g2d_bitmap_draw;
+
+bool kj_g2d_bitmap_bg(const kj_g2d_span *c, int bg, const kj_bitmap_bg_info *info,
+                      kj_g2d_bitmap_draw *out);
 
 /* Reset the per-engine palette snapshots. Called from kj_g2d_init. */
 void kj_g2d_layers_reset(void);

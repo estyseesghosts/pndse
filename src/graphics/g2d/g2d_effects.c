@@ -43,7 +43,16 @@ static void set_view_xform(const kj_target *t, const kj_g2d_view *v) {
 }
 
 void kj_g2d_set_span_xform(const kj_g2d_span *c) {
-    if (c->view != NULL) {
+    if (c->capture) {
+        /* Unrotated capture surface: DS pixels map 1:1 to capture texels
+         * (the viewport clips the screen region the capture size takes). */
+        const float w = (float)c->target->width;
+        const float h = (float)c->target->height;
+        C3D_FVUnifSet(GPU_VERTEX_SHADER, kj_gpu_uloc_2d_xform(), 2.0f / w, -1.0f, -2.0f / h, 1.0f);
+        C3D_FVUnifSet(GPU_VERTEX_SHADER, kj_gpu_uloc_2d_uvscale(),
+                      1.0f / (KJ_ATLAS_SIZE * KJ_ATLAS_UV_UNIT),
+                      -1.0f / (KJ_ATLAS_SIZE * KJ_ATLAS_UV_UNIT), 0.0f, 1.0f);
+    } else if (c->view != NULL) {
         set_view_xform(c->target, c->view);
     } else {
         kj_g2d_set_xform(c->target);

@@ -20,6 +20,8 @@
 /* Shader blobs assembled by the build (picasso + bin2s). */
 extern const u8 g2d_shbin[];
 extern const u32 g2d_shbin_size;
+extern const u8 g2d_cap_shbin[];
+extern const u32 g2d_cap_shbin_size;
 extern const u8 g3d_shbin[];
 extern const u32 g3d_shbin_size;
 extern const u8 g3d_lit_shbin[];
@@ -27,15 +29,17 @@ extern const u32 g3d_lit_shbin_size;
 
 #define ARENA_QUADS 16384u
 
-static DVLB_s *s_dvlb_2d, *s_dvlb_3d, *s_dvlb_lit;
-static shaderProgram_s s_prog_2d, s_prog_3d, s_prog_lit;
-static bool s_prog_2d_ready, s_prog_3d_ready, s_prog_lit_ready;
+static DVLB_s *s_dvlb_2d, *s_dvlb_cap, *s_dvlb_3d, *s_dvlb_lit;
+static shaderProgram_s s_prog_2d, s_prog_cap, s_prog_3d, s_prog_lit;
+static bool s_prog_2d_ready, s_prog_cap_ready, s_prog_3d_ready, s_prog_lit_ready;
 static kj_lit_uniforms s_lit;
 static int s_lit_palette, s_lit_texscale;
 static C3D_AttrInfo s_attr_2d, s_attr_3d;
 static kj_program_id s_program;
 static C3D_Tex *s_bound[3];
+static uint32_t s_tex_epoch;
 static int s_uloc_xform, s_uloc_uvscale, s_uloc_palette, s_uloc_texscale;
+static int s_uloc_cap_xform, s_uloc_cap_uvscale;
 
 static kj_v2d *s_arena;
 static const kj_v2d *s_bound_base;
@@ -44,9 +48,10 @@ static uint32_t s_arena_used, s_arena_dropped;
 
 bool kj_gpu_init(void) {
     s_dvlb_2d = DVLB_ParseFile((u32 *)g2d_shbin, g2d_shbin_size);
+    s_dvlb_cap = DVLB_ParseFile((u32 *)g2d_cap_shbin, g2d_cap_shbin_size);
     s_dvlb_3d = DVLB_ParseFile((u32 *)g3d_shbin, g3d_shbin_size);
     s_dvlb_lit = DVLB_ParseFile((u32 *)g3d_lit_shbin, g3d_lit_shbin_size);
-    if (s_dvlb_2d == NULL || s_dvlb_3d == NULL || s_dvlb_lit == NULL) {
+    if (s_dvlb_2d == NULL || s_dvlb_cap == NULL || s_dvlb_3d == NULL || s_dvlb_lit == NULL) {
         kj_log("[gpu] shader parse failed");
         goto fail;
     }
@@ -57,6 +62,12 @@ bool kj_gpu_init(void) {
         goto fail;
     }
     shaderProgramSetVsh(&s_prog_2d, &s_dvlb_2d->DVLE[0]);
+    s_prog_cap_ready = R_SUCCEEDED(shaderProgramInit(&s_prog_cap));
+    if (!s_prog_cap_ready) {
+        kj_log("[gpu] 2D capture shader program init failed");
+        goto fail;
+    }
+    shaderProgramSetVsh(&s_prog_cap, &s_dvlb_cap->DVLE[0]);
     s_prog_3d_ready = R_SUCCEEDED(shaderProgramInit(&s_prog_3d));
     if (!s_prog_3d_ready) {
         kj_log("[gpu] 3D shader program init failed");
@@ -83,6 +94,8 @@ bool kj_gpu_init(void) {
     s_lit.shininess = shaderInstanceGetUniformLocation(s_prog_lit.vertexShader, "shininess");
     s_uloc_xform = shaderInstanceGetUniformLocation(s_prog_2d.vertexShader, "xform");
     s_uloc_uvscale = shaderInstanceGetUniformLocation(s_prog_2d.vertexShader, "uvscale");
+    s_uloc_cap_xform = shaderInstanceGetUniformLocation(s_prog_cap.vertexShader, "xform");
+    s_uloc_cap_uvscale = shaderInstanceGetUniformLocation(s_prog_cap.vertexShader, "uvscale");
     s_uloc_palette = shaderInstanceGetUniformLocation(s_prog_3d.vertexShader, "palette");
     s_uloc_texscale = shaderInstanceGetUniformLocation(s_prog_3d.vertexShader, "texscale");
 
@@ -136,6 +149,10 @@ void kj_gpu_exit(void) {
         shaderProgramFree(&s_prog_2d);
         s_prog_2d_ready = false;
     }
+    if (s_prog_cap_ready) {
+        shaderProgramFree(&s_prog_cap);
+        s_prog_cap_ready = false;
+    }
     if (s_dvlb_lit != NULL) {
         DVLB_Free(s_dvlb_lit);
         s_dvlb_lit = NULL;
@@ -143,6 +160,10 @@ void kj_gpu_exit(void) {
     if (s_dvlb_3d != NULL) {
         DVLB_Free(s_dvlb_3d);
         s_dvlb_3d = NULL;
+    }
+    if (s_dvlb_cap != NULL) {
+        DVLB_Free(s_dvlb_cap);
+        s_dvlb_cap = NULL;
     }
     if (s_dvlb_2d != NULL) {
         DVLB_Free(s_dvlb_2d);
@@ -165,6 +186,7 @@ void kj_gpu_invalidate(void) {
     s_program = KJ_PROGRAM_NONE;
     s_bound_base = NULL;
     s_bound[0] = s_bound[1] = s_bound[2] = NULL;
+    ++s_tex_epoch;
 }
 
 void kj_gpu_use_program(kj_program_id id) {
@@ -172,8 +194,8 @@ void kj_gpu_use_program(kj_program_id id) {
         return;
     }
     s_program = id;
-    if (id == KJ_PROGRAM_2D) {
-        C3D_BindProgram(&s_prog_2d);
+    if (id == KJ_PROGRAM_2D || id == KJ_PROGRAM_2D_CAP) {
+        C3D_BindProgram(id == KJ_PROGRAM_2D_CAP ? &s_prog_cap : &s_prog_2d);
         C3D_SetAttrInfo(&s_attr_2d);
         C3D_BufInfo *bi = C3D_GetBufInfo();
         BufInfo_Init(bi);
@@ -191,7 +213,18 @@ void kj_gpu_bind_texture(int unit, C3D_Tex *tex) {
         return;
     }
     s_bound[unit] = tex;
+    ++s_tex_epoch;
     C3D_TexBind(unit, tex);
+}
+
+void kj_gpu_bind_texture_force(int unit, C3D_Tex *tex) {
+    s_bound[unit] = tex;
+    ++s_tex_epoch;
+    C3D_TexBind(unit, tex);
+}
+
+uint32_t kj_gpu_tex_epoch(void) {
+    return s_tex_epoch;
 }
 
 kj_v2d *kj_gpu_quads_alloc(uint32_t quads, uint32_t *first_quad) {
@@ -251,11 +284,11 @@ void kj_gpu_draw_quads(uint32_t first, uint32_t count) {
 }
 
 int kj_gpu_uloc_2d_xform(void) {
-    return s_uloc_xform;
+    return s_program == KJ_PROGRAM_2D_CAP ? s_uloc_cap_xform : s_uloc_xform;
 }
 
 int kj_gpu_uloc_2d_uvscale(void) {
-    return s_uloc_uvscale;
+    return s_program == KJ_PROGRAM_2D_CAP ? s_uloc_cap_uvscale : s_uloc_uvscale;
 }
 
 int kj_gpu_uloc_3d_palette(void) {

@@ -31,6 +31,7 @@
 #include "graphics/g2d/g2d_internal.h"
 
 #include "app/script.h"
+#include "graphics/g2d/bitmap.h"
 #include "diagnostics/log.h"
 #include "diagnostics/perf.h"
 #include "graphics/g2d/wideart.h"
@@ -55,7 +56,28 @@
 
 kj_g2d_stats kj_g2d_counters;
 
+void kj_g2d_note_unsupported(void) {
+#ifndef HGSS_PROFILE_OFF
+    ++kj_g2d_counters.unsupported_modes;
+#endif
+}
+
+void kj_g2d_note_capture_frame(void) {
+    ++kj_g2d_counters.capture_frames;
+}
+
+void kj_g2d_note_capture_stale(void) {
+    ++kj_g2d_counters.capture_stale;
+}
+
+void kj_g2d_note_bitmap_upload(void) {
+    ++kj_g2d_counters.bitmap_uploads;
+}
+
 static bool s_edge_stretch;
+/* The bitmap texture each BG sampled last frame: a changed pointer (a new
+ * upload or a capture ping-pong) must not let the screen memo skip a redraw. */
+static const C3D_Tex *s_bmp_last[2][4];
 
 void kj_g2d_set_edge_stretch(bool enabled) {
     s_edge_stretch = enabled;
@@ -74,11 +96,7 @@ void kj_g2d_set_edge_stretch(bool enabled) {
  * kj_g3d_draw; regions that cannot occur are left to `active`. */
 
 /* Draw quads of one layer in every window region where it is enabled. */
-typedef struct drawable {
-    const kj_v2d *base; /* NULL: frame arena at `first` */
-    uint32_t first;
-    uint32_t count;
-} drawable;
+typedef kj_g2d_drawable drawable;
 
 static void draw_quads(const drawable *d) {
     if (d->base != NULL) {
@@ -508,8 +526,8 @@ static const kj_side_rule *side_rule(const kj_g2d_span *c, int bg, kj_g2d_layer_
     uint32_t count = 0;
     const kj_side_rule *rules = kj_side_rules(&count);
 
-    if (count == 0 || c->nrows != 0 || c->screen != KJ_SCREEN_TOP || c->view != NULL ||
-        (kj_script_debug() & KJ_DEBUG_NO_WIDEART) != 0) {
+    if (count == 0 || c->capture || c->nrows != 0 || c->screen != KJ_SCREEN_TOP ||
+        c->view != NULL || (kj_script_debug() & KJ_DEBUG_NO_WIDEART) != 0) {
         return NULL;
     }
     if (!lc->art.known) {
@@ -567,7 +585,7 @@ static bool text_bg_retained(const kj_g2d_span *c, int bg, drawable *out, drawab
     const bool tiles_known = art_tiles_same(lc, key, same_tiles);
     lc->art.known = tiles_known;
     lc->band_count = 0;
-    if (c->screen == KJ_SCREEN_TOP && c->view == NULL &&
+    if (!c->capture && c->screen == KJ_SCREEN_TOP && c->view == NULL &&
         !(kj_script_debug() & KJ_DEBUG_NO_WIDEART) &&
         (kj_wideart_count() > 0 || (kj_script_debug() & KJ_DEBUG_ART_KEYS))) {
         kj_g2d_band_alloc(lc); /* retained module owns the allocation */
@@ -704,18 +722,8 @@ void kj_g2d_begin_frame(void) {
 
 /* --------------------------------------------------------------- spans */
 
-typedef struct prepared {
-    drawable bg[4];
-    drawable band[4]; /* wide-art bands (retained top-screen text BGs) */
-    drawable edge[4]; /* edge-stretched side bands (text BGs) */
-    bool bg_ok[4];
-    bool bg_text[4];
-    drawable obj[9]; /* priority * 2 + semi; [8]: OBJ-window OBJs */
-    bool obj_ok;
-    bool all_reused;
-} prepared;
-
-#define ALL_LAYERS 0x1Fu
+typedef kj_g2d_prepared prepared;
+#define ALL_LAYERS KJ_G2D_ALL_LAYERS
 
 /* Edge bands for a span that is not retained: built in the frame arena. */
 static void prepare_edge(const kj_g2d_span *c, int bg, drawable *edge) {
@@ -768,13 +776,40 @@ static void prepare_span(const kj_g2d_span *c, uint32_t layers, bool retain, pre
             unsupported = bg >= 2;
             break;
         }
-        if (ext16 && (r16(c->regs, 0x08 + 2 * bg) & 0x80)) {
-            unsupported = true; /* bitmap BG (256-colour / direct) */
-        }
         if (unsupported) {
 #ifndef HGSS_PROFILE_OFF
             ++kj_g2d_counters.unsupported_modes;
 #endif
+            continue;
+        }
+        if (ext16 && (r16(c->regs, 0x08 + 2 * bg) & 0x80)) {
+            /* Bitmap BG: one affine-textured quad, uploaded only on change. */
+            kj_bitmap_bg_info info;
+            kj_g2d_bitmap_draw bd;
+
+            kj_bitmap_bg_decode(r16(c->regs, 0x08 + 2 * bg), bgmode, bg, c->engine, c->bg_vram_size,
+                                &info);
+            if (!info.supported || !kj_g2d_bitmap_bg(c, bg, &info, &bd)) {
+#ifndef HGSS_PROFILE_OFF
+                ++kj_g2d_counters.unsupported_modes;
+#endif
+                continue;
+            }
+            pr->bg_text[bg] = false;
+            pr->bg_ok[bg] = true;
+            pr->bg[bg].base = NULL;
+            pr->bg[bg].first = bd.first;
+            pr->bg[bg].count = bd.count;
+            pr->bg_tex[bg] = bd.tex;
+            pr->bg_wrap[bg] = bd.wrap;
+            if (bd.changed || s_bmp_last[c->engine][bg] != bd.tex) {
+                ++kj_g2d_rebuilt_layers;
+            }
+            s_bmp_last[c->engine][bg] = bd.tex;
+#ifndef HGSS_PROFILE_OFF
+            kj_g2d_counters.bg_quads += pr->bg[bg].count;
+#endif
+            kj_perf_count(KJ_COUNT_QUADS, pr->bg[bg].count);
             continue;
         }
         pr->bg_text[bg] = !affine && !ext16;
@@ -974,8 +1009,26 @@ static bool view_rows(const kj_g2d_view *v, int y0, int y1, int *top, int *botto
     return *top < *bottom;
 }
 
+/* Bind a bitmap BG's texture with its own wrap mode and texel size. */
+static void bind_bitmap_layer(const kj_g2d_span *c, int bg, const prepared *pr) {
+    C3D_Tex *tex = pr->bg_tex[bg];
+
+    if (tex == NULL) {
+        return;
+    }
+    (void)c;
+    const GPU_TEXTURE_WRAP_PARAM wrap = pr->bg_wrap[bg] ? GPU_REPEAT : GPU_CLAMP_TO_BORDER;
+    C3D_TexSetWrap(tex, wrap, wrap);
+    kj_gpu_bind_texture_force(0, tex);
+    C3D_FVUnifSet(GPU_VERTEX_SHADER, kj_gpu_uloc_2d_uvscale(), 1.0f / ((float)tex->width * 16.0f),
+                  -1.0f / ((float)tex->height * 16.0f), 0.0f, 1.0f);
+}
+
 static void restore_2d_state(const kj_g2d_span *c, int sx0) {
-    if (c->view != NULL) {
+    if (c->capture) {
+        /* The capture viewport clips the drawn region; no screen scissor. */
+        kj_gpu_scissor_off();
+    } else if (c->view != NULL) {
         int top, bottom;
         /* Spans with no rows are skipped before they are drawn. */
         if (view_rows(c->view, c->y0, c->y1, &top, &bottom)) {
@@ -989,7 +1042,7 @@ static void restore_2d_state(const kj_g2d_span *c, int sx0) {
         kj_gpu_scissor(c->target->width, sx0, (int)(c->y0 * c->target->scale),
                        sx0 + (int)(256 * c->target->scale), (int)(c->y1 * c->target->scale));
     }
-    kj_gpu_use_program(KJ_PROGRAM_2D);
+    kj_gpu_use_program(c->capture ? KJ_PROGRAM_2D_CAP : KJ_PROGRAM_2D);
     kj_g2d_set_span_xform(c);
     kj_gpu_bind_texture(0, kj_atlas_texture());
     kj_gpu_tev_texture_modulate();
@@ -1075,7 +1128,8 @@ static void draw_span(kj_g2d_span *c, const prepared *pr, bool draw_3d, bool *dr
                     const bool t2 = (f.bldcnt >> 8) & 1;
                     const bool t1 = f.bldcnt & 1;
                     const bool world_2x =
-                        c->view == NULL && c->screen == KJ_SCREEN_TOP && kj_offscreen_ready() &&
+                        !c->capture && c->view == NULL && c->screen == KJ_SCREEN_TOP &&
+                        kj_offscreen_ready() &&
                         kj_field_view_current()->effective_mode == KJ_FIELD_VIEW_2X;
                     if (world_2x) {
                         kj_offscreen_begin_world(0);
@@ -1093,7 +1147,8 @@ static void draw_span(kj_g2d_span *c, const prepared *pr, bool draw_3d, bool *dr
                     const uint8_t stencil = (uint8_t)((t2 ? 1 : 0) | (t1 && f.mode >= 2 ? 2 : 0));
                     const uint8_t won = kj_g2d_bg0_window_on(&f);
                     const uint8_t wactive = f.windows ? f.active : 0;
-                    kj_g3d_draw(&shifted, c->screen == KJ_SCREEN_TOP, stencil, won, wactive);
+                    kj_g3d_draw(&shifted, c->screen == KJ_SCREEN_TOP && !c->capture, stencil, won,
+                                wactive);
                     if (world_2x) {
                         kj_offscreen_end_world(c->target->rt);
                     }
@@ -1116,15 +1171,24 @@ static void draw_span(kj_g2d_span *c, const prepared *pr, bool draw_3d, bool *dr
             if (c->nrows && pr->bg_text[bg]) {
                 draw_layer_wide(c, &f, bg, &pr->bg[bg]);
             } else if (c->nrows) {
-                /* Affine BGs keep the DS's 256 columns (no layout rule
-                 * maps them yet: counted, drawn unchanged). */
+                /* Affine and bitmap BGs keep the DS's 256 columns (no
+                 * layout rule maps them yet: drawn unchanged). */
                 kj_gpu_scissor(c->target->width, kj_g2d_phys_x(c->target, 0),
                                kj_g2d_phys_y(c->target, c->y0), kj_g2d_phys_x(c->target, 256),
                                kj_g2d_phys_y(c->target, c->y1));
+                if (pr->bg_tex[bg] != NULL) {
+                    bind_bitmap_layer(c, bg, pr);
+                }
                 draw_layer(&f, bg, &pr->bg[bg], false);
                 restore_2d_state(c, sx0);
             } else {
+                if (pr->bg_tex[bg] != NULL) {
+                    bind_bitmap_layer(c, bg, pr);
+                }
                 draw_layer(&f, bg, &pr->bg[bg], false);
+                if (pr->bg_tex[bg] != NULL) {
+                    restore_2d_state(c, sx0);
+                }
             }
             if (pr->edge[bg].count != 0) {
                 kj_gpu_scissor(c->target->width, kj_g2d_phys_x(c->target, KJ_LAYOUT_LEFT),
@@ -1165,6 +1229,16 @@ static uint32_t ds_to_rgba(uint16_t c) {
     const uint32_t r = c & 31u, g = (c >> 5) & 31u, b = (c >> 10) & 31u;
     return ((r << 3) | (r >> 2)) << 24 | ((g << 3) | (g >> 2)) << 16 | ((b << 3) | (b >> 2)) << 8 |
            0xFFu;
+}
+
+/* The capture pass draws through these. The bodies keep the names that the
+ * ports' link orders list. */
+void kj_g2d_prepare_span(const kj_g2d_span *c, uint32_t layers, bool retain, prepared *pr) {
+    prepare_span(c, layers, retain, pr);
+}
+
+void kj_g2d_draw_span(kj_g2d_span *c, const prepared *pr, bool draw_3d, bool *drew_3d) {
+    draw_span(c, pr, draw_3d, drew_3d);
 }
 
 static void screen_draw(int screen, int engine, const kj_frame_input *in, const kj_g2d_view *view) {
@@ -1249,9 +1323,23 @@ static void screen_draw(int screen, int engine, const kj_frame_input *in, const 
         kj_perf_add(KJ_PERF_G2D, kj_perf_now() - t0);
         return;
     }
+    if (display_mode == 2 && engine == 0) {
+        kj_vram_display_info vi;
+        kj_vram_display_decode(dispcnt, engine, &vi);
+        if (vi.vram_display) {
+            c.regs = io;
+            c.dispcnt = dispcnt;
+            c.y0 = 0;
+            c.y1 = 192;
+            kj_g2d_vram_display_draw(&c, vi.bank);
+            memo->drawn = false;
+            kj_perf_add(KJ_PERF_G2D, kj_perf_now() - t0);
+            return;
+        }
+    }
     if (display_mode != 1) {
 #ifndef HGSS_PROFILE_OFF
-        ++kj_g2d_counters.unsupported_modes; /* VRAM / main-memory display: tracked blocker */
+        ++kj_g2d_counters.unsupported_modes; /* main-memory display: tracked blocker */
 #endif
         if (view == NULL) {
             C3D_RenderTargetClear(target->rt, C3D_CLEAR_ALL, 0x000000FFu, 0);
@@ -1356,6 +1444,7 @@ void kj_screen_draw_view(int screen, int engine, const kj_frame_input *in,
 
 bool kj_g2d_init(void) {
     kj_g2d_layers_reset();
+    memset(s_bmp_last, 0, sizeof(s_bmp_last));
     if (!kj_gpu_init()) {
         return false;
     }
@@ -1380,8 +1469,10 @@ void kj_g2d_exit(void) {
         kj_g2d_layer_cache_reset(&kj_g2d_obj_cache[e]);
     }
     memset(kj_g2d_memo, 0, sizeof(kj_g2d_memo));
+    memset(s_bmp_last, 0, sizeof(s_bmp_last));
     kj_g2d_skipped_screens = kj_g2d_reused_layers = kj_g2d_rebuilt_layers = 0;
     kj_g2d_char_bytes_compared = 0;
+    kj_bitmap_exit();
     kj_atlas_exit();
     kj_gpu_exit();
 }

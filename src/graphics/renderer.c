@@ -23,6 +23,9 @@
 #include "diagnostics/dump.h"
 #include "diagnostics/log.h"
 #include "diagnostics/perf.h"
+#include "graphics/capture/capture.h"
+#include "runtime/kj_capture_rules.h"
+#include "graphics/g2d/bitmap.h"
 #include "graphics/g2d/g2d.h"
 #include "graphics/g3d/g3d.h"
 #include "graphics/g3d/textures.h"
@@ -90,22 +93,21 @@ static uint32_t s_held_presents; /* waited for the previous picture to be shown 
 static bool s_skipped_last; /* the previous publish skipped its picture */
 static bool s_skip_capture; /* committed before this picture's game work */
 
-/* A frame of the game is two V-blanks, so at 4x only every other one can be
- * shown without waiting for the screen. */
-static bool fast_forward_skips(void) {
-    return kj_speed_now() > 2u && !s_skipped_last;
-}
-
-bool kj_ctr_capture_next_frame(void) {
+bool kj_ctr_capture_next_frame(bool capture_armed) {
     /* Coffeepot frame-pacing.md: skip building an unstarted picture, keep
-     * the tick, never twice in a row. Scripts require every captured frame. */
-    s_skip_capture = (kj_pacing_behind() >= 2u && !s_skipped_last && !kj_script_active()) ||
-                     fast_forward_skips();
+     * the tick, never twice in a row. Scripts require every captured frame.
+     * An armed display capture is never skipped (kj_capture_rules.h). */
+    bool skip = kj_capture_skip_picture(capture_armed, kj_pacing_behind(), s_skipped_last,
+                                        kj_script_active(), kj_speed_now());
 #ifdef KJ_TEST_SKIP_CAPTURE
-    /* Alternating dry ticks for scripted producer correctness QA. */
-    s_skip_capture = !s_skipped_last;
+    /* Alternating dry ticks for scripted producer correctness QA; a capture
+     * frame still runs. */
+    if (!capture_armed) {
+        skip = !s_skipped_last;
+    }
 #endif
-    return !s_skip_capture;
+    s_skip_capture = skip;
+    return !skip;
 }
 
 /* GPU-side time per 600 pictures (coffeepot performance.md, "Per-operation
@@ -163,6 +165,9 @@ bool kj_renderer_init(void) {
         goto fail;
     }
     s_g3d_ready = true;
+    if (!kj_capture_init()) {
+        goto fail;
+    }
 #ifndef HGSS_PROFILE_OFF
     s_perflog_on =
         R_SUCCEEDED(GSPGPU_SetPerfLogMode(true)) && R_SUCCEEDED(GSPGPU_GetPerfLog(&s_perflog_prev));
@@ -193,6 +198,7 @@ void kj_renderer_exit(void) {
         kj_g3d_exit();
         s_g3d_ready = false;
     }
+    kj_capture_exit();
     if (s_g2d_ready) {
         kj_g2d_exit();
         s_g2d_ready = false;
@@ -247,6 +253,8 @@ static void renderer_complete_previous_queue(void) {
 static void renderer_prepare_frame(const present_frame *f) {
     kj_gpu_quads_reset();
     kj_atlas_begin_frame();
+    kj_bitmap_begin_frame();
+    kj_capture_begin_frame(f->in);
     kj_g2d_begin_frame();
     kj_g3d_set_frame(f->in->g3);
     /* Derive the top screen's world projection from the authoritative field
@@ -296,6 +304,10 @@ static void renderer_draw_screens(const present_frame *f) {
     if (kj_port.draw_lower_screen == NULL || !kj_port.draw_lower_screen(f->in, f->top_engine ^ 1)) {
         kj_screen_draw(KJ_SCREEN_BOTTOM, f->top_engine ^ 1, f->in);
     }
+    /* The capture runs after both screens are drawn, so a VRAM-display
+     * screen shows the previous capture (the front texture) while the new
+     * picture is rendered into the bank's other texture. */
+    kj_capture_run(f->in);
 }
 
 static void renderer_record_submission(const present_frame *f) {

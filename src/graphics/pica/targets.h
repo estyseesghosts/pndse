@@ -20,6 +20,10 @@ typedef struct kj_target {
     /* World projection. Authoritative for 3D geometry drawn into this target;
      * task 3 separates it from the physical display and interface mappings. */
     kj_world_view world;
+    /* Offscreen capture surface: landscape texture, x right and y down (no
+     * screen rotation; g2d uses KJ_PROGRAM_2D_CAP and g3d's fixup skips the
+     * axis swap). Set only on capture targets, never on a screen target. */
+    bool unrotated;
 } kj_target;
 
 bool kj_targets_init(void);
