@@ -43,7 +43,7 @@ static void dl_verify(const dl_entry *e, const frame_buf *fb, bool regen) {
             for (uint32_t i = 0; i < bl->nidx; ++i) {
                 const uint32_t live =
                     fb->indices[s_rec.i0 + bl->first_idx + i] - (s_rec.v0 + bl->first_vert);
-                if (live != e->idx[bl->first_idx + i]) {
+                if ((uint16_t)live != e->idx[bl->first_idx + i]) {
                     why = "indices";
                     at = bk;
                     break;

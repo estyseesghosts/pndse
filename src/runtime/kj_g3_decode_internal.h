@@ -252,6 +252,9 @@ static inline __attribute__((always_inline)) void hot_command(unsigned op, const
     execute(op, p);
     return;
 vertex:
+    if (s_rec.active) {
+        rec_primitive_vertex();
+    }
     if (!fast_vertex()) {
         submit_vertex();
     }

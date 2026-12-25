@@ -338,6 +338,9 @@ static void fifo_words_impl(const uint32_t *words, size_t count) {
     s_rec.ntexsrc = 0;
     s_rec.texgen_bad = false;
     s_rec.texgen_pending = false;
+    s_rec.entry_clipver = s_clip_version;
+    s_rec.local_copy = false;
+    s_rec.palette_need = rec_palette_need(words, count);
     s_rec.active = true;
     s_rec.base = words;
     s_rec.v0 = fb->frame.vert_count;
@@ -362,6 +365,9 @@ static void fifo_words_impl(const uint32_t *words, size_t count) {
     s_bake_lighting = false;
 #endif
     rec_close_block();
+    if (!s_rec.bad) {
+        rec_finalize_runs();
+    }
     s_rec.active = false;
 
     if (fb->frame.dropped_verts + fb->frame.dropped_batches + fb->frame.unsupported != drops0 ||

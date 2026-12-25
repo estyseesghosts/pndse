@@ -35,8 +35,10 @@
  * identical entry state (every input vertex data reads). A list whose
  * vertex data depends on matrices (lit normals, normal/vertex texgen) and
  * that changes matrices itself is never recorded, nor is anything that
- * swaps buffers, straddles a call boundary, or shares vertices between
- * blocks (skinned strips).
+ * swaps buffers, straddles a call boundary, or copies vertices through a
+ * batch change. Blocks that share vertices along a strip are grouped into a
+ * run and replayed into one batch with palette room for every matrix the run
+ * can use.
  */
 
 /* Entry types, slot constants, and the storage contract live in the private
@@ -85,6 +87,167 @@ static void note_block_reject(unsigned reason) {
 #endif
 }
 
+static uint16_t rec_run_root(uint16_t block) {
+    uint16_t root = block;
+    while (s_rec.run_parent[root] != root) {
+        root = s_rec.run_parent[root];
+    }
+    while (s_rec.run_parent[block] != block) {
+        const uint16_t next = s_rec.run_parent[block];
+        s_rec.run_parent[block] = root;
+        block = next;
+    }
+    return root;
+}
+
+/* The recorded block whose vertex range contains list-relative `rel`. */
+static int rec_block_for_vertex(uint32_t rel) {
+    uint32_t lo = 0, hi = s_rec.nblocks;
+
+    while (lo < hi) {
+        const uint32_t mid = (lo + hi) / 2u;
+        const dl_block *b = &s_rec.blocks[mid];
+        if (b->first_vert + b->nverts <= rel) {
+            lo = mid + 1u;
+        } else {
+            hi = mid;
+        }
+    }
+    if (lo < s_rec.nblocks) {
+        const dl_block *b = &s_rec.blocks[lo];
+        if (rel >= b->first_vert && rel < b->first_vert + b->nverts) {
+            return (int)lo;
+        }
+    }
+    return -1;
+}
+
+/* Recording only: how many palette slots a primitive group can need. A
+ * list whose state changes between vertices of an open primitive can have
+ * connected strips that span blocks, so its groups must start with room for
+ * up to ten matrices; other lists return 0 and are untouched. */
+static uint32_t rec_palette_need(const uint32_t *words, size_t count) {
+    size_t i = 0;
+    bool in_begin = false, seen_vertex = false, risky = false;
+    uint32_t cur = 0, need = 0;
+
+    while (i < count) {
+        uint32_t cmds = words[i++];
+        for (unsigned k = 0; k < 4; ++k, cmds >>= 8) {
+            const unsigned op = cmds & 0xFFu;
+            const size_t params = s_param_count[op];
+            if (params > count - i) {
+                return 0;
+            }
+            i += params;
+            if (op == 0) {
+                continue;
+            }
+            if (op == 0x40) {
+                in_begin = true;
+                seen_vertex = false;
+                cur = 1u;
+            } else if (op == 0x41) {
+                if (in_begin && cur > need) {
+                    need = cur;
+                }
+                in_begin = false;
+                seen_vertex = false;
+            } else if (op >= 0x20 && op <= 0x28) {
+                if (in_begin) {
+                    seen_vertex = true;
+                }
+            } else if (in_begin) {
+                if (seen_vertex) {
+                    risky = true;
+                }
+                if (op >= 0x10 && op <= 0x1C && cur < 10u) {
+                    ++cur;
+                }
+            }
+        }
+    }
+    if (in_begin && cur > need) {
+        need = cur;
+    }
+    return risky ? need : 0u;
+}
+
+/* Validate each run once after decoding: every block shares one batch, and
+ * the run fits the palette of that batch. Two stack slots holding the same
+ * matrix now may differ in a later picture, so they count separately. So does
+ * the pre-list clip from every restored stack slot, because a
+ * slot cached before the list can make them share an id now yet split when
+ * replayed in another frame position. */
+static void rec_finalize_runs(void) {
+    frame_buf *fb = &s_buf[s_build];
+
+    for (uint32_t b = 0; b < s_rec.nblocks; ++b) {
+        dl_block *bl = &s_rec.blocks[b];
+        if (s_rec.run_parent[b] != b) {
+            bl->run_blocks = 0;
+            bl->run_matrices = 0;
+            continue;
+        }
+        const uint32_t end = s_rec.run_end[b];
+        const uint32_t len = end - b + 1u;
+        if (len == 1u) {
+            bl->run_blocks = 1;
+            bl->run_matrices = 1;
+            continue;
+        }
+        const uint32_t batch = s_rec.block_batch[b];
+        const uint32_t cap =
+            (fb->batches[batch].flags & KJ_G3_BATCH_LIT) ? KJ_G3_LIT_PALETTE : KJ_G3_PALETTE;
+        uint16_t gids[KJ_G3_PALETTE + 1u];
+        uint8_t slots[KJ_G3_PALETTE + 1u];
+        uint8_t seen[KJ_G3_PALETTE + 1u];
+        uint32_t ndist = 0;
+
+        for (uint32_t i = b; i <= end; ++i) {
+            if (s_rec.block_batch[i] != batch) {
+                note_block_reject(0);
+                return;
+            }
+            const uint16_t mtx = s_rec.block_mtx[i];
+            const uint16_t gid = mtx & 0x7fffu;
+            const uint8_t flag = (mtx & 0x8000u) != 0u ? 1u : 2u;
+            uint32_t j = 0;
+            while (j < ndist && (gids[j] != gid || slots[j] != s_rec.block_slot[i])) {
+                ++j;
+            }
+            if (j < ndist) {
+                seen[j] |= flag;
+            } else {
+                if (ndist >= KJ_G3_PALETTE + 1u) {
+                    note_block_reject(1);
+                    return;
+                }
+                gids[ndist] = gid;
+                slots[ndist] = s_rec.block_slot[i];
+                seen[ndist] = flag;
+                ++ndist;
+                if (ndist > cap) {
+                    note_block_reject(1);
+                    return;
+                }
+            }
+        }
+        uint32_t need = ndist;
+        for (uint32_t j = 0; j < ndist; ++j) {
+            if (seen[j] == 3u) {
+                ++need;
+            }
+        }
+        if (need > cap) {
+            note_block_reject(1);
+            return;
+        }
+        bl->run_blocks = (uint16_t)len;
+        bl->run_matrices = (uint16_t)need;
+    }
+}
+
 /* Close the vertex block in progress (if it produced anything). */
 static void rec_close_block(void) {
     frame_buf *fb = &s_buf[s_build];
@@ -94,38 +257,77 @@ static void rec_close_block(void) {
         return;
     }
     const uint32_t opened = fb->frame.batch_count - s_rec.block_b0;
-    if (opened > 1u ||
-        (opened == 1u && fb->batches[fb->frame.batch_count - 1].first_index != s_rec.block_i0) ||
-        s_rec.nevents >= DL_MAX_EVENTS || s_rec.nblocks >= DL_MAX_EVENTS) {
+    const bool batches_changed =
+        opened > 1u ||
+        (opened == 1u && fb->batches[fb->frame.batch_count - 1u].first_index != s_rec.block_i0);
+    if (batches_changed || s_rec.nevents >= DL_MAX_EVENTS || s_rec.nblocks >= DL_MAX_EVENTS) {
         note_block_reject(0); /* batches changed inside the block, or too many events */
     }
+    if (s_rec.local_copy) {
+        note_block_reject(1); /* copied vertices carry another block's matrix */
+    }
+    uint32_t earliest = UINT32_MAX;
     for (uint32_t i = s_rec.block_i0; i < i1 && !s_rec.bad; ++i) {
-        if (fb->indices[i] < s_rec.block_v0) {
-            note_block_reject(1); /* shares vertices with an earlier block */
+        const uint32_t abs = fb->indices[i];
+        if (abs < s_rec.v0) {
+            note_block_reject(1); /* shares vertices with a previous list/frame */
+        } else if (abs < s_rec.block_v0) {
+            const int bi = rec_block_for_vertex(abs - s_rec.v0);
+            if (bi < 0) {
+                note_block_reject(1);
+            } else if ((uint32_t)bi < earliest) {
+                earliest = (uint32_t)bi;
+            }
         }
     }
+    if (!s_rec.bad && (v1 <= s_rec.block_v0 || fb->frame.batch_count == 0u)) {
+        note_block_reject(1);
+    }
     if (!s_rec.bad) {
-        dl_block *b = &s_rec.blocks[s_rec.nblocks];
-        b->first_vert = s_rec.block_v0 - s_rec.v0;
-        b->nverts = v1 - s_rec.block_v0;
-        b->first_idx = s_rec.block_i0 - s_rec.i0;
-        b->nidx = i1 - s_rec.block_i0;
+        const uint32_t b = s_rec.nblocks;
+        const uint32_t batch = opened == 1u ? s_rec.block_b0 : fb->frame.batch_count - 1u;
+        dl_block *bl = &s_rec.blocks[b];
+        bl->first_vert = s_rec.block_v0 - s_rec.v0;
+        bl->nverts = v1 - s_rec.block_v0;
+        bl->first_idx = s_rec.block_i0 - s_rec.i0;
+        bl->nidx = i1 - s_rec.block_i0;
+        bl->run_blocks = 0;
+        bl->run_matrices = 0;
         for (unsigned c = 0; c < 3; ++c) {
-            b->lo[c] = INT16_MAX;
-            b->hi[c] = INT16_MIN;
+            bl->lo[c] = INT16_MAX;
+            bl->hi[c] = INT16_MIN;
         }
         for (uint32_t v = s_rec.block_v0; v < v1; ++v) {
             const int16_t *pos = &fb->verts[v].x;
             for (unsigned c = 0; c < 3; ++c) {
-                if (pos[c] < b->lo[c]) {
-                    b->lo[c] = pos[c];
+                if (pos[c] < bl->lo[c]) {
+                    bl->lo[c] = pos[c];
                 }
-                if (pos[c] > b->hi[c]) {
-                    b->hi[c] = pos[c];
+                if (pos[c] > bl->hi[c]) {
+                    bl->hi[c] = pos[c];
                 }
             }
         }
-        s_rec.events[s_rec.nevents++] = DL_EV_BLOCK | s_rec.nblocks++;
+        const uint32_t gid = fb->vert_gmtx[s_rec.block_v0];
+        s_rec.block_batch[b] = (uint16_t)batch;
+        s_rec.block_mtx[b] = (uint16_t)gid | (s_clip_version == s_rec.entry_clipver ? 0x8000u : 0u);
+        s_rec.block_slot[b] = s_pos_slot == NO_SLOT ? 0xFFu : (uint8_t)s_pos_slot;
+        s_rec.run_parent[b] = (uint16_t)b;
+        s_rec.run_end[b] = (uint16_t)b;
+        if (earliest != UINT32_MAX) {
+            const uint32_t start = rec_run_root((uint16_t)earliest);
+            uint32_t r = (uint32_t)s_rec.run_end[start] + 1u;
+            while (r < b) {
+                const uint32_t end = s_rec.run_end[r];
+                s_rec.run_parent[r] = (uint16_t)start;
+                s_rec.run_end[start] = (uint16_t)end;
+                r = end + 1u;
+            }
+            s_rec.run_parent[b] = (uint16_t)start;
+            s_rec.run_end[start] = (uint16_t)b;
+        }
+        s_rec.events[s_rec.nevents++] = DL_EV_BLOCK | b;
+        ++s_rec.nblocks;
     }
 }
 

@@ -24,6 +24,14 @@ typedef struct dl_rec {
     int32_t texsrc[KJ_G3_MAX_VERTS][6];    /* per-vertex texgen source, raw, mode */
     uint32_t ntexsrc;
     bool texgen_bad, texgen_pending;
+    uint32_t entry_clipver;
+    bool local_copy;
+    uint32_t palette_need;
+    uint16_t block_batch[DL_MAX_EVENTS];
+    uint16_t block_mtx[DL_MAX_EVENTS]; /* clip gid; bit 15: block at entry clip */
+    uint8_t block_slot[DL_MAX_EVENTS]; /* stack slot the matrix came from, 0xFF: none */
+    uint16_t run_parent[DL_MAX_EVENTS];
+    uint16_t run_end[DL_MAX_EVENTS];
 } dl_rec;
 
 static dl_rec s_rec;
@@ -352,6 +360,29 @@ static void close_batch(void) {
     s_slot_gid = UINT32_MAX;
 }
 
+/* Recording only: a connected strip touches at most 10 matrices, so start a
+ * primitive group with room for them instead of making the live path copy
+ * vertices into a new batch mid-strip. Ordinary drawing is untouched. */
+static void rec_primitive_start(void) {
+    if (!s_rec.active || s_rec.palette_need == 0 || s_batch == NULL || !s_batch_ok) {
+        return;
+    }
+    const uint32_t cap = (s_batch->flags & KJ_G3_BATCH_LIT) ? KJ_G3_LIT_PALETTE : KJ_G3_PALETTE;
+    if (s_batch->matrix_count > cap || cap - s_batch->matrix_count < s_rec.palette_need) {
+        close_batch();
+    }
+}
+
+static void rec_primitive_vertex(void) {
+    if (!s_rec.active || s_rec.palette_need == 0 || s_batch == NULL || !s_batch_ok) {
+        return;
+    }
+    const uint32_t group = s_primitive == 0 ? 3u : s_primitive == 1 ? 4u : 0u;
+    if (group != 0u && s_prim_count % group == 0u) {
+        rec_primitive_start();
+    }
+}
+
 static bool open_batch(void) {
     frame_buf *fb = build();
     if (s_color_gpu) {
@@ -464,6 +495,9 @@ static bool local_vertex(uint32_t v, uint32_t *out) {
     const int slot = palette_slot(fb->vert_gmtx[v]);
     if (slot < 0) {
         return false;
+    }
+    if (s_rec.active && fb->vert_gmtx[v] != s_cur_gmtx) {
+        s_rec.local_copy = true;
     }
     const uint32_t n = fb->frame.vert_count++;
     if (s_capture_scene) {

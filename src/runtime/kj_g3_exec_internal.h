@@ -128,6 +128,9 @@ static void set_color_word(uint32_t v) {
 }
 
 static void begin_primitive_word(uint32_t v) {
+    if (s_rec.active) {
+        rec_primitive_start();
+    }
     if (s_attr != s_attr_pending) {
         if ((s_attr ^ s_attr_pending) & 0xFu) {
             normals_changed(); /* light enables: all shade() reads of attr */

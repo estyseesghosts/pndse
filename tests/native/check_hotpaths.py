@@ -344,6 +344,17 @@ def check_bones(log, build):
     log.append(f"PASS restored matrices: {counts['cached']}")
 
 
+def check_local_copy(log, build):
+    counts = {}
+    for variant, mode in [('cached', []), ('verify', ['-DKJ_DL_VERIFY']),
+                          ('uncached', ['-DKJ_DL_NO_CACHE'])]:
+        exe = program(log, build, 'g3_local_copy_test.exe', build.common, G3,
+                      'g3_local_copy_test', [OFF, *mode])
+        counts[variant] = output(log, exe)
+    assert len(set(counts.values())) == 1, ('local copy replay differs between modes', counts)
+    log.append(f"PASS local copy rejection: {counts['cached']}")
+
+
 def compare_texgen(log, build):
     texgen = {}
     for variant, mode in [('cached', [OFF]), ('profile', []),
@@ -372,7 +383,8 @@ COMPARISONS = (
     ('dl_dependencies', compare_dependencies), ('dl_key', check_dl_key),
     ('capture', compare_capture), ('lit plans', compare_plans),
     ('GPU lighting', compare_lighting), ('cull', compare_cull),
-    ('pure state lists', compare_state), ('direct box tests', compare_box), ('restored matrices', check_bones),
+    ('pure state lists', compare_state), ('direct box tests', compare_box),
+    ('restored matrices', check_bones), ('local copy rejection', check_local_copy),
     ('texgen', compare_texgen), ('perf', check_perf),
 )
 

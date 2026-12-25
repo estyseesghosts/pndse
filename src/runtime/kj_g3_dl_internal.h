@@ -53,6 +53,8 @@ typedef struct dl_block {
     uint32_t first_vert, nverts; /* into the entry's vertex array */
     uint32_t first_idx, nidx;    /* relative to the block's first vertex */
     int16_t lo[3], hi[3];        /* object-space bounds of its vertices */
+    uint16_t run_blocks;         /* consecutive blocks in this run (>1: first block) */
+    uint16_t run_matrices;       /* palette entries the run can need */
 } dl_block;
 
 /* Pure state-list snapshot groups (see dl_state_replay). */

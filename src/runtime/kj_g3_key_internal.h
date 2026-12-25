@@ -287,10 +287,31 @@ static void dl_capture_exit(dl_exit *x, uint32_t v0) {
     x->prim_count = s_prim_count;
     x->strip_parity = s_strip_parity;
     x->prim_valid = true;
-    for (int i = 0; i < 4; ++i) {
-        x->prim_rel[i] = s_prim_verts[i] - v0;
-        if (x->in_begin && s_prim_verts[i] < v0) {
-            x->prim_valid = false;
+    unsigned need = 0;
+    if (s_in_begin) {
+        switch (s_primitive) {
+        case 0:
+            need = s_prim_count % 3u;
+            break;
+        case 1:
+            need = s_prim_count % 4u;
+            break;
+        case 2:
+            need = s_prim_count < 2u ? s_prim_count : 2u;
+            break;
+        default:
+            need = s_prim_count < 3u ? s_prim_count : 3u;
+            break;
+        }
+    }
+    for (unsigned i = 0; i < 4; ++i) {
+        if (i < need) {
+            x->prim_rel[i] = s_prim_verts[i] - v0;
+            if (s_prim_verts[i] < v0) {
+                x->prim_valid = false;
+            }
+        } else {
+            x->prim_rel[i] = 0;
         }
     }
 }

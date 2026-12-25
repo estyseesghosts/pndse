@@ -105,6 +105,54 @@ static bool dl_append_block(const dl_entry *e, const dl_block *b, bool regen,
     return true;
 }
 
+/* Append one block of a run: the run already opened a matching batch with
+ * palette room, and its blocks are never moved by vertex reuse, so every
+ * relative index inside the run preserves its recorded offset. */
+static bool dl_append_run_block(const dl_entry *e, const dl_block *b, uint32_t *v_first_out) {
+    frame_buf *fb = &s_buf[s_build];
+    uint32_t gid;
+
+    if (!current_gmtx(&gid) || !batch_matches_state()) {
+        return false;
+    }
+    const int slot = cached_slot(gid);
+    if (slot < 0) {
+        return false;
+    }
+    const uint32_t v0 = fb->frame.vert_count;
+    const uint32_t hi = (uint32_t)slot << 16;
+    const uint32_t nverts = b->nverts, nidx = b->nidx;
+    if (s_capture_scene) {
+        const uint32_t *src = (const uint32_t *)(e->verts + b->first_vert);
+        const uint32_t *const src_end = src + nverts * 4u;
+        uint32_t *dst = (uint32_t *)&fb->verts[v0];
+        for (; src != src_end; src += 4, dst += 4) {
+            const uint32_t xy = src[0], z = src[1], rgba = src[2], st = src[3];
+            dst[0] = xy;
+            dst[1] = (z & 0xFFFFu) | hi;
+            dst[2] = rgba;
+            dst[3] = st;
+        }
+    }
+    if (e->exit.in_begin) {
+        uint16_t *gmtx = &fb->vert_gmtx[v0];
+        for (uint16_t *const gmtx_end = gmtx + nverts; gmtx != gmtx_end; ++gmtx) {
+            *gmtx = (uint16_t)gid;
+        }
+    }
+    const uint16_t *si = e->idx + b->first_idx;
+    const uint16_t *const si_end = si + nidx;
+    uint16_t *ix = fb->indices + fb->frame.index_count;
+    while (si != si_end) {
+        *ix++ = (uint16_t)(*si++ + v0);
+    }
+    fb->frame.vert_count = v0 + nverts;
+    fb->frame.index_count += nidx;
+    s_batch->index_count += nidx;
+    *v_first_out = v0;
+    return true;
+}
+
 #if !defined(KJ_G3_NO_CULL)
 #define KJ_G3_CULL
 #endif
@@ -192,6 +240,166 @@ static int replay_visibility(const int16_t lo[3], const int16_t hi[3]) {
 #define replay_visibility box_visibility
 #endif
 #endif
+
+/* Regenerate a baked block's texcoords under the current texture matrix:
+ * baked vertices carry record-time texcoords, which go stale when only the
+ * matrix changed. Sources and the raw texcoord in effect at record time were
+ * captured per vertex, so regeneration is exact. */
+static void dl_regen_block(const dl_entry *e, const dl_block *b, uint32_t v0) {
+    uint32_t *w = (uint32_t *)&s_buf[s_build].verts[v0];
+
+    for (uint32_t i = 0; i < b->nverts; ++i) {
+        const int32_t *src = e->texsrc[b->first_vert + i];
+
+        if (src[5] == 0) {
+            w[i * 4u + 3u] = (uint16_t)src[0] | ((uint32_t)(uint16_t)src[1] << 16);
+        } else if (src[5] == 1) {
+            texgen(src, 1);
+            w[i * 4u + 3u] = (uint16_t)s_texcoord[0] | ((uint32_t)(uint16_t)s_texcoord[1] << 16);
+        } else {
+            /* Modes 2/3 bake texcoord from the source plus the raw texcoord
+             * in effect at record time; replay must use that stored raw. */
+            int32_t tc[2];
+
+            for (unsigned j = 0; j < 2; ++j) {
+                const int64_t v = (int64_t)src[0] * s_tex.m[0][j] +
+                                  (int64_t)src[1] * s_tex.m[1][j] + (int64_t)src[2] * s_tex.m[2][j];
+
+                tc[j] = saturate16((v >> 20) + src[3 + j]);
+            }
+            w[i * 4u + 3u] = (uint16_t)tc[0] | ((uint32_t)(uint16_t)tc[1] << 16);
+        }
+    }
+}
+
+#ifdef KJ_G3_CULL
+/* A run is kept or culled as a whole. Fixed-clip lists share one matrix, so
+ * every block can be tested before the run starts; other runs need matrices
+ * that their later state events have not restored yet and are never culled
+ * one block at a time. */
+static bool dl_run_culled(const dl_entry *e, const dl_block *first, int list_vis) {
+    const uint32_t b0 = (uint32_t)(first - e->blocks);
+    const uint32_t count = first->run_blocks;
+
+    if (list_vis == 1) {
+        return false;
+    }
+    if (e->exit.in_begin && b0 + count == e->nblocks) {
+        return false;
+    }
+    if (!e->fixed_clip) {
+        return false;
+    }
+    if (list_vis < 0) {
+        return true;
+    }
+    for (uint32_t i = 0; i < count; ++i) {
+        if (replay_visibility(e->blocks[b0 + i].lo, e->blocks[b0 + i].hi) >= 0) {
+            return false;
+        }
+    }
+    return true;
+}
+#endif
+
+/* Make room for a whole run before its first block: frame vertex, index and
+ * matrix lists, and an open batch matching state with palette room for every
+ * matrix the run can need. Returns true when the run must be dropped. */
+static bool dl_run_drop(const dl_entry *e, const dl_block *first, uint32_t verts, uint32_t nidx) {
+    frame_buf *fb = &s_buf[s_build];
+    const uint32_t matrices = first->run_matrices;
+
+    if (verts > KJ_G3_MAX_VERTS - fb->frame.vert_count ||
+        nidx > KJ_G3_MAX_INDICES - fb->frame.index_count ||
+        matrices > KJ_G3_MAX_MATRICES - fb->pool_count ||
+        matrices > KJ_G3_MAX_MATRICES - fb->frame.matrix_count) {
+        return true;
+    }
+    if (batch_matches_state()) {
+        const uint32_t cap = (s_batch->flags & KJ_G3_BATCH_LIT) ? KJ_G3_LIT_PALETTE : KJ_G3_PALETTE;
+        if (s_batch->matrix_count <= cap && matrices <= cap - s_batch->matrix_count) {
+            return false;
+        }
+    }
+    if (fb->frame.batch_count >= KJ_G3_MAX_BATCHES) {
+        return true;
+    }
+    if (matrices > (s_color_gpu ? KJ_G3_LIT_PALETTE : KJ_G3_PALETTE)) {
+        return true;
+    }
+    close_batch();
+    if (!open_batch()) {
+        return true;
+    }
+    return false;
+}
+
+/* Replay a run of cross-referencing blocks as one unit. State events between
+ * its blocks still execute; blocks append into the batch prepared above. */
+static uint32_t dl_replay_run(dl_entry *e, const uint32_t *words, uint32_t k, const dl_block *first,
+                              bool regen, int list_vis, uint32_t *last_block_v0,
+                              uint32_t *last_block_rel) {
+    const uint32_t count = first->run_blocks;
+    const uint32_t b0 = (uint32_t)(first - e->blocks);
+    bool culled = false;
+    bool drop = false;
+    uint32_t j = k;
+
+#ifdef KJ_G3_CULL
+    culled = dl_run_culled(e, first, list_vis);
+#else
+    (void)list_vis;
+#endif
+    if (!culled) {
+        uint32_t verts = 0, nidx = 0;
+        for (uint32_t i = 0; i < count; ++i) {
+            verts += e->blocks[b0 + i].nverts;
+            nidx += e->blocks[b0 + i].nidx;
+        }
+        drop = dl_run_drop(e, first, verts, nidx);
+    }
+    uint32_t left = count;
+    while (left > 0u && j < e->nevents) {
+        const uint32_t ev = e->events[j++];
+        if (ev & DL_EV_BLOCK) {
+            --left;
+            const dl_block *b = &e->blocks[ev & ~DL_EV_BLOCK];
+            if (culled) {
+#ifdef KJ_G3_CULL
+#ifndef HGSS_PROFILE_OFF
+                ++s_cull_blocks;
+                s_cull_verts += b->nverts;
+                s_cull_tris += b->nidx / 3u;
+                ++s_work.block_cull_skips;
+#endif
+#endif
+            } else if (drop) {
+                ++s_buf[s_build].frame.dropped_verts;
+            } else {
+                uint32_t v0;
+                if (!dl_append_run_block(e, b, &v0)) {
+                    drop = true;
+                    ++s_buf[s_build].frame.dropped_verts;
+                } else {
+                    if (e->texgen_baked && regen) {
+                        dl_regen_block(e, b, v0);
+                    }
+#ifndef HGSS_PROFILE_OFF
+                    ++s_work.block_appends;
+                    s_work.emitted_verts += b->nverts;
+                    s_work.emitted_indices += b->nidx;
+#endif
+                    *last_block_v0 = v0;
+                    *last_block_rel = b->first_vert;
+                }
+            }
+        } else {
+            const uint32_t off = ev & 0xFFFFFu;
+            replay_exec(ev >> 20, words + off);
+        }
+    }
+    return j - 1u;
+}
 
 /* State prefix snapshots (see dl_state_replay for the state-only case):
  * the leading state run of a mixed list restores through the same capture
@@ -294,11 +502,12 @@ static bool dl_cull_snap_mask(const dl_entry *e, const uint32_t *words, uint32_t
 static void dl_replay_impl(dl_entry *e, const uint32_t *words, bool regen) {
     uint32_t list_v0 = s_buf[s_build].frame.vert_count;
     uint32_t last_block_v0 = list_v0, last_block_rel = 0;
+    int list_vis = 0;
 #ifdef KJ_G3_CULL
     /* Discarded scenes keep their unculled counts (nothing is drawn). A
      * list without matrix commands is classified once: wholly outside
      * skips every block, wholly inside tests none. */
-    int list_vis = 1;
+    list_vis = 1;
     if (s_capture_scene && e->nblocks != 0) {
         list_vis = e->fixed_clip ? replay_visibility(e->lo, e->hi) : 0;
     }
@@ -396,6 +605,10 @@ static void dl_replay_impl(dl_entry *e, const uint32_t *words, bool regen) {
         const uint32_t ev = e->events[k];
         if (ev & DL_EV_BLOCK) {
             const dl_block *b = &e->blocks[ev & ~DL_EV_BLOCK];
+            if (b->run_blocks > 1u) {
+                k = dl_replay_run(e, words, k, b, regen, list_vis, &last_block_v0, &last_block_rel);
+                continue;
+            }
             uint32_t v0;
 #ifdef KJ_G3_CULL
             /* An open primitive at the list's end continues from the last
@@ -417,43 +630,7 @@ static void dl_replay_impl(dl_entry *e, const uint32_t *words, bool regen) {
                 continue;
             }
             if (e->texgen_baked && regen) {
-                /* Regenerate texcoords under the current texture matrix:
-                 * baked vertices carry record-time texcoords, which go
-                 * stale when only the matrix changed (the replay hit
-                 * condition guarantees nothing else did). Sources and the
-                 * raw texcoord in effect at record time were captured per
-                 * vertex, so regeneration is exact. On a full hit (regen
-                 * false, classified by dl_key_hit_regen) the baked
-                 * texcoords are already correct and this loop is skipped;
-                 * the gate stays after the append-success check above, and
-                 * the exit restore below stays unconditional either way. */
-                uint32_t *w = (uint32_t *)&s_buf[s_build].verts[v0];
-
-                for (uint32_t i = 0; i < b->nverts; ++i) {
-                    const int32_t *src = e->texsrc[b->first_vert + i];
-
-                    if (src[5] == 0) {
-                        w[i * 4u + 3u] = (uint16_t)src[0] | ((uint32_t)(uint16_t)src[1] << 16);
-                    } else if (src[5] == 1) {
-                        texgen(src, 1);
-                        w[i * 4u + 3u] =
-                            (uint16_t)s_texcoord[0] | ((uint32_t)(uint16_t)s_texcoord[1] << 16);
-                    } else {
-                        /* Modes 2/3 bake texcoord from the source plus the
-                         * raw texcoord in effect at record time; replay
-                         * must use that stored raw, not the live one. */
-                        int32_t tc[2];
-
-                        for (unsigned j = 0; j < 2; ++j) {
-                            const int64_t v = (int64_t)src[0] * s_tex.m[0][j] +
-                                              (int64_t)src[1] * s_tex.m[1][j] +
-                                              (int64_t)src[2] * s_tex.m[2][j];
-
-                            tc[j] = saturate16((v >> 20) + src[3 + j]);
-                        }
-                        w[i * 4u + 3u] = (uint16_t)tc[0] | ((uint32_t)(uint16_t)tc[1] << 16);
-                    }
-                }
+                dl_regen_block(e, b, v0);
             }
 #ifndef HGSS_PROFILE_OFF
             ++s_work.block_appends;
