@@ -1,8 +1,8 @@
 /* A strip that overflows the palette mid-primitive makes the live path copy
- * earlier strip vertices into the new batch with their own matrices. A block
- * containing such copies cannot be replayed with one matrix slot: the
- * recording must reject it and decode live. Every drawn vertex must carry
- * the matrix in force where it was sent. */
+ * earlier strip vertices into the new batch with their own matrices. The
+ * recording keeps those copies as cross-batch imports and replays the run
+ * across two batch segments. Every drawn vertex must carry the matrix in
+ * force where it was sent. */
 #include <assert.h>
 #include <stdarg.h>
 #include <stdio.h>
@@ -27,6 +27,10 @@ void NitroPort_Log(const char *fmt, ...) {
 static uint32_t s_words[512];
 static size_t s_len;
 static unsigned s_checked;
+
+#define LC_STORE 32u
+#define LC_STRIP 17u
+#define LC_TRIS 30u
 
 static void lc_word(uint32_t op, const uint32_t *p, unsigned np) {
     s_words[s_len++] = op;
@@ -65,11 +69,10 @@ static void lc_build(void) {
     }
     lc_op1(0x41, 0);
     lc_op1(0x40, 2);
-    lc_op1(0x14, 15);
-    lc_vtx(-64, -32);
-    lc_vtx(0, -32);
-    lc_op1(0x14, 16);
-    lc_vtx(64, -32);
+    for (unsigned t = 0; t < LC_STRIP; ++t) {
+        lc_op1(0x14, 15u + t);
+        lc_vtx((int16_t)((int)t * 16 - 128), -32);
+    }
     lc_op1(0x41, 0);
 }
 
@@ -93,20 +96,35 @@ static bool lc_frame_is(const kj_g3_matrix *got, const kj_g3_mtx *want) {
     return true;
 }
 
+static void lc_want_tri(unsigned tri, unsigned want[3]) {
+    if (tri < 15u) {
+        want[0] = want[1] = want[2] = tri;
+        return;
+    }
+    const unsigned k = 2u + (tri - 15u);
+    const unsigned tag = 15u + k;
+    if ((k & 1u) == 0u) {
+        want[0] = tag - 2u;
+        want[1] = tag - 1u;
+        want[2] = tag;
+    } else {
+        want[0] = tag - 1u;
+        want[1] = tag - 2u;
+        want[2] = tag;
+    }
+}
+
 static void lc_check(const kj_g3_frame *f, const kj_g3_mtx *mats) {
     unsigned tri = 0;
 
     assert(f != NULL && f->dropped_verts == 0);
     for (uint32_t b = 0; b < f->batch_count; ++b) {
         const kj_g3_batch *batch = &f->batches[b];
+        assert(batch->index_count % 3u == 0u);
         for (uint32_t i = 0; i + 2 < batch->index_count; i += 3) {
             unsigned want[3];
-            if (tri < 15u) {
-                want[0] = want[1] = want[2] = tri;
-            } else {
-                want[0] = want[1] = 15u;
-                want[2] = 16u;
-            }
+            assert(tri < LC_TRIS);
+            lc_want_tri(tri, want);
             for (unsigned k = 0; k < 3; ++k) {
                 const kj_g3_vertex *v = &f->verts[f->indices[batch->first_index + i + k]];
                 assert(v->mtx < batch->matrix_count);
@@ -117,7 +135,7 @@ static void lc_check(const kj_g3_frame *f, const kj_g3_mtx *mats) {
             ++tri;
         }
     }
-    assert(tri == 16u);
+    assert(tri == LC_TRIS);
     s_checked += tri;
 }
 
@@ -138,9 +156,9 @@ int main(void) {
     lc_send1(0x40, 0);
     lc_send1(0x41, 0);
     for (unsigned pic = 0; pic < LC_PICS; ++pic) {
-        kj_g3_mtx mats[17];
+        kj_g3_mtx mats[LC_STORE];
         lc_send1(0x10, 2);
-        for (unsigned slot = 0; slot < 17; ++slot) {
+        for (unsigned slot = 0; slot < LC_STORE; ++slot) {
             lc_matrix(slot, pic, &mats[slot]);
             uint32_t words[16];
             for (unsigned i = 0; i < 16; ++i) {
@@ -155,6 +173,33 @@ int main(void) {
         lc_send1(0x50, 0);
         lc_check(kj_g3_take_frame(), mats);
     }
+#if defined(KJ_DL_CACHE) && !defined(KJ_DL_NO_CACHE)
+    const dl_entry *e = dl_slot(s_words, (uint32_t)s_len);
+    assert(e != NULL && e->recorded && !e->never);
+#ifdef DL_MAX_IMPORTS
+    assert(e->nimports > 0);
+    {
+        unsigned runs = 0, with_imports = 0, multi_batch = 0;
+        for (uint32_t b = 0; b < e->nblocks; ++b) {
+            const dl_block *bl = &e->blocks[b];
+            if (bl->run_blocks <= 1u) {
+                continue;
+            }
+            ++runs;
+            assert(bl->run_batches >= 2);
+            if (bl->run_batches >= 2) {
+                ++multi_batch;
+            }
+            for (uint32_t j = 0; j < bl->run_blocks; ++j) {
+                if (e->blocks[b + j].nimports != 0) {
+                    with_imports = 1;
+                }
+            }
+        }
+        assert(runs != 0 && with_imports != 0 && multi_batch != 0);
+    }
+#endif
+#endif
     printf("local copy checks: %lu triangles\n", (unsigned long)s_checked);
     return 0;
 }

@@ -352,7 +352,22 @@ def check_local_copy(log, build):
                       'g3_local_copy_test', [OFF, *mode])
         counts[variant] = output(log, exe)
     assert len(set(counts.values())) == 1, ('local copy replay differs between modes', counts)
-    log.append(f"PASS local copy rejection: {counts['cached']}")
+    log.append(f"PASS local copy imports: {counts['cached']}")
+
+
+def check_imports(log, build):
+    counts = {}
+    for variant, mode in [('cached', []), ('verify', ['-DKJ_DL_VERIFY']),
+                          ('uncached', ['-DKJ_DL_NO_CACHE'])]:
+        exe = program(log, build, 'g3_import_test.exe', build.common, G3, 'g3_import_test',
+                      [OFF, *mode])
+        counts[variant] = output(log, exe, 'expect')
+    assert len(set(counts.values())) == 1, ('cross-batch import replay differs between modes',
+                                           counts)
+    hashes = before_and_after(log, build, 'g3_import_test')
+    assert hashes[0] == hashes[1], ('cross-batch imports changed output', hashes)
+    assert hashes[1] == counts['cached'], ('import fixture hash differs', hashes, counts)
+    log.append(f"PASS cross-batch imports: {counts['cached']}; reference output matches")
 
 
 def compare_texgen(log, build):
@@ -384,8 +399,8 @@ COMPARISONS = (
     ('capture', compare_capture), ('lit plans', compare_plans),
     ('GPU lighting', compare_lighting), ('cull', compare_cull),
     ('pure state lists', compare_state), ('direct box tests', compare_box),
-    ('restored matrices', check_bones), ('local copy rejection', check_local_copy),
-    ('texgen', compare_texgen), ('perf', check_perf),
+    ('restored matrices', check_bones), ('local copy imports', check_local_copy),
+    ('cross-batch imports', check_imports), ('texgen', compare_texgen), ('perf', check_perf),
 )
 
 with tempfile.TemporaryDirectory(prefix='pndse-test-') as tmp:
