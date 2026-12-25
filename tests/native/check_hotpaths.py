@@ -344,6 +344,17 @@ def check_bones(log, build):
     log.append(f"PASS restored matrices: {counts['cached']}")
 
 
+def check_clip_memo(log, build):
+    hashes = before_and_after(log, build, 'g3_clip_memo_test')
+    assert hashes[0] == hashes[1], ('clip memo changed clip products', hashes)
+    for variant, mode in [('cached', []), ('verify', ['-DKJ_DL_VERIFY']),
+                          ('uncached', ['-DKJ_DL_NO_CACHE'])]:
+        exe = program(log, build, 'g3_clip_memo_test.exe', build.common, G3,
+                      'g3_clip_memo_test', [OFF, *mode])
+        assert output(log, exe) == hashes[1], ('clip memo mode differs', variant)
+    log.append(f"PASS clip memo: {hashes[1]}")
+
+
 def check_local_copy(log, build):
     counts = {}
     for variant, mode in [('cached', []), ('verify', ['-DKJ_DL_VERIFY']),
@@ -399,7 +410,8 @@ COMPARISONS = (
     ('capture', compare_capture), ('lit plans', compare_plans),
     ('GPU lighting', compare_lighting), ('cull', compare_cull),
     ('pure state lists', compare_state), ('direct box tests', compare_box),
-    ('restored matrices', check_bones), ('local copy imports', check_local_copy),
+    ('restored matrices', check_bones), ('clip memo', check_clip_memo),
+    ('local copy imports', check_local_copy),
     ('cross-batch imports', check_imports), ('texgen', compare_texgen), ('perf', check_perf),
 )
 

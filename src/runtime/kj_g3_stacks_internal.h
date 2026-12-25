@@ -37,17 +37,28 @@ static void vec_changed(void);
  * new picture (the ids start again) or a change of what is captured ends the
  * epoch. Writing a slot forgets its id. s_pos_slot is the slot s_pos was
  * restored from, or NO_SLOT once s_pos may differ from it.
+ *
+ * Each slot also keeps the clip product (position times projection) last
+ * computed for its content under that epoch. A restore whose slot tag
+ * matches copies those bits instead of leaving the product to be multiplied
+ * again. Writing a slot drops its tag, except while the clip matrix is
+ * current: then that matrix is the product for exactly the stored contents.
+ * The epoch moves in matrix_ids_changed(), which every projection change or
+ * other clip-affecting state change reaches.
  */
 #define NO_SLOT (-1)
 
 static uint32_t s_slot_matrix_id[POSVEC_STACK];
 static uint32_t s_slot_matrix_epoch[POSVEC_STACK]; /* 0: no id */
+static kj_g3_mtx s_slot_clip[POSVEC_STACK];
+static uint32_t s_slot_clip_epoch[POSVEC_STACK]; /* 0: no cached clip */
 static uint32_t s_matrix_epoch = 1;
 static int s_pos_slot = NO_SLOT;
 
 static void matrix_ids_changed(void) {
     if (++s_matrix_epoch == 0) {
         memset(s_slot_matrix_epoch, 0, sizeof(s_slot_matrix_epoch));
+        memset(s_slot_clip_epoch, 0, sizeof(s_slot_clip_epoch));
         s_matrix_epoch = 1;
     }
 }
@@ -64,10 +75,20 @@ static void clip_changed(void) {
     }
 }
 
+static void cache_slot_clip(unsigned i) {
+    s_slot_clip[i] = s_clip;
+    s_slot_clip_epoch[i] = s_matrix_epoch;
+}
+
 static void store_slot(unsigned i) {
     s_pos_stack[i] = s_pos;
     s_vec_stack[i] = s_vec;
     s_slot_matrix_epoch[i] = 0;
+    if (s_clip_dirty) {
+        s_slot_clip_epoch[i] = 0;
+    } else {
+        cache_slot_clip(i);
+    }
 }
 
 static void use_slot_matrix_id(unsigned i);
@@ -77,6 +98,10 @@ static void restore_slot(unsigned i) {
     s_vec = s_vec_stack[i];
     clip_changed();
     vec_changed();
+    if (s_slot_clip_epoch[i] == s_matrix_epoch) {
+        s_clip = s_slot_clip[i];
+        s_clip_dirty = false;
+    }
     use_slot_matrix_id(i);
 }
 
@@ -84,6 +109,9 @@ static const kj_g3_mtx *clip_matrix(void) {
     if (s_clip_dirty) {
         kj_g3_mtx_mul(&s_clip, &s_pos, &s_proj);
         s_clip_dirty = false;
+        if (s_pos_slot != NO_SLOT) {
+            cache_slot_clip((unsigned)s_pos_slot);
+        }
     }
     return &s_clip;
 }
