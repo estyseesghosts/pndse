@@ -363,23 +363,34 @@ static void close_batch(void) {
 /* Recording only: a connected strip touches at most 10 matrices, so start a
  * primitive group with room for them instead of making the live path copy
  * vertices into a new batch mid-strip. Ordinary drawing is untouched. */
-static void rec_primitive_start(void) {
+static bool rec_palette_room(void) {
     if (!s_rec.active || s_rec.palette_need == 0 || s_batch == NULL || !s_batch_ok) {
-        return;
+        return true;
     }
     const uint32_t cap = (s_batch->flags & KJ_G3_BATCH_LIT) ? KJ_G3_LIT_PALETTE : KJ_G3_PALETTE;
-    if (s_batch->matrix_count > cap || cap - s_batch->matrix_count < s_rec.palette_need) {
+    return s_batch->matrix_count <= cap && cap - s_batch->matrix_count >= s_rec.palette_need;
+}
+
+/* BEGIN: rec_command has already closed the block before it. */
+static void rec_primitive_start(void) {
+    if (!rec_palette_room()) {
         close_batch();
     }
 }
+
+static void rec_close_block(void);
+static void rec_open_block(void);
 
 static void rec_primitive_vertex(void) {
     if (!s_rec.active || s_rec.palette_need == 0 || s_batch == NULL || !s_batch_ok) {
         return;
     }
     const uint32_t group = s_primitive == 0 ? 3u : s_primitive == 1 ? 4u : 0u;
-    if (group != 0u && s_prim_count % group == 0u) {
-        rec_primitive_start();
+    if (group != 0u && s_prim_count % group == 0u && !rec_palette_room()) {
+        /* A block draws into one batch: end it before the batch changes. */
+        rec_close_block();
+        close_batch();
+        rec_open_block();
     }
 }
 
