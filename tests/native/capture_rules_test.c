@@ -157,6 +157,33 @@ static void test_ranges_and_staleness(void) {
     expect(!kj_range_written_since(0xFFFFFFFFu, 10u), "unwatched range unchanged");
 }
 
+/* Motion blur: every frame arms the same capture again. */
+static void test_repeating_capture(void) {
+    const uint32_t blur = 0xC0330000u | (4u << 8) | 12u;
+    kj_capture_latch latch;
+    kj_frame_capture run;
+
+    kj_capture_latch_init(&latch);
+    kj_capture_latch_publish(&latch, blur, 0x60000u, 0x20000u, &run);
+    expect(kj_capture_latch_needs_picture(&latch), "a one-shot capture needs its picture");
+    kj_capture_latch_publish(&latch, blur, 0x60000u, 0x20000u, &run);
+    expect(run.active && kj_capture_latch_needs_picture(&latch), "and so does the next one-shot");
+
+    kj_capture_latch_set_repeats(&latch, true);
+    expect(kj_capture_latch_needs_picture(&latch), "the first repeating capture must run");
+    kj_capture_latch_publish(&latch, blur, 0x60000u, 0x20000u, &run);
+    expect(run.active && !kj_capture_latch_needs_picture(&latch), "later ones may be dropped");
+    kj_capture_latch_set_repeats(&latch, true);
+    expect(!kj_capture_latch_needs_picture(&latch), "saying it again changes nothing");
+    kj_capture_latch_publish(&latch, blur, 0x60000u, 0x20000u, &run);
+    expect(run.active && run.reg == blur, "a dropped capture leaves the next one latched");
+
+    kj_capture_latch_set_repeats(&latch, false);
+    expect(kj_capture_latch_needs_picture(&latch), "one-shots are protected again afterwards");
+    kj_capture_latch_publish(&latch, 0u, 0x60000u, 0x20000u, &run);
+    expect(!kj_capture_latch_needs_picture(&latch), "nothing armed needs no picture");
+}
+
 static void test_skip_policy(void) {
     expect(!kj_capture_skip_picture(true, 5u, false, false, 4u), "armed capture never skipped");
     expect(!kj_capture_skip_picture(true, 5u, false, true, 4u), "armed capture beats every rule");
@@ -248,6 +275,7 @@ int main(void) {
     test_decode();
     test_latch_timing();
     test_ranges_and_staleness();
+    test_repeating_capture();
     test_skip_policy();
     test_bitmap_decode();
     test_vram_display();

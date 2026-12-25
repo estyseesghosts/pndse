@@ -96,7 +96,7 @@ static bool s_skip_capture; /* committed before this picture's game work */
 bool kj_ctr_capture_next_frame(bool capture_armed) {
     /* Coffeepot frame-pacing.md: skip building an unstarted picture, keep
      * the tick, never twice in a row. Scripts require every captured frame.
-     * An armed display capture is never skipped (kj_capture_rules.h). */
+     * A picture a display capture needs is never skipped (kj_capture_rules.h). */
     bool skip = kj_capture_skip_picture(capture_armed, kj_pacing_behind(), s_skipped_last,
                                         kj_script_active(), kj_speed_now());
 #ifdef KJ_TEST_SKIP_CAPTURE

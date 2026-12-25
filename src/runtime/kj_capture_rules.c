@@ -82,6 +82,7 @@ bool kj_capture_latch_publish(kj_capture_latch *latch, uint32_t dispcapcnt,
             run->reg = latch->pending_reg;
             run->dst_lcdc_offset = latch->pending_dst_lcdc_offset;
             run->dst_size = latch->pending_dst_size;
+            latch->seeded = true;
         }
     }
     latch->pending = false;
@@ -96,6 +97,17 @@ bool kj_capture_latch_publish(kj_capture_latch *latch, uint32_t dispcapcnt,
 
 bool kj_capture_latch_armed(const kj_capture_latch *latch) {
     return latch->pending;
+}
+
+void kj_capture_latch_set_repeats(kj_capture_latch *latch, bool repeats) {
+    if (latch->repeats != repeats) {
+        latch->repeats = repeats;
+        latch->seeded = false;
+    }
+}
+
+bool kj_capture_latch_needs_picture(const kj_capture_latch *latch) {
+    return latch->pending && !(latch->repeats && latch->seeded);
 }
 
 bool kj_capture_skip_picture(bool capture_armed, uint32_t pacing_behind, bool skipped_last,

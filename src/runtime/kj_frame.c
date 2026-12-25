@@ -161,7 +161,11 @@ static void publish(void) {
     kj_field_view_set_scene(in.screen.screen_id, in.screen.generation);
     s_last_publish_vblank = s_vblanks;
     kj_ctr_publish_frame(&in);
-    kj_g3_set_capture(kj_ctr_capture_next_frame(kj_capture_latch_armed(&s_capture_latch)));
+    kj_g3_set_capture(kj_ctr_capture_next_frame(kj_capture_latch_needs_picture(&s_capture_latch)));
+}
+
+void NitroPort_CaptureRepeats(BOOL repeats) {
+    kj_capture_latch_set_repeats(&s_capture_latch, repeats ? true : false);
 }
 
 void NitroPort_VBlankWorkDone(void) {

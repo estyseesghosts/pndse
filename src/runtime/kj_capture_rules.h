@@ -59,12 +59,21 @@ bool kj_capture_uses_b(const kj_capture_reg *reg);
  * before the game's handler runs; the publish at the end of V-blank N+1
  * executes the latched capture with that frame's picture. While a latch is
  * pending, the next picture is never skipped.
+ *
+ * The one exception is a repeating capture: motion blur arms the same
+ * capture every frame and blends it with its own last result. Dropping one
+ * leaves the trail one picture older, and the next one replaces it. The game
+ * has to say so, because a fade that builds up over a set number of captures
+ * looks the same in the register. The first one always runs: the screen shows
+ * the captured bank, and nothing else has filled it yet.
  */
 typedef struct kj_capture_latch {
     bool pending;
     uint32_t pending_reg;
     uint32_t pending_dst_lcdc_offset;
     uint32_t pending_dst_size;
+    bool repeats; /* the game re-arms this capture every frame */
+    bool seeded;  /* one has run since `repeats` was set */
 } kj_capture_latch;
 
 void kj_capture_latch_init(kj_capture_latch *latch);
@@ -78,11 +87,14 @@ void kj_capture_vblank_clear(kj_capture_latch *latch, uint32_t *dispcapcnt);
 bool kj_capture_latch_publish(kj_capture_latch *latch, uint32_t dispcapcnt,
                               uint32_t dst_lcdc_offset, uint32_t dst_size, kj_frame_capture *run);
 bool kj_capture_latch_armed(const kj_capture_latch *latch);
+void kj_capture_latch_set_repeats(kj_capture_latch *latch, bool repeats);
+/* Whether the next picture has to be drawn for the pending capture. */
+bool kj_capture_latch_needs_picture(const kj_capture_latch *latch);
 
 /* Whether the picture the next publish would show may be skipped. The rule
  * is renderer.c's: skip when two or more refreshes behind, never two in a
  * row, never while a scripted run needs the picture, and fast-forward skips
- * alternate pictures; an armed capture is never skipped. */
+ * alternate pictures; a picture a capture needs is never skipped. */
 bool kj_capture_skip_picture(bool capture_armed, uint32_t pacing_behind, bool skipped_last,
                              bool script_active, uint32_t speed);
 

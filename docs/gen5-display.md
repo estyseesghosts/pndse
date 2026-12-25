@@ -318,8 +318,9 @@ the previous GPU frame) and `renderer_wait_shown`/`C3D_FrameEnd`, unchanged.
 | 3D sampling a capture texture | 0 extra passes |
 | Stale result | 0 extra passes; fallback upload only if the CPU bytes changed |
 
-A capture frame forced by `capture_armed` is never skipped, so its source A
-and capture passes are always submitted.
+A picture that a capture needs is never skipped, so its source A and capture
+passes are always submitted. A repeating capture, which the game declares with
+`NitroPort_CaptureRepeats`, only needs its first picture.
 
 ### Unchanged frames
 
