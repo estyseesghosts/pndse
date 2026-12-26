@@ -4,7 +4,7 @@
 The exact kj_g3_diag_capture(), kj_g3_diag_reset() and dl_profile_top()
 functions are extracted from kj_g3.c and its parts and compiled with stub counters. The real
 kj_g3_diag.c formatter is compiled against a stub NitroPort_Log, so the test
-sees exactly which log lines a profile and a normal build emit.
+sees exactly which log lines a profile, opt-in pool, and normal build emit.
 """
 
 import os
@@ -144,6 +144,13 @@ static void fill_window(unsigned seed) {
     s_work.same_words_key_miss = 12u;
     s_work.game_frames = 800u;
     s_work.pictures = 600u;
+#if KJ_G3_POOL_OBSERVER
+    s_work.pool_files = 41u;
+    s_work.pool_content_repeat = 17u;
+    s_work.pool_content_new = 24u;
+    s_work.pool_slot_repeat = 9u;
+    s_work.pool_content_distinct = 21u;
+#endif
 #ifdef KJ_G3_CULL
     s_cull_tests = 18u + seed;
     s_cull_blocks = 19u + seed;
@@ -189,6 +196,11 @@ int main(void) {
     assert(first.work.emitted_verts == 300u && first.work.emitted_indices == 600u);
     assert(first.work.same_words_key_hit == 34u && first.work.same_words_key_miss == 12u);
     assert(first.work.game_frames == 800u && first.work.pictures == 600u);
+#if KJ_G3_POOL_OBSERVER
+    assert(first.work.pool_files == 41u && first.work.pool_content_repeat == 17u);
+    assert(first.work.pool_content_new == 24u && first.work.pool_slot_repeat == 9u);
+    assert(first.work.pool_content_distinct == 21u);
+#endif
 #ifdef KJ_G3_CULL
     assert(first.cull_tests == 18u && first.cull_blocks == 19u);
 #endif
@@ -208,6 +220,11 @@ int main(void) {
     assert(s_captured_scenes == 0u && s_skipped_producers == 0u);
     assert(s_work.calls == 0u && s_work.emitted_verts == 0u);
     assert(s_work.game_frames == 0u && s_work.pictures == 0u);
+#if KJ_G3_POOL_OBSERVER
+    assert(s_work.pool_files == 0u && s_work.pool_content_repeat == 0u);
+    assert(s_work.pool_content_new == 0u && s_work.pool_slot_repeat == 0u);
+    assert(s_work.pool_content_distinct == 0u);
+#endif
 #endif
 
     /* Two consecutive windows are independent. */
@@ -229,6 +246,7 @@ int main(void) {
     assert(count("[dlcov]") == 0u);
     assert(count("[g3sample]") == 0u);
     assert(count("[g3work]") == 0u);
+    assert(count("[g3pool]") == 0u);
 #else
     assert(count("[dlwhy]") == 1u);
     assert(count("[dlcov]") == 2u);
@@ -241,6 +259,13 @@ int main(void) {
     assert(strstr(s_log, "flushes 2") != NULL);
     assert(strstr(s_log, "samples 7") != NULL);
     assert(strstr(s_log, "copied or drawn") != NULL);
+#if KJ_G3_POOL_OBSERVER
+    assert(count("[g3pool]") == 1u);
+    assert(strstr(s_log, "files 41 content repeat 17 new 24") != NULL);
+    assert(strstr(s_log, "slot repeat 9; distinct 21") != NULL);
+#else
+    assert(count("[g3pool]") == 0u);
+#endif
 #endif
     puts("PASS G3 diagnostics: capture, reset, two windows, profile/normal logging");
     return 0;
@@ -248,7 +273,7 @@ int main(void) {
 """).substitute(PARTS)
 
 
-def compile_and_run(cc, tmp, name, profile):
+def compile_and_run(cc, tmp, name, profile, pool=False):
     tmp = Path(tmp)
     stub = tmp / "nitro_port.h"
     stub.write_text("#include <stdarg.h>\nvoid NitroPort_Log(const char *, ...);\n", encoding="utf-8")
@@ -262,6 +287,8 @@ def compile_and_run(cc, tmp, name, profile):
         flags += ["-DHGSS_PROFILE_OFF"]
     else:
         flags += ["-DKJ_G3_CULL"]
+    if pool:
+        flags += ["-DKJ_G3_POOL_DIAG"]
     subprocess.run([*flags, harness.as_posix(),
                     (ROOT / "src/runtime/kj_g3_diag.c").as_posix(),
                     "-o", exe.as_posix()], check=True)
@@ -272,7 +299,9 @@ def main():
     cc = os.environ.get("CC", "gcc")
     with tempfile.TemporaryDirectory(prefix="pndse-g3diag-") as tmp:
         compile_and_run(cc, tmp, "diag_normal", False)
+        compile_and_run(cc, tmp, "diag_normal_pool", False, True)
         compile_and_run(cc, tmp, "diag_profile", True)
+        compile_and_run(cc, tmp, "diag_profile_pool", True, True)
 
 
 if __name__ == "__main__":

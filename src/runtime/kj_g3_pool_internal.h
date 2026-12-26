@@ -1,21 +1,26 @@
 /*
- * kj_g3_pool_internal.h: profile-only shadow tables for frame matrix pool
+ * kj_g3_pool_internal.h: opt-in shadow tables for frame matrix pool
  * content repetition.
  *
  * Part of kj_g3.c's translation unit: include it from there only. The
  * observers read the 64-byte matrices being appended to the frame's matrix
- * list; they never alter the filing path or its outputs.
+ * list; they never alter the filing path or its outputs. Enabled with
+ * KJ_G3_POOL_DIAG (KJ_G3_POOL_OBSERVER); disabled by default and always off
+ * under HGSS_PROFILE_OFF.
  */
 #ifndef KJ_G3_POOL_INTERNAL_H
 #define KJ_G3_POOL_INTERNAL_H
 
 #include "kj_g3_internal.h"
 
-#ifndef HGSS_PROFILE_OFF
+#if KJ_G3_POOL_OBSERVER
 /* One bucket per possible frame matrix entry (KJ_G3_MAX_MATRICES = 4096),
  * direct-mapped by the low 12 bits of the content hash. Two tables track the
- * previous and current picture: 2 * 4096 * 8 = 64 KiB of static BSS, present
- * only in profile builds. */
+ * previous and current SWAP_BUFFERS window: 2 * 4096 * 8 = 64 KiB of static
+ * BSS, present only when the opt-in observer is enabled. Because the table is
+ * direct-mapped and compares only the 32-bit hash, bucket evictions and hash
+ * collisions can miscount; the counters are an estimate, not exact equality
+ * counts. */
 #define KJ_G3_POOL_SHADOW_BUCKETS 4096u
 
 typedef struct kj_g3_pool_shadow_entry {
@@ -29,7 +34,8 @@ static kj_g3_pool_shadow_entry s_pool_shadow_cur[KJ_G3_POOL_SHADOW_BUCKETS];
 /* FNV-1a over the 64 bytes of kj_g3_matrix (16 float words, IEEE-754 bit
  * patterns): basis 2166136261u, prime 16777619u, h = (h ^ byte) * prime per
  * byte in memory order; 0 is remapped to 1 so 0 can be the empty sentinel.
- * Bit-exact, so it agrees with the memcmp in palette_slot_matrix. */
+ * This is a 32-bit fingerprint: palette_slot_matrix compares all 64 bytes
+ * with memcmp, and equal hashes do not prove equal matrices. */
 static uint32_t kj_g3_pool_content_hash(const kj_g3_matrix *m) {
     const uint8_t *bytes = (const uint8_t *)m;
     uint32_t h = 2166136261u;
@@ -41,8 +47,9 @@ static uint32_t kj_g3_pool_content_hash(const kj_g3_matrix *m) {
 }
 
 /* Observer at a frame matrix list append: hashes the content, compares it
- * against the previous picture's bucket, then records the content and palette
- * slot in the current picture's bucket. All pool counters increment here. */
+ * against the previous SWAP_BUFFERS window's bucket, then records the content
+ * and palette slot in the current window's bucket. All pool counters
+ * increment here. */
 static void kj_g3_pool_shadow_file(const kj_g3_matrix *m, uint32_t slot) {
     const uint32_t hash = kj_g3_pool_content_hash(m);
     const uint32_t bucket = hash & (KJ_G3_POOL_SHADOW_BUCKETS - 1u);
@@ -65,8 +72,10 @@ static void kj_g3_pool_shadow_file(const kj_g3_matrix *m, uint32_t slot) {
     }
 }
 
-/* Called at the SWAP_BUFFERS frame pool reset: the current picture's
- * observations become the previous picture, and a fresh picture begins. */
+/* Called at SWAP_BUFFERS, which resets the frame matrix pool and list. The
+ * current window's observations become the previous window, and a fresh
+ * window begins; this is the swap cadence downstream caches collide with,
+ * not the slower title-picture cadence. */
 static void kj_g3_pool_shadow_rotate(void) {
     memcpy(s_pool_shadow_prev, s_pool_shadow_cur, sizeof(s_pool_shadow_prev));
     memset(s_pool_shadow_cur, 0, sizeof(s_pool_shadow_cur));

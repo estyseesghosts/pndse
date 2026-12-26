@@ -62,7 +62,7 @@ static void swap_buffers(uint32_t param) {
     fb = build();
     memset(&fb->frame, 0, sizeof(fb->frame));
     fb->pool_count = 0;
-#ifndef HGSS_PROFILE_OFF
+#if KJ_G3_POOL_OBSERVER
     kj_g3_pool_shadow_rotate();
 #endif
     s_current_light_gen = 0;

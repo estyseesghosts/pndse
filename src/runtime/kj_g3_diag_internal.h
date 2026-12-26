@@ -15,6 +15,15 @@
 #include <stddef.h>
 #include <stdint.h>
 
+/* Frame matrix pool content observer. Opt in with -DKJ_G3_POOL_DIAG; off by
+ * default, and HGSS_PROFILE_OFF always disables it. One derived switch keeps
+ * the observer, its counters and its report line in step. */
+#if defined(KJ_G3_POOL_DIAG) && !defined(HGSS_PROFILE_OFF)
+#define KJ_G3_POOL_OBSERVER 1
+#else
+#define KJ_G3_POOL_OBSERVER 0
+#endif
+
 /* Bounded attribution of sampled FIFO calls; stored by the engine. */
 #define DL_PROFILE_SLOTS 512u
 #define KJ_G3_DIAG_TOP 20u
@@ -104,10 +113,14 @@ typedef struct kj_g3_work {
     uint32_t mul_reason_snapshot, mul_reason_none;
     uint32_t restore_unread;
     uint32_t id_hit, id_miss, id_retag;
-    /* Frame matrix list filings: content repeated from the previous picture
-     * and palette-slot stability for that repeated content. */
+#if KJ_G3_POOL_OBSERVER
+    /* Frame matrix list filings: content repeated from the previous
+     * SWAP_BUFFERS window and palette-slot stability for that repeated
+     * content. Hash collisions and bucket evictions make these counts
+     * approximate. */
     uint32_t pool_files, pool_content_repeat, pool_content_new;
     uint32_t pool_slot_repeat, pool_content_distinct;
+#endif
     uint32_t game_frames, pictures;
 } kj_g3_work;
 #endif
