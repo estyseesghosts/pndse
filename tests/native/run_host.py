@@ -148,6 +148,7 @@ def native_cases():
            ["src"])
     native("fog_test",
            ["tests/native/fog_test.c", "src/graphics/g3d/fog.c"], ["src"])
+    native("g3d_union_test", ["tests/native/g3d_union_test.c"], ["src", "src/runtime"])
     native("gpu_commands_test",
            ["tests/native/gpu_commands_test.c", "src/graphics/pica/gpu_commands.c"],
            ["tests/native/stubs"])
