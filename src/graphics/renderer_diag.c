@@ -83,7 +83,8 @@ void renderer_diag_log(const renderer_diag *d) {
            "tex uploads %lu tex bytes compared %lu "
            "tex full %lu unsupported %lu; box tests %lu culled %lu (far only %lu) window "
            "passes %lu pal compare KiB %lu pal copy KiB %lu pal generation bumps %lu "
-           "format5 entries %lu",
+           "format5 entries %lu; "
+           "union calls %lu memcmps %lu appends %lu full %lu",
            (unsigned long)d->atlas_lookups, (unsigned long)d->atlas_conversions,
            (unsigned long)d->atlas_evictions, (unsigned long)d->atlas_full,
            (unsigned long)d->pal_checks, (unsigned long)d->pal_bumps,
@@ -98,7 +99,9 @@ void renderer_diag_log(const renderer_diag *d) {
            (unsigned long)d->box_culled_far, (unsigned long)d->window_passes,
            (unsigned long)(d->palette_bytes_compared / 1024u),
            (unsigned long)(d->palette_bytes_copied / 1024u),
-           (unsigned long)d->palette_generation_bumps, (unsigned long)d->format5_entries);
+           (unsigned long)d->palette_generation_bumps, (unsigned long)d->format5_entries,
+           (unsigned long)d->union_calls, (unsigned long)d->union_memcmps,
+           (unsigned long)d->union_appends, (unsigned long)d->union_full);
     kj_log("[wide] 600 pictures: art key calls A %lu/%lu/%lu/%lu B %lu/%lu/%lu/%lu; "
            "input KiB map %lu char %lu pal %lu; key time %.0f us "
            "(retained reuse skips the key)",

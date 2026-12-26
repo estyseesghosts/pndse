@@ -387,14 +387,26 @@ static bool join_key_equal(const kj_g3_batch *a, const kj_g3_batch *b, bool tran
 /* Slot of `m` in the union (adding it when there is room), or -1 if full. */
 static int union_find_or_add(kj_g3_matrix *u, unsigned *count, unsigned cap,
                              const kj_g3_matrix *m) {
+#ifndef HGSS_PROFILE_OFF
+    ++s_stats.union_calls;
+#endif
     for (unsigned i = 0; i < *count; ++i) {
+#ifndef HGSS_PROFILE_OFF
+        ++s_stats.union_memcmps;
+#endif
         if (memcmp(&u[i], m, sizeof(*m)) == 0) {
             return (int)i;
         }
     }
     if (*count >= cap) {
+#ifndef HGSS_PROFILE_OFF
+        ++s_stats.union_full;
+#endif
         return -1;
     }
+#ifndef HGSS_PROFILE_OFF
+    ++s_stats.union_appends;
+#endif
     u[(*count)++] = *m;
     return (int)(*count - 1);
 }

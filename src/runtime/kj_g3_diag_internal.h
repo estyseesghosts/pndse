@@ -90,6 +90,14 @@ typedef struct kj_g3_work {
      * the recording, split by the dependency-key outcome: hit = replayed
      * unchanged, miss = geometry rebuilt for state churn. */
     uint32_t same_words_key_hit, same_words_key_miss;
+    /* Diagnostic counters for the clip-product memo, matrix id epochs and
+     * position-mode stack opcodes (all profile-gated at their increment sites). */
+    uint32_t clip_memo_store_fill, clip_memo_store_drop, clip_memo_clip_fill;
+    uint32_t clip_memo_hits, clip_memo_miss, restore_noop;
+    uint32_t epoch_bump_mode0, epoch_bump_state_apply, epoch_bump_swap;
+    uint32_t epoch_bump_capture, epoch_bump_total;
+    uint32_t proj_write_same, proj_write_diff;
+    uint32_t stackop_push, stackop_pop, stackop_store, stackop_restore;
     uint32_t game_frames, pictures;
 } kj_g3_work;
 #endif

@@ -159,6 +159,10 @@ void kj_g3_set_capture(bool capture) {
     s_capture_requested = capture;
     if (s_buf[s_build].frame.vert_count == 0 && !s_in_begin) {
         if (s_capture_scene != capture) {
+#ifndef HGSS_PROFILE_OFF
+            ++s_work.epoch_bump_capture;
+            ++s_work.epoch_bump_total;
+#endif
             matrix_ids_changed(); /* a discarded scene's ids name no matrix */
         }
         s_capture_scene = capture;

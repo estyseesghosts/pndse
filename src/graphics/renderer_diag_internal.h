@@ -43,6 +43,7 @@ typedef struct renderer_diag {
     uint32_t conv_pal_only, conv_bytes_changed;
     uint32_t batches, g3d_draws, triangles, state_skips;
     uint32_t join_groups, joined_groups, joined_batches, join_declined;
+    uint32_t union_calls, union_memcmps, union_appends, union_full;
     uint32_t tex_uploads, tex_bytes_compared, tex_cache_full;
     uint32_t g3d_unsupported;
     uint32_t box_tests, box_culled, box_culled_far, window_passes;

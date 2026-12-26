@@ -24,6 +24,7 @@ typedef struct kj_g3d_stats {
     uint32_t batches, draws, triangles;
     uint32_t state_skips;
     uint32_t join_groups, joined_groups, joined_batches, join_declined;
+    uint32_t union_calls, union_memcmps, union_appends, union_full;
     uint32_t tex_uploads, tex_bytes_compared, tex_cache_full, tex_missing_bank;
     /* Window totals are cumulative; format5_entries is a cache snapshot. */
     uint32_t palette_bytes_compared, palette_bytes_copied;

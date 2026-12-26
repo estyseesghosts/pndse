@@ -71,6 +71,10 @@ static void clip_changed(void) {
     ++s_clip_version;
     s_pos_slot = NO_SLOT;
     if (s_mtx_mode == 0) {
+#ifndef HGSS_PROFILE_OFF
+        ++s_work.epoch_bump_mode0;
+        ++s_work.epoch_bump_total;
+#endif
         matrix_ids_changed();
     }
 }
@@ -85,8 +89,14 @@ static void store_slot(unsigned i) {
     s_vec_stack[i] = s_vec;
     s_slot_matrix_epoch[i] = 0;
     if (s_clip_dirty) {
+#ifndef HGSS_PROFILE_OFF
+        ++s_work.clip_memo_store_drop;
+#endif
         s_slot_clip_epoch[i] = 0;
     } else {
+#ifndef HGSS_PROFILE_OFF
+        ++s_work.clip_memo_store_fill;
+#endif
         cache_slot_clip(i);
     }
 }
@@ -94,14 +104,28 @@ static void store_slot(unsigned i) {
 static void use_slot_matrix_id(unsigned i);
 
 static void restore_slot(unsigned i) {
+#ifndef HGSS_PROFILE_OFF
+    if (memcmp(&s_pos, &s_pos_stack[i], sizeof(s_pos)) == 0 &&
+        memcmp(&s_vec, &s_vec_stack[i], sizeof(s_vec)) == 0) {
+        ++s_work.restore_noop;
+    }
+#endif
     s_pos = s_pos_stack[i];
     s_vec = s_vec_stack[i];
     clip_changed();
     vec_changed();
     if (s_slot_clip_epoch[i] == s_matrix_epoch) {
+#ifndef HGSS_PROFILE_OFF
+        ++s_work.clip_memo_hits;
+#endif
         s_clip = s_slot_clip[i];
         s_clip_dirty = false;
     }
+#ifndef HGSS_PROFILE_OFF
+    else {
+        ++s_work.clip_memo_miss;
+    }
+#endif
     use_slot_matrix_id(i);
 }
 
@@ -110,6 +134,9 @@ static const kj_g3_mtx *clip_matrix(void) {
         kj_g3_mtx_mul(&s_clip, &s_pos, &s_proj);
         s_clip_dirty = false;
         if (s_pos_slot != NO_SLOT) {
+#ifndef HGSS_PROFILE_OFF
+            ++s_work.clip_memo_clip_fill;
+#endif
             cache_slot_clip((unsigned)s_pos_slot);
         }
     }
@@ -146,6 +173,15 @@ static void read_matrix(kj_g3_mtx *m, unsigned op, const uint32_t *p) {
 }
 
 static void load_matrix(const kj_g3_mtx *m) {
+#ifndef HGSS_PROFILE_OFF
+    if (s_mtx_mode == 0) {
+        if (memcmp(m, &s_proj, sizeof(s_proj)) == 0) {
+            ++s_work.proj_write_same;
+        } else {
+            ++s_work.proj_write_diff;
+        }
+    }
+#endif
     if (s_mtx_mode == 2) {
         s_pos = *m;
         s_vec = *m;
@@ -286,6 +322,9 @@ static void stack_op(unsigned op, uint32_t param) {
     }
     switch (op) {
     case 0x11: /* PUSH */
+#ifndef HGSS_PROFILE_OFF
+        ++s_work.stackop_push;
+#endif
         if (s_posvec_sp >= 31) {
             s_stack_error = true;
         }
@@ -293,6 +332,9 @@ static void stack_op(unsigned op, uint32_t param) {
         s_posvec_sp = (s_posvec_sp + 1) & 63;
         break;
     case 0x12: { /* POP n (signed 6 bit) */
+#ifndef HGSS_PROFILE_OFF
+        ++s_work.stackop_pop;
+#endif
         s_posvec_sp = (s_posvec_sp - sign_bits(param, 6)) & 63;
         if (s_posvec_sp >= 31) {
             s_stack_error = true;
@@ -301,6 +343,9 @@ static void stack_op(unsigned op, uint32_t param) {
         break;
     }
     case 0x13: { /* STORE */
+#ifndef HGSS_PROFILE_OFF
+        ++s_work.stackop_store;
+#endif
         const unsigned i = param & 31;
         if (i == 31) {
             s_stack_error = true;
@@ -309,6 +354,9 @@ static void stack_op(unsigned op, uint32_t param) {
         break;
     }
     case 0x14: { /* RESTORE */
+#ifndef HGSS_PROFILE_OFF
+        ++s_work.stackop_restore;
+#endif
         const unsigned i = param & 31;
         if (i == 31) {
             s_stack_error = true;

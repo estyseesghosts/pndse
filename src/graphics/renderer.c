@@ -414,6 +414,10 @@ static void renderer_diag_collect(renderer_diag *out, const present_frame *f) {
     out->joined_groups = d.joined_groups;
     out->joined_batches = d.joined_batches;
     out->join_declined = d.join_declined;
+    out->union_calls = d.union_calls;
+    out->union_memcmps = d.union_memcmps;
+    out->union_appends = d.union_appends;
+    out->union_full = d.union_full;
     out->tex_uploads = d.tex_uploads;
     out->tex_bytes_compared = d.tex_bytes_compared;
     out->tex_cache_full = d.tex_cache_full;
