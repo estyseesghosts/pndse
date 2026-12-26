@@ -29,6 +29,8 @@ unsigned char NitroPort_IoReg[0x4000];
 unsigned char NitroPort_Pltt[0x400];
 
 static uint32_t s_words[16];
+/* Volatile so the compiler does not fold away the caller's NULL argument. */
+static volatile unsigned s_push_op = 0x11;
 
 int main(void) {
     kj_g3_vertex *verts[2];
@@ -55,6 +57,12 @@ int main(void) {
     assert(s_light_half[0][2] == -KJ_G3_FX_ONE / 2);
     assert(kj_g3_dl_store_used() == 0u); /* init does not own the buffers */
     puts("PASS g3 lifecycle: init borrows renderer buffers and sets fresh state");
+
+    /* MTX_PUSH has no parameters and NNS_G3dGePushMtx passes NULL: the
+     * dispatcher must not read the argument pointer. */
+    NitroPort_GxCommands(s_push_op, NULL, 0);
+    assert(s_proj_sp == 1);
+    puts("PASS g3 lifecycle: MTX_PUSH accepts a NULL parameter pointer");
 
     /* Shutdown releases only G3-owned storage and invalidates the borrow.
      * The caller still owns and frees the buffers afterward. */
@@ -101,7 +109,8 @@ def main():
         harness = tmp / "g3_lifecycle.c"
         harness.write_text(HARNESS, encoding="utf-8")
         exe = tmp / "g3_lifecycle.exe"
-        common = [cc, "-std=gnu11", "-O2", "-Wall", "-Wextra", "-fwrapv",
+        # -O0 keeps the MTX_PUSH NULL-argument regression from being folded away.
+        common = [cc, "-std=gnu11", "-O0", "-Wall", "-Wextra", "-fwrapv",
                   "-Wno-unused-function", "-Wno-unused-variable",
                   "-fno-strict-aliasing", "-DKJ_G3_CPU_LIGHTING", "-DKJ_G3_NO_CULL",
                   "-DHGSS_PROFILE_OFF", "-I", str(tmp), "-I", str(ROOT / "src"),
