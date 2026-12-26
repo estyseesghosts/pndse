@@ -146,6 +146,7 @@ typedef struct kj_g3_frame {
     const kj_g3_vertex *verts;
     const uint16_t *indices;
     const kj_g3_matrix *matrices;
+    const uint16_t *matrix_gids; /* frame-pool gid per matrices entry, 0xFFFF if none */
     const kj_g3_batch *batches;
     uint32_t vert_count;
     uint32_t index_count;

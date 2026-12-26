@@ -235,6 +235,8 @@ static uint32_t s_cull_tests, s_cull_blocks, s_cull_verts, s_cull_tris;
  * so the game sees nothing different. */
 static uint32_t s_plane_version, s_plane_view_gen;
 static kj_g3_plane s_planes[4];
+static kj_g3_mtx s_planes_src;
+static bool s_planes_have_src = false;
 
 static void cull_planes(void) {
     const kj_field_view_desc *v = kj_field_view_current();
@@ -255,6 +257,13 @@ static void cull_planes(void) {
         ky = 16;
     }
     const kj_g3_mtx *c = clip_matrix();
+    /* A clip_version bump can leave the clip content unchanged; keep the
+     * prepared planes when the source matrix is identical. */
+    if (s_planes_have_src && s_plane_view_gen == v->view_generation &&
+        memcmp(c, &s_planes_src, sizeof(s_planes_src)) == 0) {
+        s_plane_version = s_clip_version;
+        return;
+    }
     int64_t exact[4][4];
     for (unsigned i = 0; i < 4; ++i) {
         const int64_t x = (int64_t)c->m[i][0] * 16, y = (int64_t)c->m[i][1] * 16;
@@ -267,6 +276,8 @@ static void cull_planes(void) {
     for (unsigned p = 0; p < 4; ++p) {
         kj_g3_plane_prepare(&s_planes[p], exact[p]);
     }
+    s_planes_src = *c;
+    s_planes_have_src = true;
     s_plane_version = s_clip_version;
     s_plane_view_gen = v->view_generation;
 }

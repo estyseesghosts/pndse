@@ -384,9 +384,13 @@ static bool join_key_equal(const kj_g3_batch *a, const kj_g3_batch *b, bool tran
     return true;
 }
 
-/* Slot of `m` in the union (adding it when there is room), or -1 if full. */
-static int union_find_or_add(kj_g3_matrix *u, unsigned *count, unsigned cap,
-                             const kj_g3_matrix *m) {
+/* Slot of `m` in the union (adding it when there is room), or -1 if full.
+ * Two entries with the same gid are copies of the same frame-pool slot, and
+ * pool entries are append-only within a picture, so gid equality implies value
+ * equality. Gids still differ for refiled duplicates and gid-less imports, so
+ * the memcmp fallback keeps the union result identical to a value-only union. */
+static int union_find_or_add(kj_g3_matrix *u, uint16_t *u_gid, unsigned *count, unsigned cap,
+                             const kj_g3_matrix *m, uint16_t gid) {
 #ifndef HGSS_PROFILE_OFF
     ++s_stats.union_calls;
 #endif
@@ -394,6 +398,9 @@ static int union_find_or_add(kj_g3_matrix *u, unsigned *count, unsigned cap,
 #ifndef HGSS_PROFILE_OFF
         ++s_stats.union_memcmps;
 #endif
+        if (gid != 0xFFFFu && u_gid[i] == gid) {
+            return (int)i;
+        }
         if (memcmp(&u[i], m, sizeof(*m)) == 0) {
             return (int)i;
         }
@@ -407,7 +414,9 @@ static int union_find_or_add(kj_g3_matrix *u, unsigned *count, unsigned cap,
 #ifndef HGSS_PROFILE_OFF
     ++s_stats.union_appends;
 #endif
-    u[(*count)++] = *m;
+    u[*count] = *m;
+    u_gid[*count] = gid;
+    ++*count;
     return (int)(*count - 1);
 }
 
@@ -552,6 +561,7 @@ static unsigned draw_joined(const kj_g3_frame *f, const kj_g3_batch **members, u
     const kj_g3_batch *b0 = members[0];
     const unsigned cap = (b0->flags & KJ_G3_BATCH_LIT) ? KJ_G3_LIT_PALETTE : KJ_G3_PALETTE;
     kj_g3_matrix u[KJ_G3_PALETTE];
+    uint16_t u_gid[KJ_G3_PALETTE];
     unsigned ucount = 0;
 
     if (s_join_verts == NULL || s_join_indices == NULL) {
@@ -573,13 +583,15 @@ static unsigned draw_joined(const kj_g3_frame *f, const kj_g3_batch **members, u
     unsigned joined = 0;
     for (; joined < n; ++joined) {
         const kj_g3_batch *b = members[joined];
+        const uint16_t *gids = f->matrix_gids + b->first_matrix;
         /* What to roll back to if this batch does not fit. */
         const unsigned ucount_before = ucount;
         const uint32_t vused_before = vused, iused_before = iused;
         bool fits = true;
         uint8_t pal[KJ_G3_PALETTE];
         for (unsigned k = 0; fits && k < b->matrix_count; ++k) {
-            int s = union_find_or_add(u, &ucount, cap, &f->matrices[b->first_matrix + k]);
+            int s = union_find_or_add(u, u_gid, &ucount, cap, &f->matrices[b->first_matrix + k],
+                                      gids[k]);
             fits = s >= 0;
             pal[k] = (uint8_t)s;
         }

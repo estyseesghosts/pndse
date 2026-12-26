@@ -21,6 +21,7 @@ static void swap_buffers(uint32_t param) {
     f->verts = fb->verts;
     f->indices = fb->indices;
     f->matrices = fb->matrices;
+    f->matrix_gids = fb->matrix_gids;
     f->batches = fb->batches;
     f->lighting = fb->lighting;
     f->vertex_lights = fb->vert_light;

@@ -47,7 +47,10 @@ typedef struct frame_buf {
     kj_g3_vertex *verts;
     uint16_t *indices;
     kj_g3_matrix matrices[KJ_G3_MAX_MATRICES]; /* per-batch palette slices */
-    kj_g3_matrix pool[KJ_G3_MAX_MATRICES];     /* every clip matrix this frame (CPU only) */
+    /* Mirrors matrices index-for-index: entry i holds the frame-pool gid that
+     * produced matrices[i], 0xFFFF for gid-less imported values. */
+    uint16_t matrix_gids[KJ_G3_MAX_MATRICES];
+    kj_g3_matrix pool[KJ_G3_MAX_MATRICES]; /* every clip matrix this frame (CPU only) */
     uint32_t pool_count;
     kj_g3_batch batches[KJ_G3_MAX_BATCHES];
     uint16_t vert_gmtx[KJ_G3_MAX_VERTS]; /* global matrix id per vertex (pool < 65536) */
@@ -479,6 +482,7 @@ static int palette_slot(uint32_t gid) {
     }
     if (s_capture_scene) {
         fb->matrices[fb->frame.matrix_count] = fb->pool[gid];
+        fb->matrix_gids[fb->frame.matrix_count] = (uint16_t)gid;
     }
     ++fb->frame.matrix_count;
     s_palette_gid[count] = gid;
@@ -513,6 +517,7 @@ static int palette_slot_matrix(const kj_g3_matrix *m) {
     }
     if (s_capture_scene) {
         fb->matrices[fb->frame.matrix_count] = *m;
+        fb->matrix_gids[fb->frame.matrix_count] = 0xFFFFu;
     }
     ++fb->frame.matrix_count;
     s_palette_gid[count] = UINT32_MAX;
