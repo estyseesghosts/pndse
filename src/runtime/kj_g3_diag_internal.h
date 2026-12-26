@@ -104,15 +104,6 @@ typedef struct kj_g3_work {
     uint32_t mul_reason_snapshot, mul_reason_none;
     uint32_t restore_unread;
     uint32_t id_hit, id_miss, id_retag;
-    /* Materialized replay-slice cache: single-block hits, exclusive miss
-     * reasons and bytes saved; run-block readiness is counted without
-     * changing run-block behavior. slice_calls is the total append-site
-     * opportunities (single-block plus run-block). */
-    uint32_t slice_calls, slice_hits;
-    uint32_t slice_miss_v0, slice_miss_key, slice_miss_slot, slice_miss_scene;
-    uint32_t slice_miss_overflow;
-    uint64_t slice_bytes_saved;
-    uint32_t run_appends, run_ready, run_miss_v0;
     uint32_t game_frames, pictures;
 } kj_g3_work;
 #endif

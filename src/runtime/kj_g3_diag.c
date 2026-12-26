@@ -109,14 +109,6 @@ void kj_g3_diag_log(const kj_g3_diag *d) {
                       (unsigned long)w->mul_reason_none, (unsigned long)w->restore_unread,
                       (unsigned long)w->id_hit, (unsigned long)w->id_miss,
                       (unsigned long)w->id_retag);
-        NitroPort_Log("[g3slice] calls %lu hits %lu; miss slot %lu scene %lu key %lu v0 %lu "
-                      "overflow %lu; bytes saved %llu; run appends %lu ready %lu v0-miss %lu",
-                      (unsigned long)w->slice_calls, (unsigned long)w->slice_hits,
-                      (unsigned long)w->slice_miss_slot, (unsigned long)w->slice_miss_scene,
-                      (unsigned long)w->slice_miss_key, (unsigned long)w->slice_miss_v0,
-                      (unsigned long)w->slice_miss_overflow,
-                      (unsigned long long)w->slice_bytes_saved, (unsigned long)w->run_appends,
-                      (unsigned long)w->run_ready, (unsigned long)w->run_miss_v0);
         NitroPort_Log("[g3work] large lists replayed with unchanged words %lu "
                       "(true key misses %lu; misses rebuilt geometry for state churn)",
                       (unsigned long)w->same_words_key_hit, (unsigned long)w->same_words_key_miss);
