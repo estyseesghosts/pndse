@@ -23,6 +23,26 @@ static kj_g3_mtx s_clip;
 static bool s_clip_dirty = true;
 static uint32_t s_clip_version = 1; /* bumps on every clip change */
 
+#ifndef HGSS_PROFILE_OFF
+/* Reason the clip was last dirtied: 0 none, 1 restore, 2 mutate, 3 proj,
+ * 4 snapshot. clip_matrix() attributes the multiply and clears the reason. */
+enum {
+    CLIP_REASON_NONE = 0,
+    CLIP_REASON_RESTORE = 1,
+    CLIP_REASON_MUTATE = 2,
+    CLIP_REASON_PROJ = 3,
+    CLIP_REASON_SNAPSHOT = 4
+};
+static int s_clip_reason;
+
+static void note_clip_dirty(int reason) {
+    if (s_clip_dirty && s_clip_reason == CLIP_REASON_RESTORE) {
+        ++s_work.restore_unread;
+    }
+    s_clip_reason = reason;
+}
+#endif
+
 static void normals_changed(void);
 static void vec_changed(void);
 
@@ -112,11 +132,15 @@ static void restore_slot(unsigned i) {
 #endif
     s_pos = s_pos_stack[i];
     s_vec = s_vec_stack[i];
+#ifndef HGSS_PROFILE_OFF
+    note_clip_dirty(CLIP_REASON_RESTORE);
+#endif
     clip_changed();
     vec_changed();
     if (s_slot_clip_epoch[i] == s_matrix_epoch) {
 #ifndef HGSS_PROFILE_OFF
         ++s_work.clip_memo_hits;
+        s_clip_reason = CLIP_REASON_NONE;
 #endif
         s_clip = s_slot_clip[i];
         s_clip_dirty = false;
@@ -133,6 +157,26 @@ static const kj_g3_mtx *clip_matrix(void) {
     if (s_clip_dirty) {
         kj_g3_mtx_mul(&s_clip, &s_pos, &s_proj);
         s_clip_dirty = false;
+#ifndef HGSS_PROFILE_OFF
+        switch (s_clip_reason) {
+        case CLIP_REASON_RESTORE:
+            ++s_work.mul_reason_restore;
+            break;
+        case CLIP_REASON_MUTATE:
+            ++s_work.mul_reason_mutate;
+            break;
+        case CLIP_REASON_PROJ:
+            ++s_work.mul_reason_proj;
+            break;
+        case CLIP_REASON_SNAPSHOT:
+            ++s_work.mul_reason_snapshot;
+            break;
+        default:
+            ++s_work.mul_reason_none;
+            break;
+        }
+        s_clip_reason = CLIP_REASON_NONE;
+#endif
         if (s_pos_slot != NO_SLOT) {
 #ifndef HGSS_PROFILE_OFF
             ++s_work.clip_memo_clip_fill;
@@ -190,6 +234,9 @@ static void load_matrix(const kj_g3_mtx *m) {
         *selected() = *m;
     }
     if (s_mtx_mode != 3) {
+#ifndef HGSS_PROFILE_OFF
+        note_clip_dirty(CLIP_REASON_MUTATE);
+#endif
         clip_changed();
     }
 }
@@ -224,6 +271,9 @@ static void mult_matrix(const kj_g3_mtx *m, unsigned op) {
         }
     }
     if (s_mtx_mode != 3) {
+#ifndef HGSS_PROFILE_OFF
+        note_clip_dirty(CLIP_REASON_MUTATE);
+#endif
         clip_changed();
     }
 }
@@ -247,6 +297,9 @@ static void scale_matrix(const uint32_t *p) {
     }
     scale_rows(s_mtx_mode == 2 ? &s_pos : selected(), p);
     if (s_mtx_mode != 3) {
+#ifndef HGSS_PROFILE_OFF
+        note_clip_dirty(CLIP_REASON_MUTATE);
+#endif
         clip_changed();
     }
 }
@@ -272,6 +325,9 @@ static void translate_matrix(const uint32_t *p) {
         translate_rows(selected(), p);
     }
     if (s_mtx_mode != 3) {
+#ifndef HGSS_PROFILE_OFF
+        note_clip_dirty(CLIP_REASON_MUTATE);
+#endif
         clip_changed();
     }
 }
@@ -293,6 +349,9 @@ static void stack_op(unsigned op, uint32_t param) {
         case 0x12:
             s_proj_sp = 0;
             s_proj = s_proj_stack[0];
+#ifndef HGSS_PROFILE_OFF
+            note_clip_dirty(CLIP_REASON_PROJ);
+#endif
             clip_changed();
             break;
         case 0x13:
@@ -300,6 +359,9 @@ static void stack_op(unsigned op, uint32_t param) {
             break;
         case 0x14:
             s_proj = s_proj_stack[0];
+#ifndef HGSS_PROFILE_OFF
+            note_clip_dirty(CLIP_REASON_PROJ);
+#endif
             clip_changed();
             break;
         }

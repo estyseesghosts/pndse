@@ -98,6 +98,12 @@ typedef struct kj_g3_work {
     uint32_t epoch_bump_capture, epoch_bump_total;
     uint32_t proj_write_same, proj_write_diff;
     uint32_t stackop_push, stackop_pop, stackop_store, stackop_restore;
+    /* Clip-product muls by the dirtying reason, restores whose product was
+     * never read, and matrix-id memo hit/miss/retag rates. */
+    uint32_t mul_reason_restore, mul_reason_mutate, mul_reason_proj;
+    uint32_t mul_reason_snapshot, mul_reason_none;
+    uint32_t restore_unread;
+    uint32_t id_hit, id_miss, id_retag;
     uint32_t game_frames, pictures;
 } kj_g3_work;
 #endif

@@ -92,7 +92,9 @@ void kj_g3_diag_log(const kj_g3_diag *d) {
         NitroPort_Log("[g3memo] clip memo store fill %lu drop %lu clip fill %lu hits %lu miss %lu; "
                       "restore noop %lu; epoch bumps mode0 %lu state-apply %lu swap %lu "
                       "capture %lu total %lu; proj writes same %lu diff %lu; "
-                      "stackops push %lu pop %lu store %lu restore %lu",
+                      "stackops push %lu pop %lu store %lu restore %lu; "
+                      "muls restore %lu mutate %lu proj %lu snapshot %lu none %lu; "
+                      "restore unread %lu; id hit %lu miss %lu retag %lu",
                       (unsigned long)w->clip_memo_store_fill,
                       (unsigned long)w->clip_memo_store_drop, (unsigned long)w->clip_memo_clip_fill,
                       (unsigned long)w->clip_memo_hits, (unsigned long)w->clip_memo_miss,
@@ -101,7 +103,12 @@ void kj_g3_diag_log(const kj_g3_diag *d) {
                       (unsigned long)w->epoch_bump_capture, (unsigned long)w->epoch_bump_total,
                       (unsigned long)w->proj_write_same, (unsigned long)w->proj_write_diff,
                       (unsigned long)w->stackop_push, (unsigned long)w->stackop_pop,
-                      (unsigned long)w->stackop_store, (unsigned long)w->stackop_restore);
+                      (unsigned long)w->stackop_store, (unsigned long)w->stackop_restore,
+                      (unsigned long)w->mul_reason_restore, (unsigned long)w->mul_reason_mutate,
+                      (unsigned long)w->mul_reason_proj, (unsigned long)w->mul_reason_snapshot,
+                      (unsigned long)w->mul_reason_none, (unsigned long)w->restore_unread,
+                      (unsigned long)w->id_hit, (unsigned long)w->id_miss,
+                      (unsigned long)w->id_retag);
         NitroPort_Log("[g3work] large lists replayed with unchanged words %lu "
                       "(true key misses %lu; misses rebuilt geometry for state churn)",
                       (unsigned long)w->same_words_key_hit, (unsigned long)w->same_words_key_miss);

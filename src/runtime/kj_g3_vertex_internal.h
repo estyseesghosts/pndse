@@ -216,6 +216,9 @@ static bool current_gmtx(uint32_t *out) {
         s_cur_gmtx = fb->pool_count++;
         s_cur_gmtx_version = s_clip_version;
         if (s_pos_slot != NO_SLOT) {
+#ifndef HGSS_PROFILE_OFF
+            ++s_work.id_retag;
+#endif
             s_slot_matrix_id[s_pos_slot] = s_cur_gmtx;
             s_slot_matrix_epoch[s_pos_slot] = s_matrix_epoch;
         }
@@ -228,9 +231,17 @@ static bool current_gmtx(uint32_t *out) {
 static void use_slot_matrix_id(unsigned i) {
     s_pos_slot = (int)i;
     if (s_slot_matrix_epoch[i] == s_matrix_epoch) {
+#ifndef HGSS_PROFILE_OFF
+        ++s_work.id_hit;
+#endif
         s_cur_gmtx = s_slot_matrix_id[i];
         s_cur_gmtx_version = s_clip_version;
     }
+#ifndef HGSS_PROFILE_OFF
+    else {
+        ++s_work.id_miss;
+    }
+#endif
 }
 
 static const uint8_t EXPAND5[32] = {
