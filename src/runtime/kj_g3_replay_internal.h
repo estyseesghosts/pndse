@@ -7,6 +7,8 @@
 #ifndef KJ_G3_REPLAY_INTERNAL_H
 #define KJ_G3_REPLAY_INTERNAL_H
 
+#include "kj_g3_key_internal.h"
+#include "kj_g3_slice_internal.h"
 #include "kj_g3_sample_internal.h"
 
 static uint32_t dl_vertex_bound(const dl_entry *e) {
@@ -17,6 +19,9 @@ static uint32_t dl_vertex_bound(const dl_entry *e) {
  * vertices are not the recorded ones and cannot be kept for a later picture. */
 static bool dl_append_block(const dl_entry *e, const dl_block *b, bool regen,
                             uint32_t *v_first_out) {
+#ifndef HGSS_PROFILE_OFF
+    ++s_work.slice_calls;
+#endif
     frame_buf *fb = &s_buf[s_build];
     uint32_t gid;
 #ifdef KJ_G3_REPLAY_DIAG
@@ -65,6 +70,71 @@ static bool dl_append_block(const dl_entry *e, const dl_block *b, bool regen,
      * every store below a possible write to *b: the compiler would reload
      * them for each vertex and index. */
     const uint32_t nverts = b->nverts, nidx = b->nidx;
+    const uint32_t i0 = fb->frame.index_count;
+    /* Reuse placement still runs on a hit so the reuse buffer sees the same
+     * records as the live path; only the vertex and index loops are skipped. */
+    uint32_t reads = 0;
+    const size_t key_bytes = slice_key_bytes(e, &reads);
+    kj_g3_slice *const sc =
+        &s_slices[slice_slot_index(e->words, (uint32_t)(b - e->blocks), e->recording, v0, i0)];
+    bool cached = false;
+
+    if (nverts > KJ_G3_SLICE_MAX_VERTS || nidx > KJ_G3_SLICE_MAX_INDICES) {
+#ifndef HGSS_PROFILE_OFF
+        ++s_work.slice_miss_overflow;
+#endif
+    } else if (!sc->has_slice || sc->words != e->words) {
+#ifndef HGSS_PROFILE_OFF
+        ++s_work.slice_miss_slot;
+#endif
+    } else if ((bool)sc->capture_scene != s_capture_scene) {
+#ifndef HGSS_PROFILE_OFF
+        ++s_work.slice_miss_scene;
+#endif
+    } else if (!slice_key_same(sc, e, (uint32_t)(b - e->blocks), gid, (uint32_t)slot, reads,
+                               key_bytes, present) ||
+               sc->nverts != nverts || sc->nidx != nidx) {
+#ifndef HGSS_PROFILE_OFF
+        ++s_work.slice_miss_key;
+#endif
+    } else if (sc->v0 != v0 || sc->index_count != i0) {
+#ifndef HGSS_PROFILE_OFF
+        ++s_work.slice_miss_v0;
+#endif
+    } else {
+        cached = true;
+    }
+
+    if (cached) {
+        if (s_capture_scene && !present) {
+            memcpy(&fb->verts[v0], sc->verts, nverts * sizeof(kj_g3_vertex));
+        }
+        memcpy(&fb->indices[i0], sc->indices, nidx * sizeof(uint16_t));
+        if (e->exit.in_begin) {
+            uint16_t *gmtx = &fb->vert_gmtx[v0];
+            for (uint16_t *const gmtx_end = gmtx + nverts; gmtx != gmtx_end; ++gmtx) {
+                *gmtx = (uint16_t)gid;
+            }
+        }
+        fb->frame.vert_count = v0 + nverts;
+        fb->frame.index_count = i0 + nidx;
+        s_batch->index_count += nidx;
+        *v_first_out = v0;
+#ifndef HGSS_PROFILE_OFF
+        ++s_work.slice_hits;
+        s_work.slice_bytes_saved +=
+            (s_capture_scene && !present ? (uint64_t)nverts * sizeof(kj_g3_vertex) : 0) +
+            (uint64_t)nidx * 2u;
+        if (s_coarse_sample) {
+            s_coarse_copy += svcGetSystemTick() - copy_start;
+            s_sample_copy_bytes +=
+                (s_capture_scene && !present ? (uint64_t)b->nverts * sizeof(kj_g3_vertex) : 0) +
+                b->nidx * 2u;
+        }
+#endif
+        return true;
+    }
+
     if (s_capture_scene && !present) {
         const uint32_t *src = (const uint32_t *)(e->verts + b->first_vert);
         const uint32_t *const src_end = src + nverts * 4u;
@@ -102,6 +172,13 @@ static bool dl_append_block(const dl_entry *e, const dl_block *b, bool regen,
             b->nidx * 2u;
     }
 #endif
+    /* Populate from the frame buffer, not from the source arrays: the cached
+     * bytes are then exactly what the loop wrote, so the two paths cannot
+     * drift. */
+    if (nverts <= KJ_G3_SLICE_MAX_VERTS && nidx <= KJ_G3_SLICE_MAX_INDICES) {
+        slice_record(sc, e, fb, v0, i0, gid, (uint32_t)slot, reads, key_bytes, nverts, nidx, true,
+                     present, (uint32_t)(b - e->blocks));
+    }
     return true;
 }
 
@@ -113,6 +190,10 @@ static bool dl_append_block(const dl_entry *e, const dl_block *b, bool regen,
 static bool dl_append_run_block(const dl_entry *e, const dl_block *b, uint32_t run_vert_base,
                                 uint32_t run_entry_vert0, uint32_t run_batch_base,
                                 uint32_t *v_first_out) {
+#ifndef HGSS_PROFILE_OFF
+    ++s_work.slice_calls;
+    ++s_work.run_appends;
+#endif
     frame_buf *fb = &s_buf[s_build];
     uint32_t gid;
 
@@ -158,6 +239,29 @@ static bool dl_append_run_block(const dl_entry *e, const dl_block *b, uint32_t r
             }
         }
     }
+    /* Readiness only: compare the same key tuple the single-block cache uses,
+     * without taking a hit or altering any run-block write. The metadata lets
+     * the next picture report v0/index_count stability for this entry. */
+#ifndef HGSS_PROFILE_OFF
+    uint32_t reads = 0;
+    size_t key_bytes = 0;
+    uint32_t run_i0 = 0;
+    kj_g3_slice *sc = NULL;
+    if (b->nimports == 0 && nverts <= KJ_G3_SLICE_MAX_VERTS && nidx <= KJ_G3_SLICE_MAX_INDICES) {
+        run_i0 = fb->frame.index_count;
+        key_bytes = slice_key_bytes(e, &reads);
+        sc = &s_slices[slice_slot_index(e->words, (uint32_t)(b - e->blocks), e->recording, v0,
+                                        run_i0)];
+        if (sc->known && slice_key_same(sc, e, (uint32_t)(b - e->blocks), gid, (uint32_t)slot,
+                                        reads, key_bytes, false)) {
+            if (sc->v0 == v0 && sc->index_count == run_i0) {
+                ++s_work.run_ready;
+            } else {
+                ++s_work.run_miss_v0;
+            }
+        }
+    }
+#endif
     if (s_capture_scene || e->exit.in_begin) {
         uint32_t ii = b->first_import;
         for (uint32_t off = 0; off < nverts; ++off) {
@@ -208,6 +312,12 @@ static bool dl_append_run_block(const dl_entry *e, const dl_block *b, uint32_t r
     fb->frame.index_count += nidx;
     s_batch->index_count += nidx;
     *v_first_out = v0;
+#ifndef HGSS_PROFILE_OFF
+    if (sc != NULL && !sc->has_slice) {
+        slice_record(sc, e, fb, v0, run_i0, gid, (uint32_t)slot, reads, key_bytes, nverts, nidx,
+                     false, false, (uint32_t)(b - e->blocks));
+    }
+#endif
     return true;
 }
 

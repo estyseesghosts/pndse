@@ -35,6 +35,7 @@
 #include "kj_g3_box_internal.h"
 #include "kj_g3_record_internal.h"
 #include "kj_g3_key_internal.h"
+#include "kj_g3_slice_internal.h"
 #include "kj_g3_sample_internal.h"
 #include "kj_g3_replay_internal.h"
 #include "kj_g3_state_list_internal.h"
@@ -653,6 +654,11 @@ void kj_g3_diag_reset(void) {
     s_dl_key_logs = 0;
     s_dl_plan_calls = s_dl_plan_words = 0;
     memset(&s_work, 0, sizeof(s_work));
+    s_work.slice_calls = s_work.slice_hits = 0;
+    s_work.slice_miss_v0 = s_work.slice_miss_key = s_work.slice_miss_slot = 0;
+    s_work.slice_miss_scene = s_work.slice_miss_overflow = 0;
+    s_work.slice_bytes_saved = 0;
+    s_work.run_appends = s_work.run_ready = s_work.run_miss_v0 = 0;
 #ifdef KJ_G3_CULL
     s_cull_tests = s_cull_blocks = s_cull_verts = s_cull_tris = 0;
 #endif

@@ -53,8 +53,12 @@ static void *dl_alloc(uint32_t n) {
     return kj_g3_dl_store_alloc(n);
 }
 
+/* Defined in kj_g3_slice_internal.h (later in this translation unit). */
+static void slice_cache_invalidate(void);
+
 static void dl_flush_all(void) {
     kj_g3_dl_store_reset();
+    slice_cache_invalidate();
 }
 
 void kj_g3_shutdown(void) {
@@ -63,6 +67,7 @@ void kj_g3_shutdown(void) {
      * (kj_g3_storage) and are only borrowed here, so clear the borrow rather
      * than free it. */
     kj_g3_dl_store_shutdown();
+    slice_cache_invalidate();
     for (int i = 0; i < 2; ++i) {
         s_buf[i].verts = NULL;
         s_buf[i].indices = NULL;
