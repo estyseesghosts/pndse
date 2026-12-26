@@ -15,17 +15,31 @@ void kj_g3_mtx_identity(kj_g3_mtx *m) {
     m->m[0][0] = m->m[1][1] = m->m[2][2] = m->m[3][3] = KJ_G3_FX_ONE;
 }
 
+/* Unrolled so GCC emits one SMULL and three SMLAL per output instead of a
+ * four-iteration inner loop. Unsigned accumulation wraps modulo 2^64; the
+ * low 32 bits of the result are bits 12..43 of that sum, matching the
+ * baseline's 64-bit accumulation and >> 12 for every input, including
+ * projective matrices. The result is staged in r so out may alias a or b. */
+static inline int32_t kj_g3_dot4(int32_t a0, int32_t a1, int32_t a2, int32_t a3,
+                                 int32_t b0, int32_t b1, int32_t b2, int32_t b3) {
+    uint64_t acc = (uint64_t)((int64_t)a0 * b0);
+    acc += (uint64_t)((int64_t)a1 * b1);
+    acc += (uint64_t)((int64_t)a2 * b2);
+    acc += (uint64_t)((int64_t)a3 * b3);
+    return (int32_t)(uint32_t)(acc >> 12);
+}
+
 void kj_g3_mtx_mul(kj_g3_mtx *out, const kj_g3_mtx *a, const kj_g3_mtx *b) {
     kj_g3_mtx r;
-
     for (int i = 0; i < 4; ++i) {
-        for (int j = 0; j < 4; ++j) {
-            int64_t acc = 0;
-            for (int k = 0; k < 4; ++k) {
-                acc += (int64_t)a->m[i][k] * b->m[k][j];
-            }
-            r.m[i][j] = (int32_t)(acc >> 12);
-        }
+        const int32_t a0 = a->m[i][0];
+        const int32_t a1 = a->m[i][1];
+        const int32_t a2 = a->m[i][2];
+        const int32_t a3 = a->m[i][3];
+        r.m[i][0] = kj_g3_dot4(a0, a1, a2, a3, b->m[0][0], b->m[1][0], b->m[2][0], b->m[3][0]);
+        r.m[i][1] = kj_g3_dot4(a0, a1, a2, a3, b->m[0][1], b->m[1][1], b->m[2][1], b->m[3][1]);
+        r.m[i][2] = kj_g3_dot4(a0, a1, a2, a3, b->m[0][2], b->m[1][2], b->m[2][2], b->m[3][2]);
+        r.m[i][3] = kj_g3_dot4(a0, a1, a2, a3, b->m[0][3], b->m[1][3], b->m[2][3], b->m[3][3]);
     }
     *out = r;
 }
