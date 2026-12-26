@@ -9,6 +9,7 @@
 #define KJ_G3_VERTEX_INTERNAL_H
 
 #include "kj_g3_shading_internal.h"
+#include "kj_g3_pool_internal.h"
 
 /* Recording state (one list at a time; lists do not nest). Declared here,
  * before submit_vertex, because recording captures texgen sources there. */
@@ -481,6 +482,9 @@ static int palette_slot(uint32_t gid) {
         return -1;
     }
     if (s_capture_scene) {
+#ifndef HGSS_PROFILE_OFF
+        kj_g3_pool_shadow_file(&fb->pool[gid], count);
+#endif
         fb->matrices[fb->frame.matrix_count] = fb->pool[gid];
         fb->matrix_gids[fb->frame.matrix_count] = (uint16_t)gid;
     }
@@ -516,6 +520,9 @@ static int palette_slot_matrix(const kj_g3_matrix *m) {
         return -1;
     }
     if (s_capture_scene) {
+#ifndef HGSS_PROFILE_OFF
+        kj_g3_pool_shadow_file(m, count);
+#endif
         fb->matrices[fb->frame.matrix_count] = *m;
         fb->matrix_gids[fb->frame.matrix_count] = 0xFFFFu;
     }

@@ -104,6 +104,10 @@ typedef struct kj_g3_work {
     uint32_t mul_reason_snapshot, mul_reason_none;
     uint32_t restore_unread;
     uint32_t id_hit, id_miss, id_retag;
+    /* Frame matrix list filings: content repeated from the previous picture
+     * and palette-slot stability for that repeated content. */
+    uint32_t pool_files, pool_content_repeat, pool_content_new;
+    uint32_t pool_slot_repeat, pool_content_distinct;
     uint32_t game_frames, pictures;
 } kj_g3_work;
 #endif

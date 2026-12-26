@@ -26,6 +26,7 @@
 
 #include "kj_g3.h"
 #include "kj_g3_internal.h"
+#include "kj_g3_pool_internal.h"
 #include "kj_g3_stacks_internal.h"
 #include "kj_g3_shading_internal.h"
 #include "kj_g3_vertex_internal.h"
@@ -653,6 +654,11 @@ void kj_g3_diag_reset(void) {
     s_dl_key_logs = 0;
     s_dl_plan_calls = s_dl_plan_words = 0;
     memset(&s_work, 0, sizeof(s_work));
+    s_work.pool_files = 0;
+    s_work.pool_content_repeat = 0;
+    s_work.pool_content_new = 0;
+    s_work.pool_slot_repeat = 0;
+    s_work.pool_content_distinct = 0;
 #ifdef KJ_G3_CULL
     s_cull_tests = s_cull_blocks = s_cull_verts = s_cull_tris = 0;
 #endif

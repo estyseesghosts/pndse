@@ -109,6 +109,11 @@ void kj_g3_diag_log(const kj_g3_diag *d) {
                       (unsigned long)w->mul_reason_none, (unsigned long)w->restore_unread,
                       (unsigned long)w->id_hit, (unsigned long)w->id_miss,
                       (unsigned long)w->id_retag);
+        NitroPort_Log("[g3pool] files %lu content repeat %lu new %lu; "
+                      "slot repeat %lu; distinct %lu",
+                      (unsigned long)w->pool_files, (unsigned long)w->pool_content_repeat,
+                      (unsigned long)w->pool_content_new, (unsigned long)w->pool_slot_repeat,
+                      (unsigned long)w->pool_content_distinct);
         NitroPort_Log("[g3work] large lists replayed with unchanged words %lu "
                       "(true key misses %lu; misses rebuilt geometry for state churn)",
                       (unsigned long)w->same_words_key_hit, (unsigned long)w->same_words_key_miss);
