@@ -23,6 +23,7 @@
 #include "diagnostics/log.h"
 #include "diagnostics/perf.h"
 #include "graphics/g3d/fog.h"
+#include "graphics/g3d/g3d_union_internal.h"
 #include "graphics/g3d/textures.h"
 #include "graphics/pica/gpu.h"
 #include "runtime/kj_lighting.h"
@@ -393,31 +394,17 @@ static int union_find_or_add(kj_g3_matrix *u, uint16_t *u_gid, unsigned *count, 
                              const kj_g3_matrix *m, uint16_t gid) {
 #ifndef HGSS_PROFILE_OFF
     ++s_stats.union_calls;
-#endif
-    for (unsigned i = 0; i < *count; ++i) {
-#ifndef HGSS_PROFILE_OFF
-        ++s_stats.union_memcmps;
-#endif
-        if (gid != 0xFFFFu && u_gid[i] == gid) {
-            return (int)i;
-        }
-        if (memcmp(&u[i], m, sizeof(*m)) == 0) {
-            return (int)i;
-        }
-    }
-    if (*count >= cap) {
-#ifndef HGSS_PROFILE_OFF
+    const unsigned before = *count;
+    const int slot = kj_g3_union_find_or_add(u, u_gid, count, cap, m, gid, &s_stats.union_memcmps);
+    if (slot < 0) {
         ++s_stats.union_full;
-#endif
-        return -1;
+    } else if (*count != before) {
+        ++s_stats.union_appends;
     }
-#ifndef HGSS_PROFILE_OFF
-    ++s_stats.union_appends;
+    return slot;
+#else
+    return kj_g3_union_find_or_add(u, u_gid, count, cap, m, gid, NULL);
 #endif
-    u[*count] = *m;
-    u_gid[*count] = gid;
-    ++*count;
-    return (int)(*count - 1);
 }
 
 /* Set every GPU state input of `b` except the matrix palette: program and
