@@ -140,6 +140,39 @@ frames running. `capture_rules_test.c` checks the rule directly, including
 the scripted-run case, because scripted emulator runs disable skipping and
 cannot exercise it.
 
+### Optional 30 Hz pictures on 60 Hz publishes
+
+A port can set `thirty_hz_pictures = true` in its `kj_port_desc` (false by
+default, so existing ports keep their every-publish behaviour). The game still
+publishes at every frame boundary, and `kj_frame.c` still latches and clears
+DISPCAPCNT at every publish; the renderer only integrates the cadence into the
+same single `kj_ctr_capture_next_frame` skip decision. Each publish hands the
+renderer `in.vblank_count` and whether it was a V-blank fallback publish.
+
+`kj_picture_cadence_observe` needs two consecutive one-VBlank publish
+intervals before it offers the alternate dry slot. A 2+ V-blank publish
+(field scenes publish once per field frame) or a fallback publish resets the
+run and never gains a cadence skip. On an established 60 Hz publish cadence,
+the clean every-other slot builds dry (`capture = false`), the publish after
+it is skipped, and the next picture is captured; `s_skipped_last` still
+refuses two skipped publishes in a row. An armed capture (including a pending
+one-shot or the first repeating capture) is never skipped. Scripts still
+exercise the cadence (it is normal presentation, not the behind skip); the
+behind rule keeps its script guard and fast-forward keeps its rules.
+
+Transitions have two limits. Field to 60 Hz is safe: the field publishes reset
+the run, so the first 60 Hz scene is captured and shown. A 60 Hz to field
+transition that arrives on a dry slot already scheduled by the previous 60 Hz
+publish skips that first field scene (the previous picture is held one field
+frame); when it arrives after a skipped 60 Hz publish the first field scene is
+kept. A blocking capture that publishes twice at consecutive V-blanks can also
+look like an established one-VBlank cadence; the game-side capture arm still
+protects its own picture, but the following scene may use the dry slot.
+Geometry swap lifetime is unchanged: a dry scene is discarded at
+`swap_buffers` and leaves the previous display frame intact until the next
+captured scene swaps (checked by `g3_capture_test`; the cadence test covers
+the publish boundary that drives it).
+
 ### Source A, source B, modes
 
 - Source A (bit 24 = 0) is the composed engine A picture: 2D layers, OBJ,
@@ -443,6 +476,10 @@ frame after), range matching, staleness (`>` not `>=`, unwatched not
 stale), the skip policy (armed capture never skipped, including while a
 script is active), bitmap BG decoding (sizes, direct/indexed, wrap, base,
 engine A/B limits), VRAM display decoding and BG-window-to-bank resolution.
+`tests/native/picture_cadence_test.c` covers the opt-in 30 Hz cadence,
+field and fallback transitions, pending and repeating captures, scripted
+cadence, lag/fast-forward, the never-two skips rule and the default-off port
+option.
 
 Mutation checks (temporary edits, then reverted):
 

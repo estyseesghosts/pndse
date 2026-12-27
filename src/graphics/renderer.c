@@ -92,13 +92,18 @@ static uint32_t s_held_presents; /* waited for the previous picture to be shown 
 #endif
 static bool s_skipped_last; /* the previous publish skipped its picture */
 static bool s_skip_capture; /* committed before this picture's game work */
+static kj_picture_cadence s_picture_cadence;
+static bool s_cadence_due; /* this publish's cadence observation */
 
 bool kj_ctr_capture_next_frame(bool capture_armed) {
     /* Coffeepot frame-pacing.md: skip building an unstarted picture, keep
      * the tick, never twice in a row. Scripts require every captured frame.
-     * A picture a display capture needs is never skipped (kj_capture_rules.h). */
-    bool skip = kj_capture_skip_picture(capture_armed, kj_pacing_behind(), s_skipped_last,
-                                        kj_script_active(), kj_speed_now());
+     * A picture a display capture needs is never skipped (kj_capture_rules.h).
+     * With the port's 30 Hz option, an established one-VBlank publish cadence
+     * adds the alternate dry slot; field 2+ V-blank publishes and fallback
+     * publishes never gain one. */
+    bool skip = kj_capture_skip_picture_cadence(capture_armed, kj_pacing_behind(), s_skipped_last,
+                                                kj_script_active(), kj_speed_now(), s_cadence_due);
 #ifdef KJ_TEST_SKIP_CAPTURE
     /* Alternating dry ticks for scripted producer correctness QA; a capture
      * frame still runs. */
@@ -130,6 +135,8 @@ static uint32_t s_window_first_game;
 #endif
 
 bool kj_renderer_init(void) {
+    kj_picture_cadence_init(&s_picture_cadence);
+    s_cadence_due = false;
     if (!C3D_Init(CMDBUF_BYTES)) {
         kj_log("[gpu] C3D_Init failed");
         return false;
@@ -553,6 +560,8 @@ static void renderer_wait_shown(void) {
 }
 
 void kj_ctr_publish_frame(const kj_frame_input *in) {
+    s_cadence_due = kj_picture_cadence_observe(&s_picture_cadence, kj_port.thirty_hz_pictures,
+                                               in->vblank_count, in->fallback);
     if (!s_ready) {
         return;
     }

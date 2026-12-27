@@ -98,6 +98,34 @@ bool kj_capture_latch_needs_picture(const kj_capture_latch *latch);
 bool kj_capture_skip_picture(bool capture_armed, uint32_t pacing_behind, bool skipped_last,
                              bool script_active, uint32_t speed);
 
+/*
+ * Publish cadence for a port whose `thirty_hz_pictures` is on. The DS side
+ * keeps calling publish at every game boundary; this only observes the DS
+ * V-blank count of each publish. Only two consecutive one-VBlank publish
+ * intervals establish a 60 Hz publish cadence, after which the alternate
+ * dry slot is eligible. A 2+ V-blank gap (field scenes, stall resync) or a
+ * fallback publish resets the run, so neither ever gains a cadence skip.
+ */
+typedef struct kj_picture_cadence {
+    uint32_t last_vblank;
+    uint32_t one_vblank_run;
+    bool have_last;
+} kj_picture_cadence;
+
+/* Zero a cadence; the caller owns the object's lifetime. */
+void kj_picture_cadence_init(kj_picture_cadence *cadence);
+/* Observe one publish and return whether the following picture may use the
+ * alternate dry slot. False while `enabled` is false or on a reset. */
+bool kj_picture_cadence_observe(kj_picture_cadence *cadence, bool enabled, uint32_t vblank_count,
+                                bool fallback);
+
+/* The renderer's single skip decision including the optional cadence slot.
+ * Cadence is normal presentation pacing, so a scripted run still exercises
+ * it; the behind skip keeps its script guard and fast-forward keeps its
+ * semantics. A captured picture and a second consecutive skip are refused. */
+bool kj_capture_skip_picture_cadence(bool capture_armed, uint32_t pacing_behind, bool skipped_last,
+                                     bool script_active, uint32_t speed, bool cadence_due);
+
 /* A captured bank range descriptor (what one capture result covers). */
 typedef struct kj_capture_desc {
     uint8_t bank;       /* 0..3 = VRAM A..D */

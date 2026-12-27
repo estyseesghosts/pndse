@@ -110,14 +110,55 @@ bool kj_capture_latch_needs_picture(const kj_capture_latch *latch) {
     return latch->pending && !(latch->repeats && latch->seeded);
 }
 
-bool kj_capture_skip_picture(bool capture_armed, uint32_t pacing_behind, bool skipped_last,
-                             bool script_active, uint32_t speed) {
-    if (capture_armed) {
+void kj_picture_cadence_init(kj_picture_cadence *cadence) {
+    if (cadence == NULL) {
+        return;
+    }
+    memset(cadence, 0, sizeof(*cadence));
+}
+
+bool kj_picture_cadence_observe(kj_picture_cadence *cadence, bool enabled, uint32_t vblank_count,
+                                bool fallback) {
+    if (cadence == NULL) {
         return false;
     }
-    const bool behind = pacing_behind >= 2u && !skipped_last && !script_active;
-    const bool fast = speed > 2u && !skipped_last;
-    return behind || fast;
+    if (!enabled) {
+        kj_picture_cadence_init(cadence);
+        return false;
+    }
+    if (!cadence->have_last) {
+        cadence->have_last = true;
+        cadence->last_vblank = vblank_count;
+        cadence->one_vblank_run = 0u;
+        return false;
+    }
+    const uint32_t delta = vblank_count - cadence->last_vblank;
+    cadence->last_vblank = vblank_count;
+    if (fallback || delta != 1u) {
+        cadence->one_vblank_run = 0u;
+        return false;
+    }
+    if (cadence->one_vblank_run < 2u) {
+        ++cadence->one_vblank_run;
+    }
+    return cadence->one_vblank_run >= 2u;
+}
+
+bool kj_capture_skip_picture(bool capture_armed, uint32_t pacing_behind, bool skipped_last,
+                             bool script_active, uint32_t speed) {
+    return kj_capture_skip_picture_cadence(capture_armed, pacing_behind, skipped_last,
+                                           script_active, speed, false);
+}
+
+bool kj_capture_skip_picture_cadence(bool capture_armed, uint32_t pacing_behind, bool skipped_last,
+                                     bool script_active, uint32_t speed, bool cadence_due) {
+    if (capture_armed || skipped_last) {
+        return false;
+    }
+    const bool behind = pacing_behind >= 2u && !script_active;
+    const bool fast = speed > 2u;
+    const bool cadence = cadence_due;
+    return behind || fast || cadence;
 }
 
 bool kj_capture_range_matches(const kj_capture_desc *desc, uint8_t bank, uint32_t base_ofs,

@@ -57,6 +57,8 @@ CASES = [
      ["tests/native/kj_g3_dl_trust_test.c", "src/runtime/kj_g3_dl_trust.c"],
      ["src", "src/runtime", "src/compat/nitro/include"]),
     ("san_cull", ["tests/native/kj_g3_cull_test.c"], ["src", "src/runtime"]),
+    ("san_cadence",
+     ["tests/native/picture_cadence_test.c", "src/runtime/kj_capture_rules.c"], ["src"]),
     ("san_gpu_commands",
      ["tests/native/gpu_commands_test.c", "src/graphics/pica/gpu_commands.c"],
      ["tests/native/stubs"]),

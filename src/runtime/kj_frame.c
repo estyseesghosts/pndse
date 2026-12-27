@@ -103,7 +103,7 @@ static void decode_banks(kj_vram_bank banks[9]) {
     }
 }
 
-static void publish(void) {
+static void publish(bool fallback) {
     kj_frame_input in;
 
     /* The per-line registers of this frame: H-blank handlers and DMAs run
@@ -136,6 +136,7 @@ static void publish(void) {
     in.g3 = kj_g3_take_frame();
     in.vblank_count = s_vblanks;
     in.game_frame = ++s_publishes;
+    in.fallback = fallback;
     in.engine_a_on_top = NitroPort_EngineAOnTop() != FALSE;
     /* DISPCAPCNT is armed for the next frame during this V-blank. Latch it
      * and the destination bank's range now; the capture itself runs with the
@@ -169,7 +170,7 @@ void NitroPort_CaptureRepeats(BOOL repeats) {
 }
 
 void NitroPort_VBlankWorkDone(void) {
-    publish();
+    publish(false);
 }
 
 void NitroPort_OnFrame(void) {
@@ -201,7 +202,7 @@ void NitroPort_OnFrame(void) {
     NitroPort_SetTouch(input->touch ? TRUE : FALSE, input->touch_x, input->touch_y);
 
     if (s_vblanks - s_last_publish_vblank > PUBLISH_GRACE_VBLANKS) {
-        publish();
+        publish(true);
     }
 }
 

@@ -146,6 +146,9 @@ def native_cases():
     native("capture_rules_test",
            ["tests/native/capture_rules_test.c", "src/runtime/kj_capture_rules.c"],
            ["src"])
+    native("picture_cadence_test",
+           ["tests/native/picture_cadence_test.c", "src/runtime/kj_capture_rules.c"],
+           ["src"])
     native("fog_test",
            ["tests/native/fog_test.c", "src/graphics/g3d/fog.c"], ["src"])
     native("g3d_union_test", ["tests/native/g3d_union_test.c"], ["src", "src/runtime"])

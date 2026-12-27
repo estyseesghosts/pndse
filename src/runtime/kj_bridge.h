@@ -279,6 +279,7 @@ typedef struct kj_frame_input {
     const kj_g3_frame *g3;    /* NULL if no new 3D scene was swapped */
     uint32_t vblank_count;    /* DS V-blanks so far */
     uint32_t game_frame;      /* publishes so far */
+    bool fallback;            /* V-blank self-publish, not a game boundary */
     bool engine_a_on_top;     /* POWCNT1 bit 15 */
     kj_screen_state screen;   /* same generation as this frame's DS state */
     kj_frame_capture capture; /* latched display capture for this frame */
@@ -293,7 +294,9 @@ void kj_ctr_publish_frame(const kj_frame_input *in);
 /* Decide the next picture before game/geometry work starts. False skips
  * capture and publication together, never the simulation or DS tests.
  * `capture_armed`: a display capture is latched for that picture, which may
- * never be skipped. */
+ * never be skipped. A port's optional 30 Hz picture cadence contributes only
+ * on an established one-VBlank publish cadence and never overrides capture,
+ * speed, lag, or the never-two-in-a-row rule. */
 bool kj_ctr_capture_next_frame(bool capture_armed);
 
 /* Each emulated DS V-blank (the game's OS_Halt). Paces the game to the 3DS

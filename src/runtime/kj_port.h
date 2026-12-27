@@ -32,6 +32,10 @@ typedef struct kj_port_desc {
     /* The battle's gauges move out to the wide screen's edges. */
     bool wide_battle_gauges;
 
+    /* Present one new picture per two one-VBlank publishes (30 Hz) when the
+     * game publishes at 60 Hz. Off by default: every publish may show. */
+    bool thirty_hz_pictures;
+
     /* 3DS side, optional (NULL: the port has none). `start` runs once the
      * SD folder is known. `draw_lower_screen` replaces the DS's lower screen
      * for a picture when it returns true. */
