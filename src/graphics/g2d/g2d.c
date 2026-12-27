@@ -217,9 +217,9 @@ static void composite_world_2x(const kj_g2d_span *c, uint8_t stencil_flags, uint
                         255};
     }
     kj_g2d_blend_off();
-    /* The composite covers the physical display; native window regions must
-     * not reject parts of it. Reapplying windows/stencil to this quad is the
-     * remaining Task 11 composition work. */
+    /* Alpha 0 is absent 3D coverage: discard it so the layers behind BG0 show.
+     * Stencil flags are still approximate (Task 11). */
+    C3D_AlphaTest(true, GPU_GREATER, 0);
     C3D_StencilTest(false, GPU_ALWAYS, 0, 0, 0);
     kj_gpu_draw_quads(first, 1);
     (void)stencil_flags;
@@ -227,10 +227,9 @@ static void composite_world_2x(const kj_g2d_span *c, uint8_t stencil_flags, uint
     (void)window_active;
 }
 
-/* The top screen's 3D (BG0) is drawn wide, but a screen without layout
- * rows keeps its 2D scissored to the DS columns (restore_2d_state). Passes
- * that must reach the side 3D too (windows, BLDY) open the scissor to the
- * wide range there. */
+/* The top screen's 3D (BG0) is drawn wide; without layout rows the 2D stays
+ * scissored to the DS columns (restore_2d_state). Passes that reach the side
+ * 3D too (windows, BLDY) open the scissor to the wide range there. */
 
 /* Window rectangles of a span into stencil bits 4-5. WIN1 first, then
  * WIN0 (WIN0 has priority). Coordinates wrap when x1 > x2 / y1 > y2. */
@@ -1147,6 +1146,7 @@ static void draw_span(kj_g2d_span *c, const prepared *pr, bool draw_3d, bool *dr
                     const uint8_t stencil = (uint8_t)((t2 ? 1 : 0) | (t1 && f.mode >= 2 ? 2 : 0));
                     const uint8_t won = kj_g2d_bg0_window_on(&f);
                     const uint8_t wactive = f.windows ? f.active : 0;
+                    kj_g2d_3d_rear_plane(c, &f, stencil);
                     kj_g3d_draw(&shifted, c->screen == KJ_SCREEN_TOP && !c->capture, stencil, won,
                                 wactive);
                     if (world_2x) {

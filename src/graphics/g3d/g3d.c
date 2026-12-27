@@ -11,10 +11,11 @@
  *
  * Material contracts handled: modulate/decal, polygon alpha, translucent
  * textures (A3I5/A5I3), depth-write for translucent polygons (attr bit 11),
- * DEPTH_EQUAL (attr bit 14), culling, alpha test (DISP3DCNT bit 2), clear
- * colour/alpha, fog (DISP3DCNT bit 7, polygon attr bit 15). Not yet:
- * alpha-only fog, a fogged rear plane, toon/highlight, edge marking, shadow
- * volumes, wireframe -- each counted in unsupported, never silently dropped.
+ * DEPTH_EQUAL (attr bit 14), culling, alpha test (DISP3DCNT bit 2), fog
+ * (DISP3DCNT bit 7, polygon attr bit 15). The rear plane (CLEAR_COLOR) is
+ * drawn by g2d_effects.c at BG0's priority. Not yet: alpha-only fog, a fogged
+ * rear plane, toon/highlight, edge marking, shadow volumes, wireframe -- each
+ * counted in unsupported, never silently dropped.
  */
 
 #include "graphics/g3d/g3d.h"

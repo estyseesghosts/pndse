@@ -211,6 +211,8 @@ int kj_g2d_phys_x(const kj_target *t, int x);
 int kj_g2d_phys_y(const kj_target *t, int y);
 void kj_g2d_read_fx(const kj_g2d_span *c, kj_g2d_fx *f);
 uint8_t kj_g2d_bg0_window_on(const kj_g2d_fx *f);
+/* The 3D layer's rear plane (CLEAR_COLOR) at BG0 priority (g2d_effects.c). */
+void kj_g2d_3d_rear_plane(const kj_g2d_span *c, const kj_g2d_fx *f, uint8_t stencil_flags);
 void kj_g2d_stencil_write_all(uint8_t ref, uint8_t test_mask);
 void kj_g2d_blend_off(void);
 void kj_g2d_blend_alpha(float eva, float evb);

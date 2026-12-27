@@ -190,6 +190,7 @@ def main():
 
     cases = native_cases()
     for script in ("test_textures.py", "test_hot_order.py", "test_wideart.py", "test_blend_order.py",
+                   "test_rear_plane.py",
                    "test_wrapped_map.py", "test_g2d_retained.py", "test_transparent_tiles.py",
                    "test_atlas_recolor.py", "test_g3_diag.py",
                    "test_g3_lifecycle.py", "test_sound_gain.py", "test_renderer_diag.py",
