@@ -12,6 +12,7 @@
 #include "graphics/g2d/g2d.h"
 #include "graphics/resources/atlas.h"
 
+#include <math.h>
 #include <stdint.h>
 #include <string.h>
 
@@ -471,6 +472,8 @@ uint32_t kj_g2d_affine_bg(const kj_g2d_span *c, int bg, bool ext16, kj_g2d_run *
         return 0;
     }
     for (int ty = ty0; ty <= ty1; ++ty) {
+        bool have_prev = false;
+        float prev_right_px = 0;
         for (int tx = tx0; tx <= tx1; ++tx) {
             const int mtx = ((tx % tiles) + tiles) % tiles;
             const int mty = ((ty % tiles) + tiles) % tiles;
@@ -494,6 +497,7 @@ uint32_t kj_g2d_affine_bg(const kj_g2d_span *c, int bg, bool ext16, kj_g2d_run *
             const kj_tile_ref t = kj_atlas_tile((uint32_t)(c->engine * 2), c->bg_vram + toff, toff,
                                                 bpp8, pal, pal_id);
             if (!t.valid || t.transparent) {
+                have_prev = false;
                 continue;
             }
             /* corners in texture space -> screen */
@@ -513,14 +517,32 @@ uint32_t kj_g2d_affine_bg(const kj_g2d_span *c, int bg, bool ext16, kj_g2d_run *
             const float px[4] = {tx * 8.0f, tx * 8.0f + 8, tx * 8.0f, tx * 8.0f + 8};
             const float py[4] = {ty * 8.0f, ty * 8.0f, ty * 8.0f + 8, ty * 8.0f + 8};
             const int16_t uu[4] = {u0, u1, u0, u1}, vv[4] = {v0, v0, v1, v1};
+            /* Reuse the previous tile's right corners as this tile's left
+             * corners. The float comparison proves the shared coordinate is
+             * bit-identical; a skipped tile clears have_prev, and flips touch
+             * only texcoords. Cuts lroundf calls from 8 to 4 per adjacent
+             * tile (battle-entry profile: ~693k instructions/picture in
+             * lroundf). */
+            const bool share_left = have_prev && prev_right_px == px[0];
+            if (share_left) {
+                const kj_v2d *prev = v - 4;
+                v[0].x = prev[1].x;
+                v[0].y = prev[1].y;
+                v[2].x = prev[3].x;
+                v[2].y = prev[3].y;
+            }
             for (int k = 0; k < 4; ++k) {
-                const float dx = px[k] - ox, dy = py[k] - oy;
-                v[k].x = (int16_t)lroundf(ia * dx + ib * dy);
-                v[k].y = (int16_t)lroundf(ic * dx + id * dy);
+                if (!share_left || k == 1 || k == 3) {
+                    const float dx = px[k] - ox, dy = py[k] - oy;
+                    v[k].x = (int16_t)lroundf(ia * dx + ib * dy);
+                    v[k].y = (int16_t)lroundf(ic * dx + id * dy);
+                }
                 v[k].u = uu[k];
                 v[k].v = vv[k];
                 v[k].r = v[k].g = v[k].b = v[k].a = 255;
             }
+            prev_right_px = px[1];
+            have_prev = true;
             ++out->count;
         }
     }

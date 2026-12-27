@@ -159,6 +159,10 @@ def native_cases():
            ["tests/native/side_quads_test.c", "src/graphics/g2d/g2d_sides.c"],
            ["tests/native/stubs", "src"], extra=["-DHGSS_PROFILE_OFF"],
            link_extra=["-lm"])
+    native("affine_bg_test",
+           ["tests/native/affine_bg_test.c", "src/graphics/g2d/g2d_layers.c"],
+           ["tests/native/stubs", "src"], extra=["-fno-builtin-lroundf"],
+           link_extra=["-lm", "-Wl,--wrap=lroundf"])
     native("line_regs_test", ["tests/native/line_regs_test.c"],
            ["tests/native/stubs", "src/compat/nitro/include",
             "src/compat/nitro/src"])
