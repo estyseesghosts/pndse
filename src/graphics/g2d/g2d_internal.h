@@ -31,6 +31,7 @@ typedef struct kj_g2d_span {
     const kj_layout_row *rows;
     uint32_t nrows;
     bool battle_obj_anchors;
+    bool field_player; /* OBJ pass uses fifths of a DS pixel for mixed scales */
     /* NULL: the whole target. */
     const kj_g2d_view *view;
     /* Edge-stretched side bands (top screen, no view, no wide layout). */

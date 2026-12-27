@@ -57,6 +57,9 @@ const char *kj_ds_pack_build_id(void); /* pack builder ID the program expects */
  * inside kj_ctr_publish_frame (on the game thread, while the game is
  * stopped at its frame boundary), so every read is coherent with one
  * published frame. */
+/* The battle HP offsets are -32/0/+32. The reserved entry is a field
+ * sprite identity, never added to a battle coordinate. */
+#define KJ_OBJ_FIELD_PLAYER INT8_MIN
 typedef struct kj_ds_memory {
     const uint8_t *io;         /* 0x04000000.. I/O registers (engine A at +0, B at +0x1000) */
     const uint8_t *pltt;       /* 0x800: BG A, OBJ A, BG B, OBJ B */
@@ -68,6 +71,7 @@ typedef struct kj_ds_memory {
     const uint8_t *obj_vram_b; /* 0x20000 engine B OBJ view */
     const uint8_t *lcdc_vram;  /* 0xA4000 banks A..I in LCDC order */
     size_t io_size;
+    uint32_t player_rgb; /* lit billboard colour for tagged field-move sprites */
 } kj_ds_memory;
 
 const kj_ds_memory *kj_ds_get_memory(void);

@@ -270,6 +270,35 @@ static void exercise(int engine) {
     s_atlas_full = 0;
     assert(objs_retained(&c, sub) && sub[0].count == 1);
     assert(kj_g2d_obj_cache[engine].valid);
+
+    /* A second, ordinary OBJ shares the trainer's priority. Mode and
+     * lighting changes must also invalidate the retained vertices. */
+    int8_t tags[256] = {0};
+    tags[engine * 128] = KJ_OBJ_FIELD_PLAYER;
+    mem.oam_wide_dx = tags;
+    mem.player_rgb = 0x123456;
+    kj_target target = {0};
+    c.target = &target;
+    c.field_player = true;
+    write16(sprite, 88);
+    write16(sprite + 2, 120);
+    memcpy(sprite + 8, sprite, 6);
+    const int widths[] = {40, 32, 64};
+    for (int m = 0; m < 3; ++m) {
+        target.world.mode = m;
+        assert(objs_retained(&c, sub) && sub[0].count == 2);
+        const kj_v2d *v = sub[0].base;
+        assert(v[0].x == 600 && v[0].y == 440 && v[0].r == 255);
+        assert(v[4].x == 640 - widths[m] && v[4].y == 480 - widths[m]);
+        assert(v[7].x == 640 && v[7].y == 480);
+        assert(v[4].r == 0x56 && v[4].g == 0x34 && v[4].b == 0x12 && v[4].a == 255);
+    }
+    mem.player_rgb = 0xabcdef;
+    assert(objs_retained(&c, sub) && sub[0].base[4].r == 0xef);
+    write16(sprite, 88 | (2 << 10));
+    assert(objs_retained(&c, sub) && sub[8].count == 1);
+    assert(sub[8].base[0].x == 120 && sub[8].base[0].r == 255);
+
 }
 
 /* Every span of a scrolled layer gets the quads that reach it and no others. */

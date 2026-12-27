@@ -125,6 +125,7 @@ static void publish(bool fallback) {
     memset(&in, 0, sizeof(in));
     in.mem = kj_ds_get_memory();
     s_memory.oam_wide_dx = NitroPort_WideObjOffsets();
+    s_memory.player_rgb = kj_g3_player_rgb();
     decode_banks(in.banks);
     s_memory.bg_vram_a = NitroPort_VramBgView(0);
     s_memory.bg_vram_b = NitroPort_VramBgView(1);

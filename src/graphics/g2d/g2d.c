@@ -654,7 +654,11 @@ static bool objs_retained(const kj_g2d_span *c, drawable sub[9]) {
         memcpy(key + 8, &gen, 4);
     }
     const int8_t *wide_dx = c->in->mem->oam_wide_dx;
-    const bool use_wide_dx = c->battle_obj_anchors && wide_dx != NULL;
+    const bool use_wide_dx = (c->battle_obj_anchors || c->field_player) && wide_dx != NULL;
+    if (c->field_player) {
+        key[7] = 1u + (uint8_t)c->target->world.mode;
+        memcpy(key + 12, &c->in->mem->player_rgb, 4);
+    }
     key[6] = use_wide_dx;
     const kj_g2d_obj_cache_source src = {
         key, oam, use_wide_dx ? wide_dx : NULL, (uint32_t)c->engine * 128u, pal, ext, c->obj_vram};
@@ -1215,8 +1219,18 @@ static void draw_span(kj_g2d_span *c, const prepared *pr, bool draw_3d, bool *dr
             }
         }
         if (pr->obj_ok) {
+            if (c->field_player) {
+                /* One fifth of the interface scale is exactly 1/4 pixel.
+                 * A mixed OBJ list keeps its original stencil and depth order. */
+                kj_target subpixel = *c->target;
+                subpixel.scale *= 0.2f;
+                kj_g2d_set_xform(&subpixel);
+            }
             draw_layer(&f, LAYER_OBJ, &pr->obj[p * 2], false);
             draw_layer(&f, LAYER_OBJ, &pr->obj[p * 2 + 1], true);
+            if (c->field_player) {
+                kj_g2d_set_span_xform(c);
+            }
         }
     }
     /* (A Gym Leader's VS wipe darkens the field around its band: the side
@@ -1258,6 +1272,8 @@ static void screen_draw(int screen, int engine, const kj_frame_input *in, const 
     c.obj_vram_size = engine == 0 ? 0x40000u : 0x20000u;
     c.view = view;
     if (screen == KJ_SCREEN_TOP && view == NULL) {
+        c.field_player = in->screen.screen_id == KJ_SCREEN_FIELD && mem->oam_wide_dx &&
+                         memchr(mem->oam_wide_dx + engine * 128, KJ_OBJ_FIELD_PLAYER, 128);
         const kj_layout_row *rows = in->screen.rows[engine];
         uint32_t n = in->screen.row_count[engine];
         bool overridden = kj_layout_override_get(in->screen.screen_id, engine, &rows, &n);
@@ -1393,6 +1409,12 @@ static void screen_draw(int screen, int engine, const kj_frame_input *in, const 
             prepare_span(&c, ALL_LAYERS & ~steady, false, &pr);
             if (steady != 0u) {
                 take_span_rows(&pr, &whole, y0, y1);
+                if (c.field_player && whole.obj_ok) {
+                    /* OBJ vertices use fifths, BG rows still use DS lines. */
+                    for (int i = 0; i < 8; ++i) {
+                        pr.obj[i] = quads_trimmed(&whole.obj[i], y0 * 5, y1 * 5);
+                    }
+                }
             }
             draw_span(&c, &pr, has_3d, &drew_3d);
 #ifndef HGSS_PROFILE_OFF

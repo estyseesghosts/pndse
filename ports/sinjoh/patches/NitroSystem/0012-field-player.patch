@@ -1,0 +1,57 @@
+From: terezi <jules@foxtails.me>
+Subject: [PATCH] Identify the field move trainer for PNDSE (SDK_PORT_3DS)
+
+---
+diff --git a/libraries/g2d/src/g2d_OAM.c b/libraries/g2d/src/g2d_OAM.c
+--- a/libraries/g2d/src/g2d_OAM.c
++++ b/libraries/g2d/src/g2d_OAM.c
+@@ -1,3 +1,9 @@
++#ifdef SDK_PORT_3DS
++void NitroPort_WideObjEntry(unsigned engine, unsigned slot);
++void NitroPort_WideObjCommit(unsigned engine, unsigned first, unsigned last);
++void NitroPort_WideObjReset(unsigned engine, unsigned first, unsigned last);
++#endif
++
+ #include <nnsys/g2d/g2d_OAM.h>
+ #include <nnsys/g2d/g2d_Softsprite.h>
+ #include <nnsys/g2d/g2d_OamSoftwareSpriteDraw.h>
+@@ -659,6 +665,9 @@
+             pOamAttr[i].attr1 = pOam->attr1;
+             pOamAttr[i].attr2 = pOam->attr2;
+ 
++#ifdef SDK_PORT_3DS
++            NitroPort_WideObjEntry(pMan->type, pMan->managedAttrArea.currentIdx);
++#endif
+             pMan->managedAttrArea.currentIdx++;
+             pOam++;
+         }
+@@ -695,6 +704,9 @@
+             }
+         }
+ 
++#ifdef SDK_PORT_3DS
++        NitroPort_WideObjEntry(pMan->type, pMan->managedAttrArea.currentIdx);
++#endif
+         pMan->managedAttrArea.currentIdx++;
+         return TRUE;
+     } else {
+@@ -758,6 +770,9 @@
+             }
+         }
+     }
++#ifdef SDK_PORT_3DS
++    NitroPort_WideObjCommit(pMan->type, pMan->managedAttrArea.fromIdx, pMan->managedAttrArea.toIdx);
++#endif
+ }
+ 
+ void NNS_G2dApplyOamManagerToHWSprite (NNSG2dOamManagerInstance * pMan, const NNSG2dImageAttr * pTexImageAttr, u32 texBaseAddr, u32 pltBaseAddr)
+@@ -825,6 +840,9 @@
+     }
+ 
+     {
++#ifdef SDK_PORT_3DS
++        NitroPort_WideObjReset(pMan->type, pMan->managedAttrArea.fromIdx, pMan->managedAttrArea.toIdx);
++#endif
+         pMan->managedAttrArea.currentIdx = pMan->managedAttrArea.fromIdx;
+         pMan->managedAffineArea.currentIdx = pMan->managedAffineArea.fromIdx;
+     }

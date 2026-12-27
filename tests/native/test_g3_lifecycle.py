@@ -53,6 +53,20 @@ int main(void) {
     assert(s_proj.m[0][0] == KJ_G3_FX_ONE && s_pos.m[1][1] == KJ_G3_FX_ONE);
     assert(s_vec.m[2][2] == KJ_G3_FX_ONE && s_tex.m[3][3] == KJ_G3_FX_ONE);
     assert(s_capture_requested && s_capture_scene && !s_have_display);
+    NitroPort_PlayerBillboard(&st);
+    assert(NitroPort_PlayerDrawBegin(verts) == UINT32_MAX);
+    unsigned first = NitroPort_PlayerDrawBegin(&st);
+    assert(first == 0 && kj_g3_player_rgb() == 0xffffffu);
+    NitroPort_PlayerDrawEnd(first);
+    assert(kj_g3_player_rgb() == 0xffffffu);
+    verts[s_build][0] = (kj_g3_vertex){.r = 22, .g = 33, .b = 44};
+    s_buf[s_build].frame.vert_count = 1;
+    NitroPort_PlayerDrawEnd(first);
+    assert(kj_g3_player_rgb() == 0x2c2116u);
+    s_buf[s_build].frame.vert_count = 0;
+    NitroPort_PlayerBillboardDeleted(&st);
+    assert(NitroPort_PlayerDrawBegin(&st) == UINT32_MAX);
+
     assert(s_slot_gid == UINT32_MAX);
     assert(s_light_half[0][2] == -KJ_G3_FX_ONE / 2);
     assert(kj_g3_dl_store_used() == 0u); /* init does not own the buffers */

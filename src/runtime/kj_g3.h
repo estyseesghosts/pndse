@@ -7,6 +7,15 @@
 
 #include "kj_bridge.h"
 
+/* Game thread only. Object identity is borrowed until replaced or cleared
+ * on destruction. The begin token belongs to one synchronous billboard draw.
+ * RGB is the last observed player colour, red in the low byte. */
+void NitroPort_PlayerBillboardDeleted(const void *object);
+void NitroPort_PlayerBillboard(const void *object);
+unsigned int NitroPort_PlayerDrawBegin(const void *object);
+void NitroPort_PlayerDrawEnd(unsigned int first);
+uint32_t kj_g3_player_rgb(void);
+
 /* The most recently swapped scene (the DS keeps drawing it until the next
  * SWAP_BUFFERS), or NULL before the first swap. Valid until the swap after
  * next; the renderer only reads it inside kj_ctr_publish_frame. */

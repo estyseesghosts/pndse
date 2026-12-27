@@ -613,14 +613,17 @@ uint32_t kj_g2d_objs(const kj_g2d_span *c, int prio, bool semi, kj_g2d_run *out)
             /* OBJS rows move a sprite by its middle; the wide screen shows
              * DS columns -32..287. OAM itself is never rewritten. */
             if (c->battle_obj_anchors && c->in->mem->oam_wide_dx) {
-                x += c->in->mem->oam_wide_dx[c->engine * 128 + i];
+                const int dx = c->in->mem->oam_wide_dx[c->engine * 128 + i];
+                x += dx == KJ_OBJ_FIELD_PLAYER ? 0 : dx;
             } else {
                 x += kj_layout_obj_dx(c->rows, c->nrows, x + bw / 2, y + bh / 2);
             }
             x_lo = KJ_LAYOUT_LEFT;
             x_hi = KJ_LAYOUT_RIGHT;
         }
-        if (y >= c->y1 || y + bh <= c->y0 || x >= x_hi || x + bw <= x_lo) {
+        const bool player = c->field_player && prio >= 0 &&
+                            c->in->mem->oam_wide_dx[c->engine * 128 + i] == KJ_OBJ_FIELD_PLAYER;
+        if (!player && (y >= c->y1 || y + bh <= c->y0 || x >= x_hi || x + bw <= x_lo)) {
             continue;
         }
         const bool bpp8 = (a0 & 0x2000) != 0;
@@ -699,6 +702,24 @@ uint32_t kj_g2d_objs(const kj_g2d_span *c, int prio, bool semi, kj_g2d_run *out)
                         v[k].u = uu[k];
                         v[k].v = vv[k];
                         v[k].r = v[k].g = v[k].b = v[k].a = 255;
+                    }
+                }
+                if (c->field_player && prio >= 0) {
+                    /* Keep OBJ-window masks in ordinary DS units. Scale the
+                     * whole trainer about the DS screen centre, including
+                     * offsets between the pieces of a multi-cell animation. */
+                    const int scale = !player ? 5 :
+                        c->target->world.mode == KJ_FIELD_SCALE_1X ? 4 :
+                        c->target->world.mode == KJ_FIELD_SCALE_2X ? 8 : 5;
+                    for (int k = 0; k < 4; ++k) {
+                        v[k].x = (int16_t)(640 + (v[k].x - 128) * scale);
+                        v[k].y = (int16_t)(480 + (v[k].y - 96) * scale);
+                        if (player) {
+                            const uint32_t rgb = c->in->mem->player_rgb;
+                            v[k].r = (uint8_t)rgb;
+                            v[k].g = (uint8_t)(rgb >> 8);
+                            v[k].b = (uint8_t)(rgb >> 16);
+                        }
                     }
                 }
                 ++out->count;

@@ -1,0 +1,178 @@
+From: terezi <jules@foxtails.me>
+Subject: [PATCH] Identify the field move trainer for PNDSE (SDK_PORT_3DS)
+
+---
+diff --git a/src/billboard_lists.c b/src/billboard_lists.c
+--- a/src/billboard_lists.c
++++ b/src/billboard_lists.c
+@@ -1,3 +1,9 @@
++#ifdef SDK_PORT_3DS
++void NitroPort_PlayerBillboardDeleted(const void *object);
++unsigned int NitroPort_PlayerDrawBegin(const void *object);
++void NitroPort_PlayerDrawEnd(unsigned int first);
++#endif
++
+ #include "billboard_lists.h"
+ 
+ #include <nnsys/g3d_render_internal.h>
+@@ -259,7 +265,13 @@
+             } else if (object->type == BILLBOARD_OBJECT_OWN_TEXTURE) {
+                 BillboardObject_UpdateTextureAnimation(object);
+             }
++#ifdef SDK_PORT_3DS
++            unsigned int first = NitroPort_PlayerDrawBegin(object);
++#endif
+             GF3dRender_DrawModel(&object->renderObj, &object->position, object->rotation != NULL ? object->rotation : &identity, &object->scale);
++#ifdef SDK_PORT_3DS
++            if (first != ~0u) NitroPort_PlayerDrawEnd(first);
++#endif
+             BillboardObject_ReleaseTexture(object);
+         }
+         object = object->next;
+@@ -428,6 +440,9 @@
+ }
+ 
+ BOOL BillboardObject_Delete(BillboardObject *object) {
++#ifdef SDK_PORT_3DS
++    NitroPort_PlayerBillboardDeleted(object);
++#endif
+     Billboard *billboard;
+     GF_ASSERT(object != NULL);
+     GF_ASSERT(object->type != BILLBOARD_OBJECT_NEW);
+diff --git a/src/field/map_object_billboard_motion.c b/src/field/map_object_billboard_motion.c
+--- a/src/field/map_object_billboard_motion.c
++++ b/src/field/map_object_billboard_motion.c
+@@ -1,3 +1,7 @@
++#ifdef SDK_PORT_3DS
++void NitroPort_PlayerBillboard(const void *object);
++#endif
++
+ #include "field/map_object_billboard_motion.h"
+ 
+ #include "global.h"
+@@ -774,6 +778,9 @@
+     int movement;
+     PlayerDrawWork *work = MapObject_GetDrawData(object);
+     BillboardObject *billboard = work->billboard;
++#ifdef SDK_PORT_3DS
++    NitroPort_PlayerBillboard(billboard);
++#endif
+ 
+     if (MapObject_IsBillboardPending(object) != TRUE && billboard != NULL) {
+         facing = MapObject_GetFacingDirection(object);
+@@ -915,6 +922,9 @@
+     PlayerDrawWork *work = MapObject_GetDrawData(object);
+     int facing, movement;
+     BillboardObject *billboard = work->billboard;
++#ifdef SDK_PORT_3DS
++    NitroPort_PlayerBillboard(billboard);
++#endif
+     if (MapObject_IsBillboardPending(object) != TRUE && billboard != NULL) {
+         facing = MapObject_GetFacingDirection(object);
+         movement = MapObject_GetAnimation(object);
+@@ -987,6 +997,9 @@
+     u32 facing;
+     PlayerDrawWork *work = MapObject_GetDrawData(object);
+     BillboardObject *billboard = work->billboard;
++#ifdef SDK_PORT_3DS
++    NitroPort_PlayerBillboard(billboard);
++#endif
+     int movement;
+     if (billboard == NULL || MapObject_IsBillboardPending(object) == TRUE) {
+         return;
+@@ -1082,6 +1095,9 @@
+     u32 facing;
+     PlayerDrawWork *work = MapObject_GetDrawData(object);
+     BillboardObject *billboard = work->billboard;
++#ifdef SDK_PORT_3DS
++    NitroPort_PlayerBillboard(billboard);
++#endif
+     int movement;
+     PlayerBillboardMotionFunc func;
+     if (billboard != NULL && MapObject_IsBillboardPending(object) != TRUE) {
+@@ -1138,6 +1154,9 @@
+ void PlayerDraw_UpdateSurfing(LocalMapObject *object) {
+     PlayerDrawWork *work = MapObject_GetDrawData(object);
+     BillboardObject *billboard = work->billboard;
++#ifdef SDK_PORT_3DS
++    NitroPort_PlayerBillboard(billboard);
++#endif
+     u32 facing;
+     if (MapObject_IsBillboardPending(object) != TRUE && billboard != NULL) {
+         facing = MapObject_GetFacingDirection(object);
+@@ -1154,6 +1173,9 @@
+ void PlayerDraw_UpdateUseHmOrSaving(LocalMapObject *object) {
+     PlayerDrawWork *work = MapObject_GetDrawData(object);
+     BillboardObject *billboard = work->billboard;
++#ifdef SDK_PORT_3DS
++    NitroPort_PlayerBillboard(billboard);
++#endif
+     if (MapObject_IsBillboardPending(object) != TRUE && billboard != NULL) {
+         work->facing = MapObject_GetFacingDirection(object);
+         work->movement = MapObject_GetAnimation(object);
+@@ -1171,6 +1193,9 @@
+ void PlayerDraw_UpdateWatering(LocalMapObject *object) {
+     PlayerDrawWork *work = MapObject_GetDrawData(object);
+     BillboardObject *billboard = work->billboard;
++#ifdef SDK_PORT_3DS
++    NitroPort_PlayerBillboard(billboard);
++#endif
+     u32 facing;
+     if (MapObject_IsBillboardPending(object) == TRUE || billboard == NULL) {
+         return;
+@@ -1198,6 +1223,9 @@
+ void PlayerDraw_UpdatePoketch(LocalMapObject *object) {
+     PlayerDrawWork *work = MapObject_GetDrawData(object);
+     BillboardObject *billboard = work->billboard;
++#ifdef SDK_PORT_3DS
++    NitroPort_PlayerBillboard(billboard);
++#endif
+     u32 facing;
+     if (MapObject_IsBillboardPending(object) != TRUE && billboard != NULL) {
+         facing = MapObject_GetFacingDirection(object);
+@@ -1217,6 +1245,9 @@
+     int movement;
+     PlayerDrawWork *work = MapObject_GetDrawData(object);
+     BillboardObject *billboard = work->billboard;
++#ifdef SDK_PORT_3DS
++    NitroPort_PlayerBillboard(billboard);
++#endif
+     if (MapObject_IsBillboardPending(object) != TRUE && billboard) {
+         u32 facing = MapObject_GetFacingDirection(object);
+         movement = MapObject_GetAnimation(object);
+@@ -1241,6 +1272,9 @@
+     u32 facing;
+     PlayerDrawWork *work = MapObject_GetDrawData(object);
+     BillboardObject *billboard = work->billboard;
++#ifdef SDK_PORT_3DS
++    NitroPort_PlayerBillboard(billboard);
++#endif
+     if (billboard && MapObject_IsBillboardPending(object) != TRUE) {
+         facing = MapObject_GetFacingDirection(object);
+         int movement = MapObject_GetAnimation(object);
+diff --git a/src/field/field_move_cut_in.c b/src/field/field_move_cut_in.c
+--- a/src/field/field_move_cut_in.c
++++ b/src/field/field_move_cut_in.c
+@@ -796,6 +796,9 @@
+         plttId = 1;
+     }
+     sprite = FieldMoveCutIn_CreateSprite(cutIn, pos, 2, plttId, 2, 1, 0, 0x83);
++#ifdef SDK_PORT_3DS
++    sprite->wideHpOffset = -128; /* KJ_OBJ_FIELD_PLAYER */
++#endif
+     Sprite_SetDrawFlag(sprite, FALSE);
+     Sprite_SetAnimCtrlSeq(sprite, 6);
+     return sprite;
+diff --git a/src/field/fly_landing_effect.c b/src/field/fly_landing_effect.c
+--- a/src/field/fly_landing_effect.c
++++ b/src/field/fly_landing_effect.c
+@@ -48,6 +48,9 @@
+         plttId = 1;
+     }
+     sprite = SpriteGfxManager_CreateSprite(gfxManager, &pos, 2, plttId, 2, 1, 0, 0x83);
++#ifdef SDK_PORT_3DS
++    sprite->wideHpOffset = -128; /* KJ_OBJ_FIELD_PLAYER */
++#endif
+     Sprite_SetDrawFlag(sprite, FALSE);
+     Sprite_SetAnimCtrlSeq(sprite, 6);
+     return sprite;
