@@ -16,8 +16,10 @@
 
 #include "diagnostics/log.h"
 #include "diagnostics/perf.h"
+#include "runtime/kj_bytes.h"
 
 #include <3ds.h>
+#include <stddef.h>
 #include <string.h>
 
 #define TABLE_SIZE 32768u /* power of two, 2x slots */
@@ -33,6 +35,9 @@ typedef struct slot_info {
     uint8_t transparent;
     uint8_t bpp8;
 } slot_info;
+
+_Static_assert(offsetof(slot_info, bytes) % 4 == 0,
+               "slot_info.bytes must be word-aligned for kj_bytes_same");
 
 static C3D_Tex s_tex;
 static bool s_ready;
@@ -312,7 +317,7 @@ kj_tile_ref kj_atlas_tile(uint32_t source_id, const uint8_t *tile, uint32_t offs
         slot_info *info = &s_slots[s_table[i]];
         if (info->key == key) {
             const bool pal_changed = info->pal_version != pal->version;
-            const bool bytes_changed = memcmp(info->bytes, tile, nbytes) != 0;
+            const bool bytes_changed = !kj_bytes_same(info->bytes, tile, nbytes);
             if (pal_changed || bytes_changed) {
                 if (bytes_changed || colors_changed(info, pal)) {
 #ifndef HGSS_PROFILE_OFF
