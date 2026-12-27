@@ -64,6 +64,53 @@ static uint16_t s_colors[PALETTES][256];
 static kj_palette s_kept[PALETTES], s_full[PALETTES];
 static uint8_t s_tiles[TILES][64];
 
+static void tile_equality(void) {
+    static uint16_t colors[256];
+    kj_palette pal = {0};
+    for (unsigned i = 0; i < 256; ++i) {
+        colors[i] = (uint16_t)i;
+    }
+    pal.colors = colors;
+    pal.count = 256;
+    kj_palette_check(&pal);
+
+    _Alignas(4) uint8_t storage[2][68];
+    for (unsigned bpp8 = 0; bpp8 < 2; ++bpp8) {
+        const size_t nbytes = bpp8 ? 64u : 32u;
+        for (unsigned shift = 0; shift < 2; ++shift) {
+            memset(storage[shift], 0, sizeof(storage[shift]));
+            uint8_t *tile = storage[shift] + shift;
+            for (size_t i = 0; i < nbytes; ++i) {
+                tile[i] = bpp8 ? (uint8_t)(i + 1u) : (uint8_t)(0x11u * (1u + (i % 15u)));
+            }
+            const uint32_t offset = 0x8000u + bpp8 * 0x100u + shift * 0x40u;
+            const kj_tile_ref first = kj_atlas_tile(9u, tile, offset, bpp8 != 0, &pal, 7u);
+            assert(first.valid && !first.transparent);
+            const uint16_t *tex = kj_atlas_texture()->data;
+            uint16_t expected[64];
+            memcpy(expected, tex + (size_t)first.slot * 64u, sizeof(expected));
+            const kj_tile_ref same = kj_atlas_tile(9u, tile, offset, bpp8 != 0, &pal, 7u);
+            assert(same.slot == first.slot && same.valid && !same.transparent);
+            assert(memcmp(tex + (size_t)first.slot * 64u, expected, sizeof(expected)) == 0);
+            for (unsigned end = 0; end < 2; ++end) {
+                const size_t at = end == 0 ? 0u : nbytes - 1u;
+                const uint8_t old = tile[at];
+                tile[at] = (uint8_t)(old ^ 0x01u);
+                const kj_tile_ref changed =
+                    kj_atlas_tile(9u, tile, offset, bpp8 != 0, &pal, 7u);
+                assert(changed.slot == first.slot && changed.valid);
+                assert(memcmp(tex + (size_t)changed.slot * 64u, expected, sizeof(expected)) != 0);
+                tile[at] = old;
+                const kj_tile_ref restored =
+                    kj_atlas_tile(9u, tile, offset, bpp8 != 0, &pal, 7u);
+                assert(restored.slot == first.slot && restored.valid);
+                assert(memcmp(tex + (size_t)restored.slot * 64u, expected,
+                              sizeof(expected)) == 0);
+            }
+        }
+    }
+}
+
 int main(void) {
     uint16_t kept[TILES], full[TILES];
     uint32_t compared = 0, changed = 0;
@@ -118,6 +165,7 @@ int main(void) {
         }
     }
     assert(changed > 100);
+    tile_equality();
     kj_atlas_exit();
     full_exit();
     printf("PASS atlas recolour equals a full lookup: %u tiles compared\n", (unsigned)compared);
