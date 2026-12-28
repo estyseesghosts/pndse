@@ -212,14 +212,23 @@ typedef struct kj_g3_frame {
 #define KJ_SCREEN_EASY_CHAT 23u
 #define KJ_SCREEN_NAMING 24u
 #define KJ_SCREEN_OTHER 25u /* a known application without an ID */
-#define KJ_SCREEN_COUNT 26u
+/* Backlog scenes named in kohjoh/docs/widescreen-screens.md; port-side
+ * classification and art hashes land in the ports after the next re-lock. */
+#define KJ_SCREEN_HALL_OF_FAME 26u
+#define KJ_SCREEN_MYSTERY_GIFT 27u
+#define KJ_SCREEN_POKE_WALKER 28u
+#define KJ_SCREEN_VOLTORB_FLIP 29u
+#define KJ_SCREEN_SAFARI 30u
+#define KJ_SCREEN_BERRY_POTS 31u
+#define KJ_SCREEN_COUNT 32u
 
 /* Names of the IDs above, in order (logs and the wide_layouts.txt override). */
 #define KJ_SCREEN_NAMES_INIT                                                                       \
-    {"unknown",   "field",     "battle",     "title",       "intro",     "mainmenu", "oakspeech",  \
-     "party",     "summary",   "bag",        "pcbox",       "pokedex",   "pokegear", "gearmap",    \
-     "gearphone", "gearradio", "gearconfig", "trainercard", "signature", "options",  "flymap",     \
-     "starter",   "credits",   "easychat",   "naming",      "other"}
+    {"unknown",   "field",     "battle",     "title",       "intro",      "mainmenu", "oakspeech",  \
+     "party",     "summary",   "bag",        "pcbox",       "pokedex",    "pokegear", "gearmap",    \
+     "gearphone", "gearradio", "gearconfig", "trainercard", "signature",  "options",  "flymap",     \
+     "starter",   "credits",   "easychat",   "naming",      "other",      "halloffame",             \
+     "mysterygift", "pokewalker", "voltorbflip", "safari", "berrypots"}
 
 /* One wide-layout rule (issue #16; Unown's ss3ds_widelayouts.h rows).
  * Columns and lines are the DS's; the wide top screen shows DS columns
