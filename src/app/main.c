@@ -33,9 +33,89 @@
 #include <string.h>
 #include <sys/stat.h>
 
+/* Cross-boundary seams declared here so this side never pulls NitroSDK
+ * headers (kj_bridge.h keeps the ABI boundary clean). kj_audio_park/resume is
+ * owned by the audio workstream and declared in audio/audio.h once it lands. */
+void kj_input_clear(void);
+void kj_ds_force_publish(void);
+void kj_audio_park(void);
+void kj_audio_resume(void);
+void NitroPort_CardFlush(void);
+void NitroPort_TimerClockRestore(void);
+
 /* The game thread is this one; DS stacks were sized for 16 KB of DTCM but
  * GCC code needs far more (hgss-3ds found 512 KB insufficient once). */
 u32 __stacksize__ = 1024 * 1024;
+
+/* One aptHook registration for the whole app. The hook only sets flags;
+ * aptMainLoop runs it on this thread (ONEXIT on aptExit), so a plain volatile
+ * word is enough to carry the events back into the V-blank. */
+enum {
+    APT_EVENT_SUSPEND = 1u << 0,
+    APT_EVENT_RESTORE = 1u << 1,
+    APT_EVENT_EXIT = 1u << 2,
+};
+static volatile u32 s_apt_events;
+static aptHookCookie s_apt_cookie;
+
+static void apt_lifecycle_hook(APT_HookType hook, void *param) {
+    (void)param;
+    switch (hook) {
+    case APTHOOK_ONSUSPEND:
+    case APTHOOK_ONSLEEP:
+        s_apt_events |= APT_EVENT_SUSPEND;
+        break;
+    case APTHOOK_ONRESTORE:
+    case APTHOOK_ONWAKEUP:
+        s_apt_events |= APT_EVENT_RESTORE;
+        break;
+    case APTHOOK_ONEXIT:
+        /* ONEXIT fires after fsExit(): never touch files or services here. */
+        s_apt_events |= APT_EVENT_EXIT;
+        break;
+    default:
+        break;
+    }
+}
+
+/* Act on hook flags on the game thread, never in the hook. ONSUSPEND and
+ * ONRESTORE can both be pending by the time aptMainLoop returns from HOME,
+ * so the order here matters. */
+static void handle_apt_events(void) {
+    const u32 events = s_apt_events;
+
+    if (events == 0) {
+        return;
+    }
+    s_apt_events = 0;
+    if (events & APT_EVENT_SUSPEND) {
+        NitroPort_CardFlush();
+        kj_audio_park();
+    }
+    if (events & APT_EVENT_RESTORE) {
+        NitroPort_TimerClockRestore();
+        kj_input_clear();
+        kj_audio_resume();
+        kj_ds_force_publish();
+    }
+}
+
+/* gspWaitForVBlank() waits forever if a GSP V-blank event is missed. The
+ * VBlank0 callback runs on libctru's existing GSP event thread (no new thread)
+ * and signals a LightEvent we can wait on with a deadline. */
+#define GSP_VBLANK_TIMEOUT_NS 50000000LL /* ~3 display refreshes */
+#define GSP_VBLANK_MAX_WAITS 3u
+static LightEvent s_vblank_event;
+static u32 s_gsp_timeouts;
+
+static void vblank_callback(void *arg) {
+    (void)arg;
+    LightEvent_Signal(&s_vblank_event);
+}
+
+static bool wait_one_vblank_bounded(void) {
+    return LightEvent_WaitTimeout(&s_vblank_event, GSP_VBLANK_TIMEOUT_NS) == 0;
+}
 
 static bool s_closing;
 static u32 s_vblank_count;
@@ -82,7 +162,7 @@ static void fatal_screen(const char *title, const char *detail) {
         }
         gfxFlushBuffers();
         gfxSwapBuffers();
-        gspWaitForVBlank();
+        (void)wait_one_vblank_bounded();
     }
     gfxExit();
     exit(1);
@@ -109,6 +189,7 @@ bool kj_ctr_vblank(void) {
         s_closing = true;
         return false;
     }
+    handle_apt_events();
     kj_input_sample();
     if (kj_script_end() != 0 && s_vblank_count >= kj_script_end()) {
         kj_log("[script] end at V-blank %lu", (unsigned long)s_vblank_count);
@@ -135,9 +216,15 @@ bool kj_ctr_vblank(void) {
         real = real_vblanks();
     }
     if (real <= s_emulated) {
-        while (real_vblanks() <= s_emulated) {
-            gspWaitForVBlank();
+        unsigned waits = 0;
+        while (real_vblanks() <= s_emulated && waits < GSP_VBLANK_MAX_WAITS) {
+            if (!wait_one_vblank_bounded()) {
+                ++s_gsp_timeouts;
+            }
+            ++waits;
         }
+        /* On timeout, stop waiting: the tick proceeds and the resync
+         * threshold catches the schedule up if the display really stalled. */
     } else {
 #ifndef HGSS_PROFILE_OFF
         ++s_late_vblanks;
@@ -150,7 +237,8 @@ bool kj_ctr_vblank(void) {
 }
 
 void kj_ctr_terminate(void) {
-    kj_log("[app] terminating after %lu V-blanks%s", (unsigned long)s_vblank_count,
+    kj_log("[app] terminating after %lu V-blanks (%lu GSP wait timeouts)%s",
+           (unsigned long)s_vblank_count, (unsigned long)s_gsp_timeouts,
            s_closing ? " (close requested)" : "");
     kj_audio_exit();
     kj_renderer_exit();
@@ -183,6 +271,11 @@ int main(int argc, char **argv) {
 
     /* O3DS baseline: run at 268 MHz without the L2 even on a New 3DS. */
     osSetSpeedupEnable(false);
+
+    /* Exactly one hook, registered before any long setup; HOME must work
+     * from the first frame onward. */
+    aptHook(&s_apt_cookie, apt_lifecycle_hook, NULL);
+    aptSetHomeAllowed(true);
 
     const kj_paths *paths = kj_paths_init();
     kj_log_init(paths->log_file);
@@ -221,6 +314,8 @@ int main(int argc, char **argv) {
     }
     gfxInitDefault();
     gfxSet3D(false);
+    LightEvent_Init(&s_vblank_event, RESET_ONESHOT);
+    gspSetEventCallback(GSPGPU_EVENT_VBlank0, vblank_callback, NULL, false);
 
     const char *pack_error = kj_ds_open_pack(paths->pack_file, paths->manifest_file);
     if (pack_error != NULL) {

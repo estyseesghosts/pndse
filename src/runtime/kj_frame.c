@@ -67,6 +67,7 @@ static kj_ds_memory s_memory;
 static u32 s_vblanks;
 static u32 s_publishes;
 static u32 s_last_publish_vblank;
+static bool s_publish_pending;
 static kj_capture_latch s_capture_latch;
 
 static const u32 BANK_LCDC_OFFSET[9] = {
@@ -174,6 +175,13 @@ void NitroPort_VBlankWorkDone(void) {
     publish(false);
 }
 
+/* After ONRESTORE, force one full publish on the next V-blank: the HOME menu
+ * owned the screens during suspension, so the presented image cannot be
+ * assumed to survive. */
+void kj_ds_force_publish(void) {
+    s_publish_pending = true;
+}
+
 void NitroPort_OnFrame(void) {
     const kj_input *input;
 
@@ -202,7 +210,13 @@ void NitroPort_OnFrame(void) {
     NitroPort_SetButtons(input->keys, FALSE);
     NitroPort_SetTouch(input->touch ? TRUE : FALSE, input->touch_x, input->touch_y);
 
-    if (s_vblanks - s_last_publish_vblank > PUBLISH_GRACE_VBLANKS) {
+    if (s_publish_pending) {
+        s_publish_pending = false;
+        /* Clear the renderer's dry-picture decision from before the suspend
+         * so this publish draws and submits a complete frame. */
+        (void)kj_ctr_capture_next_frame(true);
+        publish(true);
+    } else if (s_vblanks - s_last_publish_vblank > PUBLISH_GRACE_VBLANKS) {
         publish(true);
     }
 }

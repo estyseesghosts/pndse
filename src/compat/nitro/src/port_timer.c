@@ -63,6 +63,8 @@ static Timer sTimers[4];
 static u64 (*sClockSource)(void);
 static BOOL sClockStarted;
 static u64 sClockStart;
+static u64 sClockOffset; /* bus cycles removed from the clock across suspend */
+static u64 sClockLast;   /* adjusted cycles at the last timer sync */
 static BOOL sVBlankSeen;
 static u64 sVBlankStart;
 static u64 sSyncCalls, sSyncTicks;
@@ -71,7 +73,7 @@ static u32 sSoundPumpCalls;
 
 /* ------------------------------------------------------------------ clock */
 
-u64 NitroPort_Cycles(void) {
+static u64 raw_cycles(void) {
     u64 ns;
 
     if (sClockSource != NULL) {
@@ -85,6 +87,25 @@ u64 NitroPort_Cycles(void) {
     return (ns / 1000000000ULL) * DS_BUS_HZ + (ns % 1000000000ULL) * DS_BUS_HZ / 1000000000ULL;
 }
 
+u64 NitroPort_Cycles(void) {
+    const u64 raw = raw_cycles();
+    return raw >= sClockOffset ? raw - sClockOffset : 0;
+}
+
+/* Rebase the DS timer clock after HOME/sleep. aptMainLoop blocks the game
+ * thread without calling NitroPort_SyncTimers, while the wall clock
+ * (svcGetSystemTick on 3DS) keeps counting. sClockLast is the adjusted clock
+ * at the last sync before suspension; shifting the epoch by the gap lets the
+ * timers and V-count continue from there instead of jumping OS_GetTick and
+ * alarms by the whole HOME/sleep interval. */
+void NitroPort_TimerClockRestore(void) {
+    const u64 now = NitroPort_Cycles();
+
+    if (now > sClockLast) {
+        sClockOffset += now - sClockLast;
+    }
+}
+
 void NitroPort_SetClockSource(u64 (*source)(void)) {
     int i;
     u64 now;
@@ -92,6 +113,7 @@ void NitroPort_SetClockSource(u64 (*source)(void)) {
     sClockSource = source;
     /* Counting continues from the new clock's "now". */
     now = NitroPort_Cycles();
+    sClockLast = now;
     for (i = 0; i < 4; i++) {
         sTimers[i].last = now;
     }
@@ -167,6 +189,8 @@ static void Advance(int i, u64 now) {
 
 void NitroPort_SyncTimers(void) {
     u64 now = NitroPort_Cycles();
+
+    sClockLast = now;
 #ifndef HGSS_PROFILE_OFF
     u64 t0 = PORT_NOW();
 #endif

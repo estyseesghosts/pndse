@@ -37,6 +37,16 @@ void kj_input_init(void) {
     s_input.touch = false;
 }
 
+/* On APT ONRESTORE/ONWAKEUP: a button held through HOME or sleep must not
+ * arrive as a fresh press when the game resumes. The script V-blank counter
+ * stays untouched so scripted runs keep their frame indexing. */
+void kj_input_clear(void) {
+    s_input.keys = 0;
+    s_input.touch = false;
+    s_input.touch_x = 0;
+    s_input.touch_y = 0;
+}
+
 void kj_input_sample(void) {
     hidScanInput();
     {
