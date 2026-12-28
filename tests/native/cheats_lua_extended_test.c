@@ -380,9 +380,18 @@ static void test_write_failure(const char *folder) {
     assert(NitroPort_MenuPress(NITRO_PORT_MENU_KEY_A) != 0); /* Cheats */
     assert(NitroPort_MenuPress(NITRO_PORT_MENU_KEY_A) != 0); /* toggle one */
     game_log[0] = '\0';
-    NitroPort_MenuClose();
+    assert(!NitroPort_MenuClose());
     assert(game_logged("the menu could not save its changes"));
     assert(rmdir(block) == 0);
+
+    /* With the write path clear, the same menu action succeeds and reports 1. */
+    kj_cheats_load(folder, "heartgold", 11);
+    kj_cheats_set_switch(NITRO_PORT_CHEAT_MENU, true);
+    assert(NitroPort_MenuOpen());
+    assert(NitroPort_MenuPress(NITRO_PORT_MENU_KEY_A) != 0); /* Cheats */
+    assert(NitroPort_MenuPress(NITRO_PORT_MENU_KEY_A) != 0); /* toggle one */
+    assert(NitroPort_MenuClose());
+    assert_config_line(folder, "fast_text = on");
 }
 
 /* The chart walk and both indices are bounded; a damaged chart leaves the

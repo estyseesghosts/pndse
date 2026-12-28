@@ -65,8 +65,9 @@ int NitroPort_MenuItem(void);
 /* One of the game's screens has closed. `move` is the move the player picked
  * to forget, 0 to 3, or -1. */
 void NitroPort_MenuReturned(int move);
-/* Saves changed cheats to cheats.txt and starts or stops them. */
-void NitroPort_MenuClose(void);
+/* Saves changed cheats to cheats.txt and starts or stops them. Returns 0 when
+ * the write failed, 1 otherwise. */
+int NitroPort_MenuClose(void);
 
 /*
  * What the menu asks the games, in src/game of each port. Slots count from 0.
