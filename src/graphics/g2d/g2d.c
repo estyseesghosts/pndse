@@ -568,7 +568,7 @@ static bool text_bg_retained(const kj_g2d_span *c, int bg, drawable *out, drawab
     text_map_range(c, bg, &moff, &mlen);
     const uint8_t *ext = text_ext_src(c, bg);
     const kj_g2d_bg_cache_source src = {key, pal, c->bg_vram, c->bg_vram_size, moff, mlen, ext};
-    if (kj_g2d_bg_cache_matches(lc, &src)) {
+    if (kj_g2d_bg_cache_matches(lc, &src, 16)) {
         layer_drawables(lc, out, edge);
         band->base = lc->band;
         band->count = lc->band_count;
@@ -625,7 +625,7 @@ static bool text_bg_retained(const kj_g2d_span *c, int bg, drawable *out, drawab
     if (rule != NULL) {
         lc->side_count = kj_g2d_side_quads(c, bg, rule, &r);
     }
-    kj_g2d_bg_cache_keep(lc, &src, r.char_lo, r.char_hi);
+    kj_g2d_bg_cache_keep(lc, &src, r.char_lo, r.char_hi, 16);
     if (r.incomplete || edge_incomplete) {
         lc->valid = false;
     }
@@ -816,7 +816,9 @@ static void prepare_span(const kj_g2d_span *c, uint32_t layers, bool retain, pre
             continue;
         }
         pr->bg_text[bg] = !affine && !ext16;
-        if (!affine && !ext16 && retain) {
+        if (retain && (affine || ext16)) {
+            pr->bg_ok[bg] = kj_g2d_affine_bg_retained(c, bg, ext16, &pr->bg[bg]);
+        } else if (!affine && !ext16 && retain) {
             pr->bg_ok[bg] = text_bg_retained(c, bg, &pr->bg[bg], &pr->band[bg], &pr->edge[bg]);
         } else {
             kj_g2d_run r;
@@ -837,6 +839,11 @@ static void prepare_span(const kj_g2d_span *c, uint32_t layers, bool retain, pre
                 prepare_edge(c, bg, &pr->edge[bg]);
             }
             ++kj_g2d_rebuilt_layers;
+#ifndef HGSS_PROFILE_OFF
+            if (affine || ext16) {
+                ++kj_g2d_affine_rebuilt;
+            }
+#endif
         }
 #ifndef HGSS_PROFILE_OFF
         kj_g2d_counters.bg_quads += pr->bg[bg].count;
@@ -882,33 +889,15 @@ static void prepare_span(const kj_g2d_span *c, uint32_t layers, bool retain, pre
  * scissor removes.
  */
 
-/* The text BGs and OBJ whose registers are the same on all 192 lines. */
-static uint32_t steady_layers(const kj_line_regs *lines, int engine) {
-    const uint8_t(*regs)[KJ_LINE_REG_BYTES] = lines->regs[engine];
-    const uint32_t dispcnt = r32(regs[0], 0);
-    const unsigned mode = dispcnt & 7u;
-    uint32_t steady = 0x10u; /* OBJ reads DISPCNT and OAM */
+/* The layers `whole` holds; one that is off or got no memory is not among
+ * them, and the spans build it themselves. */
+static uint32_t prepared_layers(const prepared *whole) {
+    uint32_t layers = whole->obj_ok ? 0x10u : 0u;
 
-    if (mode > 5u) {
-        return 0;
+    for (int bg = 0; bg < 4; ++bg) {
+        layers |= whole->bg_ok[bg] ? 1u << bg : 0u;
     }
-    /* Text BGs by mode: all, 0-2, 0-1, 0-2, 0-1, 0-1. */
-    steady |= mode == 0u ? 0xFu : (mode & 1u) != 0u && mode != 5u ? 0x7u : 0x3u;
-    if ((dispcnt & 8u) != 0u && engine == 0) {
-        steady &= ~1u; /* BG0 is the 3D picture */
-    }
-    for (int y = 1; y < 192 && steady != 0u; ++y) {
-        if (r32(regs[y], 0) != dispcnt) {
-            return 0;
-        }
-        for (int bg = 0; bg < 4; ++bg) {
-            if (r16(regs[y], 0x08 + 2 * bg) != r16(regs[0], 0x08 + 2 * bg) ||
-                r32(regs[y], 0x10 + 4 * bg) != r32(regs[0], 0x10 + 4 * bg)) {
-                steady &= ~(1u << bg);
-            }
-        }
-    }
-    return steady;
+    return layers;
 }
 
 /* The quads of `d` that reach lines [y0, y1), when each quad starts no higher
@@ -971,22 +960,12 @@ static drawable quads_trimmed(const drawable *d, int y0, int y1) {
     return part;
 }
 
-/* The layers `whole` holds; one that is off or got no memory is not among
- * them, and the spans build it themselves. */
-static uint32_t prepared_layers(const prepared *whole) {
-    uint32_t layers = whole->obj_ok ? 0x10u : 0u;
-
-    for (int bg = 0; bg < 4; ++bg) {
-        layers |= whole->bg_ok[bg] ? 1u << bg : 0u;
-    }
-    return layers;
-}
-
 /* Fill in the layers `whole` holds, for the lines of one span. */
 static void take_span_rows(prepared *pr, const prepared *whole, int y0, int y1) {
     for (int bg = 0; bg < 4; ++bg) {
         if (whole->bg_ok[bg]) {
-            pr->bg_ok[bg] = pr->bg_text[bg] = true;
+            pr->bg_ok[bg] = true;
+            pr->bg_text[bg] = whole->bg_text[bg];
             pr->bg[bg] = quads_by_row(&whole->bg[bg], y0, y1);
             pr->edge[bg] = quads_by_row(&whole->edge[bg], y0, y1);
         }
@@ -1386,7 +1365,7 @@ static void screen_draw(int screen, int engine, const kj_frame_input *in, const 
         kj_perf_count(KJ_COUNT_SPANS, 1);
     } else {
         prepared whole;
-        uint32_t steady = single_span ? 0u : steady_layers(&in->lines, engine);
+        uint32_t steady = single_span ? 0u : kj_g2d_steady_layers(&in->lines, engine);
         if (steady != 0u) {
             c.y0 = 0;
             c.y1 = 192;

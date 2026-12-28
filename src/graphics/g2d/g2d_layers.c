@@ -564,6 +564,10 @@ uint32_t kj_g2d_affine_bg(const kj_g2d_span *c, int bg, bool ext16, kj_g2d_run *
                                   : pal_256(c->in, c->engine, 0, &pal_id);
             const kj_tile_ref t = kj_atlas_tile((uint32_t)(c->engine * 2), c->bg_vram + toff, toff,
                                                 bpp8, pal, pal_id);
+            run_note(out, t.valid ? t.slot : 0u, toff, 64u);
+            if (!t.valid) {
+                out->incomplete = true; /* atlas full: never retain */
+            }
             if (!t.valid || t.transparent) {
                 have_prev = false;
                 continue;

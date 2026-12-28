@@ -63,6 +63,7 @@ TEST_C = Template(r"""
 #define HGSS_PROFILE_OFF
 #define KJ_G2D_MAP_MAX 8192u
 #define KJ_G2D_CACHE_QUADS 8192u
+#define KJ_G2D_CACHE_KEY_BYTES 64u
 #define KJ_G2D_EDGE_QUADS 48u
 
 typedef struct {
@@ -71,7 +72,7 @@ typedef struct {
 
 typedef struct {
     bool valid;
-    uint8_t key[16];
+    uint8_t key[KJ_G2D_CACHE_KEY_BYTES];
     uint16_t pal[256];
     uint8_t map[KJ_G2D_MAP_MAX];
     uint32_t map_off, map_len;
@@ -167,7 +168,8 @@ $RESET
 $BEGIN_FRAME
 
 static uint8_t s_bg_vram[0x80000];
-static uint8_t s_key[16], s_oam[0x400], s_ext[0x2000];
+static uint8_t s_key[KJ_G2D_CACHE_KEY_BYTES], s_oam[0x400], s_ext[0x2000];
+static kj_g2d_layer_cache lc_key;
 static uint16_t s_pal[256];
 static int8_t s_wide_dx[128];
 
@@ -186,22 +188,22 @@ static void test_bg(void) {
     fill(s_pal, sizeof(s_pal), 3);
     fill(s_ext, sizeof(s_ext), 4);
     kj_g2d_bg_cache_source src = {s_key, s_pal, s_bg_vram, 0x80000u, 0x100u, 0x800u, s_ext};
-    kj_g2d_bg_cache_keep(&lc, &src, 0, 16);
-    assert(lc.valid && kj_g2d_bg_cache_matches(&lc, &src));
+    kj_g2d_bg_cache_keep(&lc, &src, 0, 16, 16);
+    assert(lc.valid && kj_g2d_bg_cache_matches(&lc, &src, 16));
 
     s_bg_vram[0x100] ^= 0x5A; /* a character byte the build consumed */
-    assert(!kj_g2d_bg_cache_matches(&lc, &src));
+    assert(!kj_g2d_bg_cache_matches(&lc, &src, 16));
     s_bg_vram[0x100] ^= 0x5A;
     s_bg_vram[0x200] ^= 0x5A; /* a map byte */
-    assert(!kj_g2d_bg_cache_matches(&lc, &src));
+    assert(!kj_g2d_bg_cache_matches(&lc, &src, 16));
     s_bg_vram[0x200] ^= 0x5A;
     ((uint8_t *)s_pal)[0] ^= 0x21; /* palette */
-    assert(!kj_g2d_bg_cache_matches(&lc, &src));
+    assert(!kj_g2d_bg_cache_matches(&lc, &src, 16));
     ((uint8_t *)s_pal)[0] ^= 0x21;
     s_ext[0] ^= 0x11; /* extended palette */
-    assert(!kj_g2d_bg_cache_matches(&lc, &src));
+    assert(!kj_g2d_bg_cache_matches(&lc, &src, 16));
     s_ext[0] ^= 0x11;
-    assert(kj_g2d_bg_cache_matches(&lc, &src));
+    assert(kj_g2d_bg_cache_matches(&lc, &src, 16));
     puts("PASS retained BG: char, map, palette and ext changes invalidate");
 }
 
@@ -233,23 +235,40 @@ static void test_failure_and_independence(void) {
     memset(&a, 0, sizeof(a));
     memset(&b, 0, sizeof(b));
     kj_g2d_bg_cache_source src = {s_key, s_pal, s_bg_vram, 0x80000u, 0x100u, 0x800u, NULL};
-    kj_g2d_bg_cache_keep(&a, &src, 0, 16);
+    kj_g2d_bg_cache_keep(&a, &src, 0, 16, 16);
     s_key[0] ^= 0x33;
-    kj_g2d_bg_cache_keep(&b, &src, 0, 16);
+    kj_g2d_bg_cache_keep(&b, &src, 0, 16, 16);
     assert(a.valid && b.valid);
     s_bg_vram[0x100] ^= 0x5A;
-    assert(!kj_g2d_bg_cache_matches(&a, &src));
-    assert(!kj_g2d_bg_cache_matches(&b, &src));
+    assert(!kj_g2d_bg_cache_matches(&a, &src, 16));
+    assert(!kj_g2d_bg_cache_matches(&b, &src, 16));
     s_bg_vram[0x100] ^= 0x5A;
 
     memset(&a, 0, sizeof(a));
     s_fail_malloc = true;
-    kj_g2d_bg_cache_keep(&a, &src, 0, 16);
+    kj_g2d_bg_cache_keep(&a, &src, 0, 16, 16);
     assert(!a.valid); /* a failed snapshot must not publish a cache */
     s_fail_malloc = false;
-    kj_g2d_bg_cache_keep(&a, &src, 0, 16);
+    kj_g2d_bg_cache_keep(&a, &src, 0, 16, 16);
     assert(a.valid);
     puts("PASS retained caches: independent entries and failed publication");
+}
+
+static void test_key_bytes(void) {
+    memset(&lc_key, 0, sizeof(lc_key));
+    fill(s_key, sizeof(s_key), 21);
+    kj_g2d_bg_cache_source src = {s_key, s_pal, s_bg_vram, 0x80000u, 0x100u, 0x800u, NULL};
+    kj_g2d_bg_cache_keep(&lc_key, &src, 0, 16, KJ_G2D_CACHE_KEY_BYTES);
+    assert(lc_key.valid && kj_g2d_bg_cache_matches(&lc_key, &src, KJ_G2D_CACHE_KEY_BYTES));
+    /* Text/OBJ compare only the first 16 bytes; affine compares all 64. */
+    s_key[40] ^= 0x5A;
+    assert(kj_g2d_bg_cache_matches(&lc_key, &src, 16));
+    assert(!kj_g2d_bg_cache_matches(&lc_key, &src, KJ_G2D_CACHE_KEY_BYTES));
+    s_key[40] ^= 0x5A;
+    assert(kj_g2d_bg_cache_matches(&lc_key, &src, KJ_G2D_CACHE_KEY_BYTES));
+    kj_g2d_bg_cache_keep(&lc_key, &src, 0, 16, KJ_G2D_CACHE_KEY_BYTES + 1u);
+    assert(!lc_key.valid); /* an oversized key can never publish a cache */
+    puts("PASS retained key bytes: 16-byte text key, 64-byte affine key, oversize rejected");
 }
 
 static void test_begin_frame_touch(void) {
@@ -299,6 +318,7 @@ int main(void) {
     test_bg();
     test_obj();
     test_failure_and_independence();
+    test_key_bytes();
     test_begin_frame_touch();
     test_storage_allocation();
     puts("PASS G2D retained: all cases");

@@ -77,6 +77,9 @@ static inline uint32_t r32(const uint8_t *regs, unsigned off) {
  * each picture rebuilt the whole layer (~10 ms on Old 3DS). */
 #define KJ_G2D_CACHE_QUADS 8192u
 #define KJ_G2D_MAP_MAX 8192u
+/* Text and OBJ compare the first 16 key bytes; affine uses all 64 (matrix,
+ * scroll, span lines, view signature, atlas generation). */
+#define KJ_G2D_CACHE_KEY_BYTES 64u
 /* One 32x8 quad per 8-line row on each side of a 192-line screen. */
 #define KJ_G2D_EDGE_QUADS 48u
 
@@ -92,7 +95,7 @@ typedef struct kj_g2d_art {
 typedef struct kj_g2d_layer_cache {
     /* Compared with VRAM and palette RAM every picture: kj_bytes_same is
      * only fast on word-aligned ranges, so these come before `valid`. */
-    _Alignas(uint32_t) uint8_t key[16];
+    _Alignas(uint32_t) uint8_t key[KJ_G2D_CACHE_KEY_BYTES];
     uint16_t pal[256]; /* the layer's palette (BG or OBJ) as built */
     uint8_t map[KJ_G2D_MAP_MAX];
     bool valid;
@@ -178,7 +181,7 @@ void kj_g2d_map_keep(kj_g2d_layer_cache *lc, const uint8_t *vram, uint32_t vram_
  * from the DS span; the retained module decides validity and owns the copies.
  * All buffers are borrowed for the call only. */
 typedef struct kj_g2d_bg_cache_source {
-    const uint8_t *key;  /* 16 bytes */
+    const uint8_t *key;  /* up to KJ_G2D_CACHE_KEY_BYTES bytes */
     const uint16_t *pal; /* 512 bytes */
     const uint8_t *vram; /* BG VRAM, including the wrapped map address space */
     uint32_t vram_size;
@@ -200,14 +203,15 @@ typedef struct kj_g2d_obj_cache_source {
  * the cache. keep: copies the sources into the entry and publishes valid only
  * if the map and character snapshots both succeeded; on failure valid is
  * false and the caller must rebuild. The compositor supplies char_lo/hi. */
-bool kj_g2d_bg_cache_matches(const kj_g2d_layer_cache *lc, const kj_g2d_bg_cache_source *src);
+bool kj_g2d_bg_cache_matches(const kj_g2d_layer_cache *lc, const kj_g2d_bg_cache_source *src,
+                             size_t key_bytes);
 /* tiles_match: the map, the character bytes read and the place of the
  * extended palette are unchanged; registers and colours may not be.
  * keep_colors: take the sources' colours into an entry whose tiles match. */
 bool kj_g2d_bg_tiles_match(const kj_g2d_layer_cache *lc, const kj_g2d_bg_cache_source *src);
 void kj_g2d_bg_keep_colors(kj_g2d_layer_cache *lc, const kj_g2d_bg_cache_source *src);
 void kj_g2d_bg_cache_keep(kj_g2d_layer_cache *lc, const kj_g2d_bg_cache_source *src,
-                          uint32_t char_lo, uint32_t char_hi);
+                          uint32_t char_lo, uint32_t char_hi, size_t key_bytes);
 bool kj_g2d_obj_cache_matches(const kj_g2d_layer_cache *lc, const kj_g2d_obj_cache_source *src);
 void kj_g2d_obj_cache_keep(kj_g2d_layer_cache *lc, const kj_g2d_obj_cache_source *src,
                            uint32_t char_lo, uint32_t char_hi);
@@ -318,6 +322,12 @@ typedef struct kj_g2d_prepared {
     bool all_reused;
 } kj_g2d_prepared;
 
+/* An affine or extended-affine BG, retained when every byte it consumed is
+ * unchanged. Shares the text layer's cache, snapshots and atlas pinning. */
+bool kj_g2d_affine_bg_retained(const kj_g2d_span *c, int bg, bool ext16, kj_g2d_drawable *out);
+/* Layers whose registers hold still on all 192 lines, including affine layers
+ * with the shifted (identity) matrix and uniform scroll. */
+uint32_t kj_g2d_steady_layers(const kj_line_regs *lines, int engine);
 void kj_g2d_prepare_span(const kj_g2d_span *c, uint32_t layers, bool retain, kj_g2d_prepared *pr);
 void kj_g2d_draw_span(kj_g2d_span *c, const kj_g2d_prepared *pr, bool draw_3d, bool *drew_3d);
 
