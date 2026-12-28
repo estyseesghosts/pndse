@@ -222,7 +222,8 @@ def main():
                     "w2_dev_gate_test.py", "w2_soft_reset_test.py",
                     "w2_loading_screen_test.py", "w2_dsp_notice_test.py",
                     "w2_screen_ids_test.py", "w2_cache_ops_test.py",
-                    "w2_overlay_failure_test.py", "w2_stragglers_test.py"):
+                    "w2_overlay_failure_test.py", "w2_stragglers_test.py",
+                    "w2b_rtc_snapshot_test.py"):
         cases.append(script_case(script))
 
     # The differentials are cases too; they run their own in parallel.
