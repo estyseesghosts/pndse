@@ -398,6 +398,7 @@ int main(int argc, char **argv) {
     kj_input_init();
     if (!kj_audio_init()) {
         kj_log("[app] audio unavailable (is the DSP firmware dumped?); continuing silent");
+        console_notice("Audio unavailable (is the DSP firmware dumped?); continuing silent.");
     }
     if (!kj_save_backend_init(paths)) {
         gfxExit();
