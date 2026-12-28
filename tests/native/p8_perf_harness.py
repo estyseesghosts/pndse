@@ -104,6 +104,7 @@ def scan_probe(tmp: Path) -> str:
 #define KJ_G2D_CACHE_QUADS 8192u
 #define KJ_G2D_CACHE_KEY_BYTES 64u
 #define KJ_G2D_EDGE_QUADS 48u
+#define KJ_G2D_WATCH_UNWATCHED UINT32_MAX
 
 typedef struct { int16_t x, y; } kj_v2d;
 typedef struct {
@@ -209,17 +210,23 @@ $WATCH_TEST
     printf("scan stamped: %llu bytes over %d checks, %lu skipped bytes\n",
            (unsigned long long)s_scanned, REPEAT,
            (unsigned long)(kj_g2d_watch_skipped_bytes - skipped_base));
-    if (s_scanned != 0u) {
-        puts("FAIL watch: clean watched range still scanned bytes");
+    if (s_scanned != 8768000ull ||
+        (kj_g2d_watch_skipped_bytes - skipped_base) != 212992000ull) {
+        puts("FAIL watch: expected exact skip of map+char bytes");
         return 1;
     }
     /* A watched write inside the char range must force the rebuild. */
+    s_scanned = 0;
+    s_vram[0x1000u] ^= 0x5Au;
     kj_g2d_watch_written(s_vram + 0x1000u, 16u);
     if (kj_g2d_bg_cache_matches_watched(&lc, &src, KJ_G2D_CACHE_KEY_BYTES)) {
-        puts("FAIL watch: watched write read clean");
+        printf("FAIL watch: watched write read clean (scanned %llu skipped %lu)\n",
+               (unsigned long long)s_scanned,
+               (unsigned long)(kj_g2d_watch_skipped_bytes - skipped_base));
         return 1;
     }
-    printf("watch dirty: rebuild triggered after watched write\n");
+    printf("watch dirty: rebuild triggered after watched write, %llu bytes compared\n",
+           (unsigned long long)s_scanned);
 """
     code = fixture.replace("$PARTS", "\n".join(parts.values())).replace(
         "$WATCH_TEST", watch_test

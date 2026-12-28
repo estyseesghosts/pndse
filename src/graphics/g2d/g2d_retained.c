@@ -215,6 +215,270 @@ void kj_g2d_obj_cache_keep(kj_g2d_layer_cache *lc, const kj_g2d_obj_cache_source
     lc->valid = lc->char_len == want && (want == 0u || lc->chars != NULL);
 }
 
+/* P8: watch stamps */
+/* Per-range watch stamps for retained-layer scans. INERT BY DEFAULT: no pndse
+ * caller enables or feeds them, so every differential hash stays unchanged.
+ *
+ * A port may opt in only once every writer to a watched range reports through
+ * kj_g2d_watch_written. The FLD3D_CI_DarkenCapturedScreen writer in the Gen V
+ * port writes VRAM directly and does NOT report; enabling stamps while that
+ * hole is open would let a dirty range read clean and skip a needed rebuild.
+ *
+ * 1 KiB units are stamped on each reported write. A range wholly inside a
+ * watched region whose latest stamp is not after the stamp saved with the
+ * cached snapshot needs no byte comparison. Any unwatched range returns
+ * KJ_G2D_WATCH_UNWATCHED and takes the exact byte comparison. */
+#define KJ_G2D_WATCH_UNIT_SHIFT 10u
+#define KJ_G2D_WATCH_MAX_BYTES 0xA4000u
+#define KJ_G2D_WATCH_UNITS_MAX (KJ_G2D_WATCH_MAX_BYTES >> KJ_G2D_WATCH_UNIT_SHIFT)
+#define KJ_G2D_WATCH_REGIONS 6u
+#define KJ_G2D_WATCH_TOTAL_UNITS (KJ_G2D_WATCH_REGIONS * KJ_G2D_WATCH_UNITS_MAX)
+
+typedef struct {
+    uintptr_t base;
+    uint32_t size;
+    uint32_t first_unit;
+    uint32_t units;
+} g2d_watch_region;
+
+typedef struct {
+    const kj_g2d_layer_cache *owner;
+    uint32_t map, chars;
+} g2d_watch_stamps;
+
+static g2d_watch_region s_watch_regions[KJ_G2D_WATCH_REGIONS];
+static uint32_t s_watch_region_count;
+static uint32_t s_watch_stamps[KJ_G2D_WATCH_TOTAL_UNITS];
+static uint32_t s_watch_units_used;
+static uint32_t s_watch_now;
+static bool s_watch_enabled;
+static g2d_watch_stamps s_watch_cache_stamps[2 * 4 + 2];
+uint32_t kj_g2d_watch_skipped_bytes;
+void kj_g2d_watch_add(const void *memory, size_t size_bytes);
+
+void kj_g2d_watch_init(const void *memory, size_t size_bytes) {
+    memset(s_watch_regions, 0, sizeof(s_watch_regions));
+    memset(s_watch_stamps, 0, sizeof(s_watch_stamps));
+    s_watch_region_count = 0u;
+    s_watch_units_used = 0u;
+    s_watch_now = 0u;
+    memset(s_watch_cache_stamps, 0, sizeof(s_watch_cache_stamps));
+    if (memory != NULL && size_bytes != 0u) {
+        kj_g2d_watch_add(memory, size_bytes);
+    }
+}
+
+void kj_g2d_watch_add(const void *memory, size_t size_bytes) {
+    uint32_t units;
+    g2d_watch_region *r;
+
+    if (memory == NULL || size_bytes == 0u || size_bytes > KJ_G2D_WATCH_MAX_BYTES ||
+        s_watch_region_count >= KJ_G2D_WATCH_REGIONS) {
+        return;
+    }
+    for (uint32_t i = 0u; i < s_watch_region_count; ++i) {
+        if (s_watch_regions[i].base == (uintptr_t)memory) {
+            return;
+        }
+    }
+    units = ((uint32_t)size_bytes + (1u << KJ_G2D_WATCH_UNIT_SHIFT) - 1u) >>
+            KJ_G2D_WATCH_UNIT_SHIFT;
+    if (s_watch_units_used + units > KJ_G2D_WATCH_TOTAL_UNITS) {
+        return;
+    }
+    r = &s_watch_regions[s_watch_region_count++];
+    r->base = (uintptr_t)memory;
+    r->size = (uint32_t)size_bytes;
+    r->first_unit = s_watch_units_used;
+    r->units = units;
+    s_watch_units_used += units;
+}
+
+void kj_g2d_watch_enable(bool enabled) {
+    s_watch_enabled = enabled;
+    if (enabled) {
+        s_watch_now = 0u;
+        memset(s_watch_stamps, 0, sizeof(s_watch_stamps));
+        memset(s_watch_cache_stamps, 0, sizeof(s_watch_cache_stamps));
+        kj_g2d_watch_skipped_bytes = 0u;
+    }
+}
+
+uint32_t kj_g2d_watch_now(void) {
+    return s_watch_now;
+}
+
+void kj_g2d_watch_written(const void *dest, uint32_t size_bytes) {
+    const uintptr_t begin = (uintptr_t)dest;
+    uintptr_t end;
+
+    if (!s_watch_enabled || dest == NULL || size_bytes == 0u) {
+        return;
+    }
+    end = begin + size_bytes < begin ? UINTPTR_MAX : begin + size_bytes;
+    for (uint32_t i = 0u; i < s_watch_region_count; ++i) {
+        const g2d_watch_region *reg = &s_watch_regions[i];
+        const uintptr_t limit = reg->base + reg->size;
+        uint32_t first, last;
+
+        if (begin >= limit || end <= reg->base) {
+            continue;
+        }
+        first = (uint32_t)((begin < reg->base ? reg->base : begin) - reg->base) >>
+                KJ_G2D_WATCH_UNIT_SHIFT;
+        last = (uint32_t)(((end > limit ? limit : end) - 1u - reg->base)) >>
+               KJ_G2D_WATCH_UNIT_SHIFT;
+        ++s_watch_now;
+        for (uint32_t u = first; u <= last; ++u) {
+            s_watch_stamps[reg->first_unit + u] = s_watch_now;
+        }
+    }
+}
+
+uint32_t kj_g2d_watch_latest(const void *range, uint32_t size_bytes) {
+    const uintptr_t begin = (uintptr_t)range;
+    uintptr_t end;
+
+    if (range == NULL || size_bytes == 0u) {
+        return KJ_G2D_WATCH_UNWATCHED;
+    }
+    end = begin + size_bytes;
+    if (end < begin) {
+        return KJ_G2D_WATCH_UNWATCHED;
+    }
+    for (uint32_t i = 0u; i < s_watch_region_count; ++i) {
+        const g2d_watch_region *reg = &s_watch_regions[i];
+        uint32_t first, last, latest = 0u;
+
+        if (begin < reg->base || end > reg->base + reg->size) {
+            continue;
+        }
+        first = (uint32_t)((begin - reg->base) >> KJ_G2D_WATCH_UNIT_SHIFT);
+        last = (uint32_t)((end - 1u - reg->base) >> KJ_G2D_WATCH_UNIT_SHIFT);
+        if (last >= reg->units) {
+            last = reg->units - 1u;
+        }
+        for (uint32_t u = first; u <= last; ++u) {
+            const uint32_t stamp = s_watch_stamps[reg->first_unit + u];
+            if (stamp > latest) {
+                latest = stamp;
+            }
+        }
+        return latest;
+    }
+    return KJ_G2D_WATCH_UNWATCHED;
+}
+
+static g2d_watch_stamps *watch_stamps_for(const kj_g2d_layer_cache *lc) {
+    g2d_watch_stamps *free_slot = NULL;
+
+    for (unsigned i = 0u; i < sizeof(s_watch_cache_stamps) / sizeof(s_watch_cache_stamps[0]);
+         ++i) {
+        if (s_watch_cache_stamps[i].owner == lc) {
+            return &s_watch_cache_stamps[i];
+        }
+        if (free_slot == NULL && s_watch_cache_stamps[i].owner == NULL) {
+            free_slot = &s_watch_cache_stamps[i];
+        }
+    }
+    if (free_slot != NULL) {
+        /* A newly claimed entry has no proven clean snapshot: force one
+         * exact comparison before any stamp can authorize a skip. */
+        free_slot->owner = lc;
+        free_slot->map = KJ_G2D_WATCH_UNWATCHED;
+        free_slot->chars = KJ_G2D_WATCH_UNWATCHED;
+        return free_slot;
+    }
+    return NULL;
+}
+
+static void watch_stamps_record(const kj_g2d_layer_cache *lc, const uint8_t *vram) {
+    g2d_watch_stamps *entry = watch_stamps_for(lc);
+
+    if (entry == NULL) {
+        return;
+    }
+    entry->map = kj_g2d_watch_latest(vram + lc->map_off, lc->map_len);
+    entry->chars = kj_g2d_watch_latest(vram + lc->char_lo, lc->char_len);
+}
+
+static bool watch_ranges_clean(const kj_g2d_layer_cache *lc, const uint8_t *vram,
+                               const g2d_watch_stamps *entry) {
+    uint32_t map_stamp, char_stamp;
+
+    if (entry == NULL) {
+        return false;
+    }
+    map_stamp = kj_g2d_watch_latest(vram + lc->map_off, lc->map_len);
+    char_stamp = kj_g2d_watch_latest(vram + lc->char_lo, lc->char_len);
+    return entry->map != KJ_G2D_WATCH_UNWATCHED &&
+           entry->chars != KJ_G2D_WATCH_UNWATCHED &&
+           map_stamp != KJ_G2D_WATCH_UNWATCHED && map_stamp <= entry->map &&
+           char_stamp != KJ_G2D_WATCH_UNWATCHED && char_stamp <= entry->chars;
+}
+
+/* Adoption wrappers: exact comparisons unless every VRAM range the layer
+ * consumed is watched and clean. Palette, key, OAM and extended palette
+ * comparisons stay exact (small, and often outside a watched VRAM region).
+ * A wrapper never mutates the cache; the caller still keeps its snapshot. */
+bool kj_g2d_bg_cache_matches_watched(const kj_g2d_layer_cache *lc,
+                                     const kj_g2d_bg_cache_source *src, size_t key_bytes) {
+    g2d_watch_stamps *entry;
+
+    if (!s_watch_enabled) {
+        return kj_g2d_bg_cache_matches(lc, src, key_bytes);
+    }
+    if (!lc->valid || key_bytes > sizeof(lc->key) ||
+        !kj_bytes_same(lc->key, src->key, key_bytes) ||
+        !kj_bytes_same(lc->pal, src->pal, 512) || lc->ext_src != src->ext ||
+        (src->ext != NULL && !kj_bytes_same(lc->ext, src->ext, 0x2000)) ||
+        lc->map_off != src->map_off || lc->map_len != src->map_len) {
+        return false;
+    }
+    entry = watch_stamps_for(lc);
+    if (watch_ranges_clean(lc, src->vram, entry)) {
+        kj_g2d_watch_skipped_bytes += lc->map_len + lc->char_len;
+        return true;
+    }
+    if (!kj_g2d_map_matches(lc, src->vram, src->vram_size, src->map_off, src->map_len) ||
+        !kj_g2d_chars_same(lc, src->vram)) {
+        return false;
+    }
+    if (entry != NULL) {
+        watch_stamps_record(lc, src->vram);
+    }
+    return true;
+}
+
+bool kj_g2d_obj_cache_matches_watched(const kj_g2d_layer_cache *lc,
+                                      const kj_g2d_obj_cache_source *src) {
+    g2d_watch_stamps *entry;
+
+    if (!s_watch_enabled) {
+        return kj_g2d_obj_cache_matches(lc, src);
+    }
+    if (!lc->valid || !kj_bytes_same(lc->key, src->key, 16) ||
+        !kj_bytes_same(lc->oam, src->oam, 0x400) ||
+        (src->wide_dx != NULL &&
+         !kj_bytes_same(lc->oam_wide_dx, src->wide_dx + src->wide_dx_off, 128)) ||
+        !kj_bytes_same(lc->pal, src->pal, 512) || lc->ext_src != src->ext ||
+        (src->ext != NULL && !kj_bytes_same(lc->ext, src->ext, 0x2000))) {
+        return false;
+    }
+    entry = watch_stamps_for(lc);
+    if (watch_ranges_clean(lc, src->vram, entry)) {
+        kj_g2d_watch_skipped_bytes += lc->char_len;
+        return true;
+    }
+    if (!kj_g2d_chars_same(lc, src->vram)) {
+        return false;
+    }
+    if (entry != NULL) {
+        watch_stamps_record(lc, src->vram);
+    }
+    return true;
+}
+
 /* ------------------------------------------------------- affine retention */
 
 /* Everything the affine quads (and the span's projection of them) depend on,

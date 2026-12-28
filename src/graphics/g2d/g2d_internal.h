@@ -199,6 +199,26 @@ typedef struct kj_g2d_obj_cache_source {
     const uint8_t *vram; /* OBJ character VRAM */
 } kj_g2d_obj_cache_source;
 
+/* Per-range VRAM watch stamps (P8). INERT BY DEFAULT: no pndse caller
+ * enables them, so adopted wrappers below behave exactly like the exact
+ * comparisons until a port opts in after closing unwatched VRAM writers
+ * (notably FLD3D_CI_DarkenCapturedScreen). A range outside a watched region
+ * is KJ_G2D_WATCH_UNWATCHED and is always compared byte-for-byte. */
+#define KJ_G2D_WATCH_UNWATCHED UINT32_MAX
+extern uint32_t kj_g2d_watch_skipped_bytes;
+void kj_g2d_watch_init(const void *memory, size_t size_bytes);
+void kj_g2d_watch_add(const void *memory, size_t size_bytes);
+void kj_g2d_watch_enable(bool enabled);
+uint32_t kj_g2d_watch_now(void);
+void kj_g2d_watch_written(const void *dest, uint32_t size_bytes);
+uint32_t kj_g2d_watch_latest(const void *range, uint32_t size_bytes);
+/* Adoption wrappers: exact comparisons plus stamp skips when enabled and
+ * every consumed VRAM range is watched and clean. */
+bool kj_g2d_bg_cache_matches_watched(const kj_g2d_layer_cache *lc,
+                                     const kj_g2d_bg_cache_source *src, size_t key_bytes);
+bool kj_g2d_obj_cache_matches_watched(const kj_g2d_layer_cache *lc,
+                                      const kj_g2d_obj_cache_source *src);
+
 /* matches: true only when every saved source byte is unchanged; never mutates
  * the cache. keep: copies the sources into the entry and publishes valid only
  * if the map and character snapshots both succeeded; on failure valid is
