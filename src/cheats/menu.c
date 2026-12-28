@@ -9,6 +9,7 @@
 #include "cheats/settings.h"
 #include "compat/nitro/include/nitro_port_cheats.h"
 #include "compat/nitro/include/nitro_port_menu.h"
+#include "diagnostics/log.h"
 
 #include <ctype.h>
 #include <stdio.h>
@@ -754,7 +755,11 @@ void NitroPort_MenuClose(void) {
     }
     list->count = changed;
     if (changed > 0 || s_menu->settings_written) {
-        kj_cheats_change(list);
+        /* MenuClose cannot report to the game, so make a failed write loud
+         * rather than leaving the player believing the toggle took effect. */
+        if (!kj_cheats_change(list)) {
+            kj_log("[cheats] the menu could not save its changes to cheats.txt");
+        }
     }
     close_script_page();
     free(s_menu);

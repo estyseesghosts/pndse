@@ -25,6 +25,9 @@
 #include <string.h>
 
 #define CHEATS_MAX_FILE 8192
+/* Menu edits can read a larger cheats.txt so write_list can compact it back
+ * under the size kj_cheats_load accepts. */
+#define CHEATS_EDIT_MAX_FILE (64 * 1024)
 #define SCRIPT_MAX_FILE (32 * 1024)
 
 static const char *const s_names[NITRO_PORT_CHEAT_COUNT] = {
@@ -174,6 +177,20 @@ static char *read_file(const char *path, size_t limit, size_t *length) {
     return text;
 }
 
+/* Like state.c, the writer leaves a complete .new file when the power goes
+ * between writing it and replacing the old one. Recover it when cheats.txt is
+ * missing or damaged. */
+static char *read_config(const char *path, size_t limit, size_t *length) {
+    char other[260];
+
+    char *text = read_file(path, limit, length);
+    if (text != NULL) {
+        return text;
+    }
+    snprintf(other, sizeof(other), "%s.new", path);
+    return read_file(other, limit, length);
+}
+
 void kj_cheats_load(const char *folder, const char *game, uint32_t seed) {
     char path[256];
     size_t length = 0;
@@ -189,7 +206,7 @@ void kj_cheats_load(const char *folder, const char *game, uint32_t seed) {
     }
     s_source.seed = seed;
     snprintf(path, sizeof(path), "%s/cheats.txt", folder);
-    char *text = read_file(path, CHEATS_MAX_FILE, &length);
+    char *text = read_config(path, CHEATS_MAX_FILE, &length);
     if (text == NULL) {
         return;
     }
@@ -311,7 +328,7 @@ bool kj_cheats_list_all(kj_cheats_list *list) {
         return false;
     }
     snprintf(path, sizeof(path), "%s/cheats.txt", s_source.folder);
-    char *text = read_file(path, CHEATS_MAX_FILE, &length);
+    char *text = read_config(path, CHEATS_MAX_FILE, &length);
     if (text != NULL) {
         kj_cheats_parse(text, length, list);
         free(text);
@@ -347,15 +364,90 @@ static bool replace_file(const char *path, const char *text, size_t length) {
 static char *read_list(size_t *length) {
     char path[256];
     snprintf(path, sizeof(path), "%s/cheats.txt", s_source.folder);
-    return read_file(path, CHEATS_MAX_FILE, length);
+    return read_config(path, CHEATS_EDIT_MAX_FILE, length);
+}
+
+typedef struct {
+    const char *key;
+    size_t key_n;
+    const char *value;
+    size_t value_n;
+} config_entry;
+
+/* Rewrites cheats.txt without comments, blank lines or duplicate keys, keeping
+ * the last value for each key. Used only when an edit would pass the size the
+ * game reads back, so a menu change is never silently discarded. */
+static char *compact_list(const char *text, size_t length, size_t *out_length) {
+    kj_keyvalue_reader reader;
+    const char *key, *value;
+    size_t key_n, value_n;
+    config_entry *entries = calloc(length / 4 + 1, sizeof(*entries));
+    if (entries == NULL) {
+        return NULL;
+    }
+    size_t count = 0;
+    kj_keyvalue_init(&reader, text, length);
+    while (kj_keyvalue_next(&reader, &key, &key_n, &value, &value_n)) {
+        size_t i = 0;
+        while (i < count && (entries[i].key_n != key_n ||
+                             memcmp(entries[i].key, key, key_n) != 0)) {
+            ++i;
+        }
+        if (i == count) {
+            entries[count++] = (config_entry){key, key_n, value, value_n};
+        } else {
+            entries[i].value = value;
+            entries[i].value_n = value_n;
+        }
+    }
+    size_t room = 1;
+    for (size_t i = 0; i < count; ++i) {
+        const size_t line = entries[i].key_n + entries[i].value_n + 4;
+        if (line > SIZE_MAX - room) {
+            free(entries);
+            return NULL;
+        }
+        room += line;
+    }
+    char *out = malloc(room);
+    if (out != NULL) {
+        size_t at = 0;
+        for (size_t i = 0; i < count; ++i) {
+            memcpy(out + at, entries[i].key, entries[i].key_n);
+            at += entries[i].key_n;
+            memcpy(out + at, " = ", 3);
+            at += 3;
+            memcpy(out + at, entries[i].value, entries[i].value_n);
+            at += entries[i].value_n;
+            out[at++] = '\n';
+        }
+        out[at] = '\0';
+        *out_length = at;
+    }
+    free(entries);
+    return out;
 }
 
 /* Takes over `text`, which may be NULL. */
 static bool write_list(char *text, size_t length) {
     char path[256];
+
     snprintf(path, sizeof(path), "%s/cheats.txt", s_source.folder);
-    /* A longer file would not be read back. */
-    const bool ok = text != NULL && length <= CHEATS_MAX_FILE && replace_file(path, text, length);
+    if (text == NULL) {
+        return false;
+    }
+    if (length > CHEATS_MAX_FILE) {
+        size_t compact_n = 0;
+        char *compact = compact_list(text, length, &compact_n);
+        free(text);
+        if (compact == NULL || compact_n > CHEATS_MAX_FILE) {
+            free(compact);
+            return false;
+        }
+        text = compact;
+        length = compact_n;
+    }
+    const bool ok = replace_file(path, text, length);
     free(text);
     return ok;
 }
