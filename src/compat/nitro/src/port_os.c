@@ -179,14 +179,31 @@ static BOOL HBlankIrq(void) {
            reg_OS_IME && !(OSi_PortCpsr & HW_PSR_IRQ_DISABLE);
 }
 
-void NitroPort_HBlankLines(void) {
+/* Incremental H-blank dispatch. The walk is a resumable cursor: line 262
+ * (the V-blank's last H-blank), then lines 0..191, then the single deferred
+ * thread switch and flag cleanup. Each step dispatches at most
+ * NITRO_PORT_HBLANK_CHUNK lines, in the same order and with the same totals as
+ * one monolithic loop, so a caller can spread the 9.5-13.8 ms walk instead of
+ * taking it in one burst. NitroPort_HBlankLines drives the whole walk with
+ * this same stepper; ports may call Begin/Step directly from their pacing loop.
+ */
+#define NITRO_PORT_HBLANK_CHUNK 16
+
+typedef struct {
+    BOOL active;
+    BOOL irq, dma;
+    u16 vcount;
+    int step; /* -1 = line 262, 0..191 = screen lines, 192 = finish */
+} HBlankWalk;
+
+static HBlankWalk sHBlankWalk;
+
+void NitroPort_HBlankLinesBegin(void) {
     BOOL irq = HBlankIrq();
     BOOL dma = NitroPort_DmaHBlankArmed();
-    u16 vcount = reg_GX_VCOUNT;
-    u64 t0, t1;
-    int y;
 
     NitroPort_LineRegs.serial++;
+    sHBlankWalk.active = FALSE;
     if (!irq && !dma) {
         NitroPort_LineRegs.active = 0;
         return;
@@ -198,8 +215,6 @@ void NitroPort_HBlankLines(void) {
     sHBlankKeepTicks = sHBlankDmaTicks = sHBlankIrqTicks = 0;
 #if defined(HGSS_A0_DIAG) && !defined(HGSS_PROFILE_OFF)
     sHBlankRefreshTicks = sHBlankSwitchTicks = sHBlankCmpTicks = 0;
-#endif
-#if defined(HGSS_A0_DIAG) && !defined(HGSS_PROFILE_OFF)
     memset(sHBlankIrqBitTicks, 0, sizeof(sHBlankIrqBitTicks));
     memset(sHBlankIrqBitCalls, 0, sizeof(sHBlankIrqBitCalls));
 #endif
@@ -218,20 +233,18 @@ void NitroPort_HBlankLines(void) {
      * NitroPort_IrqThreadSwitch. */
     NitroPort_IrqSwitchWanted = 0;
     NitroPort_IrqSwitchDeferred = 1;
-    /* Line 0 has what the last H-blank before it left (the frame's last
-     * line's, in the V-blank: its interrupt only), then each line what
-     * the H-blank of the line before did. */
 #if defined(HGSS_A0_DIAG) && !defined(HGSS_PROFILE_OFF)
     sHBlankWalking = 1;
 #endif
-    HBlank(262, irq, FALSE);
-    for (y = 0; y < NITRO_PORT_SCREEN_H; y++) {
-        t0 = PORT_NOW();
-        line_regs_keep(&NitroPort_LineRegs, y, NitroPort_IoReg);
-        t1 = PORT_NOW();
-        sHBlankKeepTicks += t1 - t0;
-        HBlank(y, irq, dma); /* (the last one's: for the DMAs' source, as on the DS) */
-    }
+    sHBlankWalk.active = TRUE;
+    sHBlankWalk.irq = irq;
+    sHBlankWalk.dma = dma;
+    sHBlankWalk.vcount = reg_GX_VCOUNT;
+    sHBlankWalk.step = -1;
+}
+
+static void hblank_finish(void) {
+    sHBlankWalk.active = FALSE;
 #if defined(HGSS_A0_DIAG) && !defined(HGSS_PROFILE_OFF)
     sHBlankWalking = 0;
 #endif
@@ -248,7 +261,50 @@ void NitroPort_HBlankLines(void) {
 #endif
     }
     reg_GX_DISPSTAT &= (u16)~REG_GX_DISPSTAT_HBLK_MASK;
-    reg_GX_VCOUNT = vcount;
+    reg_GX_VCOUNT = sHBlankWalk.vcount;
+}
+
+/* Advances the walk by up to max_lines dispatches. Returns TRUE while more
+ * work remains, FALSE once the walk has finished. */
+BOOL NitroPort_HBlankLinesStep(int max_lines) {
+    int done = 0;
+
+    if (!sHBlankWalk.active) {
+        return FALSE;
+    }
+    if (max_lines < 1) {
+        max_lines = 1;
+    }
+    while (done < max_lines) {
+        if (sHBlankWalk.step >= NITRO_PORT_SCREEN_H) {
+            hblank_finish();
+            return FALSE;
+        }
+        if (sHBlankWalk.step < 0) {
+            /* Line 0 has what the last H-blank before it left (the frame's
+             * last line's, in the V-blank: its interrupt only). */
+            HBlank(262, sHBlankWalk.irq, FALSE);
+            sHBlankWalk.step = 0;
+        } else {
+            const int y = sHBlankWalk.step++;
+            u64 t0 = PORT_NOW();
+            u64 t1;
+
+            line_regs_keep(&NitroPort_LineRegs, y, NitroPort_IoReg);
+            t1 = PORT_NOW();
+            sHBlankKeepTicks += t1 - t0;
+            HBlank(y, sHBlankWalk.irq,
+                   sHBlankWalk.dma); /* (the last one's: for the DMAs' source, as on the DS) */
+        }
+        ++done;
+    }
+    return TRUE;
+}
+
+void NitroPort_HBlankLines(void) {
+    NitroPort_HBlankLinesBegin();
+    while (NitroPort_HBlankLinesStep(NITRO_PORT_HBLANK_CHUNK)) {
+    }
 }
 
 /* The last walk's three parts, in ARM11 ticks (NitroPort_HBlankLines). */

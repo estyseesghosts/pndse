@@ -57,7 +57,49 @@ typedef struct {
     u64 last; /* clock (in bus cycles) the counter is up to date with */
 } Timer;
 
-static const u32 sPrescale[4] = {1, 64, 256, 1024};
+/* Exact reciprocal divisors for the timer sync. ARM11 has no hardware
+ * divide: the old table of prescalers and CYCLES_PER_LINE cost up to five
+ * __aeabi_uldivmod calls per NitroPort_SyncTimers. The prescalers are powers
+ * of two (exact shifts); the V-count line count uses a 32-bit magic
+ * reciprocal with a bounded exact remainder correction. */
+static const u32 sPrescaleShift[4] = {0u, 6u, 8u, 10u};
+#define LINE_MAGIC 2016426ULL /* ceil(2^32 / 2130) */
+
+static u32 div_line32(u32 x) {
+    u32 q = (u32)(((u64)x * LINE_MAGIC) >> 32);
+    s32 r = (s32)(x - q * (u32)CYCLES_PER_LINE);
+
+    while (r < 0) {
+        --q;
+        r += (s32)CYCLES_PER_LINE;
+    }
+    while (r >= (s32)CYCLES_PER_LINE) {
+        ++q;
+        r -= (s32)CYCLES_PER_LINE;
+    }
+    return q;
+}
+
+static u64 div_line(u64 n) {
+    const u32 hi = (u32)(n >> 32);
+    const u32 lo = (u32)n;
+    const u32 qh = div_line32(hi);
+    const u32 rh = hi - qh * (u32)CYCLES_PER_LINE;
+    const u64 rem = ((u64)rh << 32) | lo;
+    /* rem < CYCLES_PER_LINE * 2^32; halving keeps the multiply below 2^64. */
+    u64 ql = ((rem >> 1) * LINE_MAGIC) >> 31;
+    s64 r = (s64)rem - (s64)ql * (s64)CYCLES_PER_LINE;
+
+    while (r < 0) {
+        --ql;
+        r += (s64)CYCLES_PER_LINE;
+    }
+    while (r >= (s64)CYCLES_PER_LINE) {
+        ++ql;
+        r -= (s64)CYCLES_PER_LINE;
+    }
+    return ((u64)qh << 32) + ql;
+}
 
 static Timer sTimers[4];
 static u64 (*sClockSource)(void);
@@ -174,16 +216,16 @@ static u64 Count(int i, u64 counts) {
 
 static void Advance(int i, u64 now) {
     Timer *t = &sTimers[i];
-    u32 div;
+    u32 shift;
     u64 counts;
 
     if (!(t->control & TMCNT_ENABLE) || (t->control & TMCNT_CASCADE) || now <= t->last) {
         return;
     }
-    div = sPrescale[t->control & TMCNT_PRESCALER];
-    counts = (now - t->last) / div;
+    shift = sPrescaleShift[t->control & TMCNT_PRESCALER];
+    counts = (now - t->last) >> shift;
     if (counts > 0) {
-        t->last += Count(i, counts) * div;
+        t->last += Count(i, counts) << shift;
     }
 }
 
@@ -200,7 +242,7 @@ void NitroPort_SyncTimers(void) {
         Advance(i, now);
     }
     if (sVBlankSeen) {
-        u64 line = (now - sVBlankStart) / CYCLES_PER_LINE;
+        u64 line = div_line(now - sVBlankStart);
 
         reg_GX_VCOUNT = (u16)((192 + line) % LINES_PER_FRAME);
     }

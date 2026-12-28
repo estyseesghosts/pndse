@@ -35,6 +35,12 @@
 #if !defined(KJ_DL_NO_CACHE) && !defined(KJ_DL_CACHE)
 #define KJ_DL_CACHE
 #endif
+/* The Defect 2 material-churn plan latch behind KJ_G3_GPU_LIGHTING was
+ * deliberately reverted for a hardware A/B, then kept behind this define.
+ * No shipping build defines it, and the old hot-path-00-results.md still
+ * reads as if the fix is applied. The on-or-delete decision pends the A/B in
+ * the ports' hardware session (K5); do not default this on or remove it
+ * before that measurement settles which plan wins on Old 3DS. */
 #ifndef KJ_G3_CPU_LIGHTING
 #define KJ_G3_GPU_LIGHTING
 #endif
