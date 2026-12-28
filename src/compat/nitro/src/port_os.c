@@ -10,12 +10,16 @@
  *   for the main program.
  * - Replacements for SDK files that only configure the DS's ARM946 CPU
  *   (caches, tightly-coupled memory, the protection unit): there is nothing
- *   to configure on the 3DS, so they do nothing.
+ *   to configure on the 3DS, so they do nothing. Range-based cache
+ *   maintenance is the exception: DC_FlushRange/DC_InvalidateRange forward
+ *   to the 3DS kernel so upstream code that hands a buffer to the GPU or DSP
+ *   gets real visibility.
  */
 
 #include <nitro.h>
 #include <nitro_port.h>
 #include <nitro_port_gx3d.h>
+#include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -30,6 +34,27 @@ extern u64 svcGetSystemTick(void);
 #define PORT_NOW() svcGetSystemTick()
 #else
 #define PORT_NOW() 0
+#endif
+
+/* Cache maintenance for DC_FlushRange / DC_InvalidateRange. libctru's
+ * headers clash with the SDK's here, so the two SVCs are declared directly;
+ * 0xFFFF8001u is CUR_PROCESS_HANDLE (coffeepot ctr/software/svc-reference.md).
+ * The host has no D-cache to maintain, but KJ_CACHE_OP_TEST lets the host
+ * unit test observe the rounded ranges through spies. */
+#if defined(__3DS__)
+extern u32 svcFlushProcessDataCache(u32 process, u32 addr, u32 size);
+extern u32 svcInvalidateProcessDataCache(u32 process, u32 addr, u32 size);
+#define PORT_CACHE_FLUSH(begin, size) svcFlushProcessDataCache(0xFFFF8001u, (begin), (size))
+#define PORT_CACHE_INVALIDATE(begin, size)                                                        \
+    svcInvalidateProcessDataCache(0xFFFF8001u, (begin), (size))
+#elif defined(KJ_CACHE_OP_TEST)
+extern void port_test_cache_flush(u32 begin, u32 size);
+extern void port_test_cache_invalidate(u32 begin, u32 size);
+#define PORT_CACHE_FLUSH(begin, size) port_test_cache_flush((begin), (size))
+#define PORT_CACHE_INVALIDATE(begin, size) port_test_cache_invalidate((begin), (size))
+#else
+#define PORT_CACHE_FLUSH(begin, size) ((void)0)
+#define PORT_CACHE_INVALIDATE(begin, size) ((void)0)
 #endif
 
 extern unsigned char NitroPort_IoReg[];
@@ -409,8 +434,39 @@ void OS_SetExceptionVectorLower(void) {
 /* ------------------------------------- CPU configuration (os_cache.c etc.) */
 /* The DS's ARM946 has caches that must be flushed before DMA and the GPU
  * read memory, tightly-coupled memories, and a protection unit. The port's
- * "DMA" and "GPU" are ordinary code reading ordinary memory, so none of
- * this is needed. */
+ * "DMA" and "GPU" are ordinary code reading ordinary memory, so the
+ * configuration ops below are still no-ops; range maintenance is real.
+ *
+ * Coffeepot ctr/hardware/arm11-mpcore.md ("Caches", ARM DDI 0360E §3.4.2):
+ * an ARM11 D-cache line is 8 words, 32 bytes, and the address-form CP15
+ * maintenance operations ignore the low 5 address bits. Coffeepot
+ * ctr/engineering/memory-and-cache.md ("Keeping caches coherent", "The
+ * functions"): the kernel cache calls operate on whole 32-byte lines, so a
+ * range sharing a line with unrelated data affects that data too; round the
+ * start down to the first line and the end up past the last line. A caller
+ * must not invalidate a range it has dirtied but not written back. */
+static int port_cache_rounded(const void *startAddr, u32 nBytes, u32 *begin, u32 *size) {
+    if (startAddr == NULL || nBytes == 0u) {
+        return 0;
+    }
+    const uint64_t start = (uint64_t)(uintptr_t)startAddr;
+    const uint64_t end_raw = start + (uint64_t)nBytes;
+    if (end_raw > UINT32_MAX) {
+        return 0;
+    }
+    const u32 b = (u32)(start & ~(uint64_t)31u);
+    const u32 e_unaligned = (u32)end_raw;
+    if (e_unaligned > UINT32_MAX - 31u) {
+        return 0;
+    }
+    const u32 e = (e_unaligned + 31u) & ~31u;
+    if (e <= b) {
+        return 0;
+    }
+    *begin = b;
+    *size = e - b;
+    return 1;
+}
 
 BOOL DC_Enable(void) {
     return TRUE;
@@ -429,16 +485,22 @@ void DC_StoreAll(void) {
 void DC_FlushAll(void) {
 }
 void DC_InvalidateRange(void *startAddr, u32 nBytes) {
-    (void)startAddr;
-    (void)nBytes;
+    u32 begin, size;
+
+    if (port_cache_rounded(startAddr, nBytes, &begin, &size)) {
+        PORT_CACHE_INVALIDATE(begin, size);
+    }
 }
 void DC_StoreRange(const void *startAddr, u32 nBytes) {
     (void)startAddr;
     (void)nBytes;
 }
 void DC_FlushRange(const void *startAddr, u32 nBytes) {
-    (void)startAddr;
-    (void)nBytes;
+    u32 begin, size;
+
+    if (port_cache_rounded(startAddr, nBytes, &begin, &size)) {
+        PORT_CACHE_FLUSH(begin, size);
+    }
 }
 void DC_TouchRange(const void *startAddr, u32 nBytes) {
     (void)startAddr;

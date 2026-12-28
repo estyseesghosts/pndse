@@ -544,10 +544,13 @@ static void renderer_run_test_directives(const present_frame *f) {
  * when a queue completes, and GSP carries it out at the next V-blank (libctru
  * gspgpu.c, gspPresentBuffer). A game that is catching up can finish another
  * picture inside that refresh; its transfer would then land in the buffer
- * still being scanned out, which flickers. The count is bounded because no
- * swap completes while another process owns the screens. */
-static void renderer_wait_shown(void) {
+ * still being scanned out, which flickers, a tear Azahar does not model. The
+ * count is bounded because no swap completes while another process owns the
+ * screens. Returns false when a swap is still pending after that bounded
+ * wait, so the caller skips the picture instead of submitting over it. */
+static bool renderer_wait_shown(void) {
     static const GSPGPU_Event VBLANK[2] = {GSPGPU_EVENT_VBlank0, GSPGPU_EVENT_VBlank1};
+    bool shown = true;
 
     for (unsigned screen = 0; screen < 2; ++screen) {
         for (unsigned i = 0; i < 3 && gspIsPresentPending(screen); ++i) {
@@ -556,7 +559,11 @@ static void renderer_wait_shown(void) {
 #endif
             gspWaitForEvent(VBLANK[screen], false);
         }
+        if (gspIsPresentPending(screen)) {
+            shown = false;
+        }
     }
+    return shown;
 }
 
 void kj_ctr_publish_frame(const kj_frame_input *in) {
@@ -604,6 +611,20 @@ void kj_ctr_publish_frame(const kj_frame_input *in) {
      * skipped-picture return above never reaches them, and add-at-close
      * timing leaves no open segment for present_skipped to leak. */
     renderer_complete_previous_queue();
+    /* Skip the picture, keep the tick (coffeepot PICA200/frame-pacing.md):
+     * if the previous swap is still pending after the bounded wait, do not
+     * build or submit a picture that would land in a scanned-out buffer.
+     * C3D_FrameEnd still closes the frame with no targets drawn, so citro3d
+     * requests no swap. Skip at most one picture in a row. */
+    if (!renderer_wait_shown()) {
+        s_skipped_last = true;
+#ifndef HGSS_PROFILE_OFF
+        ++s_skipped_presents;
+#endif
+        C3D_FrameEnd(0);
+        kj_perf_present_skipped(f.game_frame);
+        return;
+    }
     renderer_prepare_frame(&f);
 #ifndef HGSS_PROFILE_OFF
     kj_perf_add(KJ_PERF_PUB_PREPARE, kj_perf_now() - t);
@@ -622,7 +643,6 @@ void kj_ctr_publish_frame(const kj_frame_input *in) {
 #ifndef HGSS_PROFILE_OFF
     t = kj_perf_now();
 #endif
-    renderer_wait_shown();
     C3D_FrameEnd(0);
 #ifndef HGSS_PROFILE_OFF
     kj_perf_add(KJ_PERF_SUBMIT, kj_perf_now() - t);

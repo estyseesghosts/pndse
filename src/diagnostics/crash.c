@@ -23,15 +23,19 @@
 #include "diagnostics/log.h"
 
 #include <3ds.h>
+#include <stdbool.h>
 #include <stdio.h>
 #include <string.h>
 
 #define HANDLER_STACK_BYTES 0x4000
-#define MAX_THREADS 8
+/* Match port_thread.c's 64 machine threads (plus the port's own workers). */
+#define MAX_THREADS 64
 
 static u8 s_stacks[MAX_THREADS][HANDLER_STACK_BYTES] __attribute__((aligned(8)));
 static ERRF_ExceptionData s_data[MAX_THREADS];
-static volatile u32 s_next;
+/* Each slot belongs to one thread's TLS handle, or NULL when free. Pointer
+ * width, so claiming and releasing a slot is one atomic operation on ARM11. */
+static void *volatile s_owner[MAX_THREADS];
 static char s_crash_path[128];
 static volatile u32 s_in_handler;
 
@@ -91,12 +95,47 @@ void kj_crash_init(const char *crash_path) {
     kj_crash_install();
 }
 
+/* Coffeepot ctr/engineering/debugging.md ("Catching exceptions in your own
+ * program"): each thread installs its own handler and its own static stack.
+ * Slots are keyed by TLS handle so a thread's reinstalls keep its stack, and
+ * released on thread exit so short-lived threads do not exhaust the table. */
 void kj_crash_install(void) {
-    const u32 i = __atomic_fetch_add(&s_next, 1, __ATOMIC_SEQ_CST);
-    if (i >= MAX_THREADS) {
-        return; /* the system screen still reports it */
+    void *const tls = getThreadLocalStorage();
+
+    if (tls == NULL) {
+        return;
     }
-    threadOnException(handler, s_stacks[i] + HANDLER_STACK_BYTES, &s_data[i]);
+    for (unsigned i = 0; i < MAX_THREADS; ++i) {
+        if (__atomic_load_n(&s_owner[i], __ATOMIC_ACQUIRE) == tls) {
+            return;
+        }
+    }
+    for (unsigned i = 0; i < MAX_THREADS; ++i) {
+        void *expected = NULL;
+        if (__atomic_compare_exchange_n(&s_owner[i], &expected, tls, false, __ATOMIC_ACQ_REL,
+                                        __ATOMIC_ACQUIRE)) {
+            threadOnException(handler, s_stacks[i] + HANDLER_STACK_BYTES, &s_data[i]);
+            return;
+        }
+    }
+    /* All 64 slots are live: the system screen still reports a fault. */
+}
+
+/* Called by the platform thread wrapper before threadExit; declared here
+ * because crash.h is shared with host tools that have no libctru. */
+void kj_crash_uninstall(void) {
+    void *const tls = getThreadLocalStorage();
+
+    if (tls == NULL) {
+        return;
+    }
+    for (unsigned i = 0; i < MAX_THREADS; ++i) {
+        void *expected = tls;
+        if (__atomic_compare_exchange_n(&s_owner[i], &expected, NULL, false, __ATOMIC_ACQ_REL,
+                                        __ATOMIC_ACQUIRE)) {
+            return;
+        }
+    }
 }
 
 #ifdef KJ_CRASH_TEST

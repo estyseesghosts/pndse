@@ -12,8 +12,10 @@
 
 #include "../port_platform.h"
 
-/* From nitro_port.h, which can't be included next to libctru's headers. */
+/* From nitro_port.h and crash.c, which can't be included next to libctru's
+ * headers. */
 void NitroPort_Log(const char *fmt, ...) __attribute__((format(printf, 1, 2)));
+void kj_crash_uninstall(void);
 
 struct NitroPortSignal {
     LightSemaphore sem;
@@ -53,6 +55,7 @@ static void ThreadMain(void *p) {
     free(p);
     NitroPort_PlatformThreadStarted();
     info.entry(info.arg);
+    kj_crash_uninstall();
     threadExit(0);
 }
 
@@ -82,6 +85,7 @@ int NitroPortPlatform_StartThread(void (*entry)(void *), void *arg, uint32_t sta
 }
 
 void NitroPortPlatform_ExitThread(void) {
+    kj_crash_uninstall();
     threadExit(0);
 }
 

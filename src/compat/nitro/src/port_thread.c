@@ -144,11 +144,17 @@ static void Bind(PortThread *self, OSContext *context) {
 }
 
 static u32 StackSize(const OSContext *context) {
-    /* The context is the first member of its OSThread. */
+    /* The context is the first member of its OSThread. OS_CreateThread sets
+     * stackBottom = stack and stackTop = stack - stackSize, both in bytes,
+     * so their difference already is the byte count that
+     * NitroPortPlatform_StartThread expects (coffeepot
+     * ctr/engineering/threading.md, threadCreate's stack_size). */
     const OSThread *thread = (const OSThread *)context;
-    u32 size = thread->stackBottom - thread->stackTop;
 
-    return (size < 0x100000) ? size * 4 : 0;
+    if (thread->stackTop > thread->stackBottom) {
+        return 0;
+    }
+    return thread->stackBottom - thread->stackTop;
 }
 
 static void RunFresh(PortThread *self) __attribute__((noreturn));
