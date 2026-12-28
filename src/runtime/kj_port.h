@@ -48,6 +48,12 @@ typedef struct kj_port_desc {
      * at boot after the save path is installed; an unset hook freezes the
      * RTC at the boot wall clock. */
     bool (*save_rtc_offset)(int64_t *out_seconds);
+
+    /* Optional: called at the OS_Terminate seam, after NitroPort_CardFlush
+     * and before kj_ctr_terminate. A port that shows an in-game error screen
+     * stays in its own loop and never returns; returning falls through to the
+     * engine's normal terminate (teardown and exit). NULL: unchanged exit. */
+    void (*on_terminate)(void);
 } kj_port_desc;
 
 extern const kj_port_desc kj_port;

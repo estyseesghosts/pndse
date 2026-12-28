@@ -20,6 +20,7 @@
 #include "kj_field_view.h"
 #include "kj_g3.h"
 #include "kj_g3_diag_internal.h"
+#include "kj_port.h"
 #include "kj_screen.h"
 #include "kj_capture_rules.h"
 
@@ -229,6 +230,9 @@ BOOL NitroPort_EngineAOnTop(void) {
 void NitroPort_Terminate(void) {
     NitroPort_Log("[kj] the game terminated itself (OS_Terminate)");
     NitroPort_CardFlush();
+    if (kj_port.on_terminate != NULL) {
+        kj_port.on_terminate();
+    }
     kj_ctr_terminate();
 }
 
