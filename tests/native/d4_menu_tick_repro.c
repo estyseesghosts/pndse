@@ -10,7 +10,10 @@
  * The first run shows today's defect: the menu opens, and delivered game ticks
  * keep coming while it is open. The second run simulates gating tick delivery
  * on menu-open: ticks stop, and the menu's own rendering and input stop with
- * them, because the menu is a task inside that same game loop.
+ * them, because the menu is a task inside that same game loop. The third run
+ * models the locked route for the coming port waves: the loop stays alive, the
+ * port gates its field/simulation tasks on NitroPort_MenuIsOpen(), and the
+ * menu's own drawing and key polls keep running.
  */
 
 #include "app/cheats.h"
@@ -32,6 +35,7 @@
 static bool s_menu_open;
 static unsigned s_input_deliveries; /* NitroPort_OnFrame -> NitroPort_SetButtons */
 static unsigned s_vblank_irqs;      /* NitroPort_Halt -> StartVBlank */
+static unsigned s_field_ticks;      /* port field/simulation tasks */
 static unsigned s_menu_draws;       /* kj_menu_*.c menu_task: draw() */
 static unsigned s_menu_key_polls;   /* kj_menu_*.c menu_task: pressed_answer() */
 
@@ -139,8 +143,25 @@ static void deliver_tick(bool gate_on_menu_open) {
     }
 }
 
+/* Model for the port waves, not an engine change: frame delivery and the
+ * port menu's task keep running; the port gates only its field/simulation work
+ * on the engine's read-only NitroPort_MenuIsOpen() query. */
+static void deliver_tick_port_waves(void) {
+    const bool menu_open = NitroPort_MenuIsOpen() != 0;
+
+    if (!menu_open) {
+        NitroPort_SetButtons(0, 0);
+        ++s_field_ticks;
+    }
+    ++s_vblank_irqs;
+    if (menu_open) {
+        draw_menu();
+        poll_menu_keys();
+    }
+}
+
 static void reset_counters(void) {
-    s_input_deliveries = s_vblank_irqs = s_menu_draws = s_menu_key_polls = 0;
+    s_input_deliveries = s_vblank_irqs = s_field_ticks = s_menu_draws = s_menu_key_polls = 0;
 }
 
 int main(void) {
@@ -197,6 +218,24 @@ int main(void) {
     assert(s_menu_draws == 0 && s_menu_key_polls == 0);
     assert(NitroPort_MenuClose());
     s_menu_open = false;
+
+    /* Model of the locked route for the coming port waves. */
+    assert(NitroPort_MenuOpen());
+    assert(NitroPort_MenuIsOpen());
+    reset_counters();
+    for (int i = 0; i < 10; ++i) {
+        deliver_tick_port_waves();
+    }
+    printf("port-wave model: menu open, %u frames, %u field ticks, %u menu draws, %u key polls\n",
+           s_vblank_irqs, s_field_ticks, s_menu_draws, s_menu_key_polls);
+    assert(s_vblank_irqs == 10 && s_input_deliveries == 0 && s_field_ticks == 0);
+    assert(s_menu_draws == 10 && s_menu_key_polls == 10);
+    assert(NitroPort_MenuClose());
+    assert(!NitroPort_MenuIsOpen());
+    for (int i = 0; i < 5; ++i) {
+        deliver_tick_port_waves();
+    }
+    assert(s_field_ticks == 5 && s_menu_draws == 10 && s_menu_key_polls == 10);
 
     remove(path);
     assert(rmdir(folder) == 0);

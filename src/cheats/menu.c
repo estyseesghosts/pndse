@@ -727,6 +727,10 @@ static void hide_menu_cheat(kj_cheats_list *list) {
     list->count = kept;
 }
 
+int NitroPort_MenuIsOpen(void) {
+    return s_menu != NULL;
+}
+
 int NitroPort_MenuOpen(void) {
     if (!NitroPort_Cheat(NITRO_PORT_CHEAT_MENU)) {
         return 0;

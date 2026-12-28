@@ -54,6 +54,8 @@ typedef struct {
 /* Returns 0 when the player has not turned the menu on, or there is no memory.
  * After 1, MenuClose must follow. */
 int NitroPort_MenuOpen(void);
+/* 1 from a successful MenuOpen until MenuClose, 0 otherwise. */
+int NitroPort_MenuIsOpen(void);
 void NitroPort_MenuTitle(unsigned short out[NITRO_PORT_MENU_TEXT]);
 /* Returns 0 for a row below the last one. */
 int NitroPort_MenuRow(int row, NitroPortMenuRow *out);
