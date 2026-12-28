@@ -34,12 +34,10 @@
 #include <sys/stat.h>
 
 /* Cross-boundary seams declared here so this side never pulls NitroSDK
- * headers (kj_bridge.h keeps the ABI boundary clean). kj_audio_park/resume is
- * owned by the audio workstream and declared in audio/audio.h once it lands. */
+ * headers (kj_bridge.h keeps the ABI boundary clean). The audio park/resume
+ * declarations come from audio/audio.h above. */
 void kj_input_clear(void);
 void kj_ds_force_publish(void);
-void kj_audio_park(void);
-void kj_audio_resume(void);
 void NitroPort_CardFlush(void);
 void NitroPort_TimerClockRestore(void);
 
