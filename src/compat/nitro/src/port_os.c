@@ -10,9 +10,10 @@
  *   for the main program.
  * - Replacements for SDK files that only configure the DS's ARM946 CPU
  *   (caches, tightly-coupled memory, the protection unit): there is nothing
- *   to configure on the 3DS, so they do nothing. Range-based cache
- *   maintenance is the exception: DC_FlushRange/DC_InvalidateRange forward
- *   to the 3DS kernel so upstream code that hands a buffer to the GPU or DSP
+ *   to configure on the 3DS, so they do nothing. Cache maintenance is the
+ *   exception: DC_FlushRange/DC_InvalidateRange and IC_InvalidateAll/
+ *   IC_InvalidateRange forward to the 3DS kernel and Luma3DS SVCs so upstream
+ *   code that hands a buffer to the GPU or DSP, or writes fresh overlay code,
  *   gets real visibility.
  */
 
@@ -36,25 +37,63 @@ extern u64 svcGetSystemTick(void);
 #define PORT_NOW() 0
 #endif
 
-/* Cache maintenance for DC_FlushRange / DC_InvalidateRange. libctru's
- * headers clash with the SDK's here, so the two SVCs are declared directly;
- * 0xFFFF8001u is CUR_PROCESS_HANDLE (coffeepot ctr/software/svc-reference.md).
- * The host has no D-cache to maintain, but KJ_CACHE_OP_TEST lets the host
- * unit test observe the rounded ranges through spies. */
+/* Cache maintenance for DC_FlushRange / DC_InvalidateRange and the ARM11
+ * instruction memory barrier (IMB). libctru's headers clash with the SDK's
+ * here, so the kernel SVCs are declared directly; 0xFFFF8001u is
+ * CUR_PROCESS_HANDLE (coffeepot ctr/software/svc-reference.md).
+ *
+ * User mode cannot execute the privileged CP15 c7,c5,* I-cache invalidation
+ * (coffeepot ctr/hardware/arm11-mpcore.md:328, :111). Luma3DS's altered SVC
+ * table exposes the same IMB sequence from the kernel (coffeepot
+ * ctr/software/svc-reference.md:310, ctr/engineering/memory-and-cache.md and
+ * ctr/engineering/cpu-optimization.md): clean the D-cache so written code
+ * reaches memory, then invalidate the VIPT I-cache and drain the prefetch
+ * buffer via SVC 0x93 (range) or 0x92 + 0x94 (full). This mirrors unowa's
+ * proven engine-side adaptation of the same mechanism.
+ *
+ * The host has no caches to maintain, but KJ_CACHE_OP_TEST lets the host
+ * unit test observe the rounded ranges and IMB decisions through spies. */
+#define PORT_CACHE_PROCESS_HANDLE 0xFFFF8001u
 #if defined(__3DS__)
+extern u32 svcStoreProcessDataCache(u32 process, u32 addr, u32 size);
 extern u32 svcFlushProcessDataCache(u32 process, u32 addr, u32 size);
 extern u32 svcInvalidateProcessDataCache(u32 process, u32 addr, u32 size);
-#define PORT_CACHE_FLUSH(begin, size) svcFlushProcessDataCache(0xFFFF8001u, (begin), (size))
+#define PORT_CACHE_STORE(begin, size)                                                             \
+    svcStoreProcessDataCache(PORT_CACHE_PROCESS_HANDLE, (begin), (size))
+#define PORT_CACHE_FLUSH(begin, size)                                                              \
+    svcFlushProcessDataCache(PORT_CACHE_PROCESS_HANDLE, (begin), (size))
 #define PORT_CACHE_INVALIDATE(begin, size)                                                        \
-    svcInvalidateProcessDataCache(0xFFFF8001u, (begin), (size))
+    svcInvalidateProcessDataCache(PORT_CACHE_PROCESS_HANDLE, (begin), (size))
+static void port_ic_invalidate(u32 begin, u32 size) {
+    register u32 r0 __asm__("r0") = begin;
+    register u32 r1 __asm__("r1") = size;
+
+    __asm__ volatile("svc #0x93" : "+r"(r0) : "r"(r1) : "r2", "r3", "r12", "memory");
+}
+static void port_ic_invalidate_all(void) {
+    __asm__ volatile("svc #0x92" : : : "r0", "r1", "r2", "r3", "r12", "memory");
+    __asm__ volatile("svc #0x94" : : : "r0", "r1", "r2", "r3", "r12", "memory");
+}
+#define PORT_CACHE_IC_INVALIDATE_RANGE(begin, size) port_ic_invalidate((begin), (size))
+#define PORT_CACHE_IC_INVALIDATE_ALL() port_ic_invalidate_all()
 #elif defined(KJ_CACHE_OP_TEST)
 extern void port_test_cache_flush(u32 begin, u32 size);
 extern void port_test_cache_invalidate(u32 begin, u32 size);
+extern u32 port_test_cache_store(u32 process, u32 addr, u32 size);
+extern void port_test_ic_invalidate_range(u32 begin, u32 size);
+extern void port_test_ic_invalidate_all(void);
+#define PORT_CACHE_STORE(begin, size)                                                             \
+    port_test_cache_store(PORT_CACHE_PROCESS_HANDLE, (begin), (size))
 #define PORT_CACHE_FLUSH(begin, size) port_test_cache_flush((begin), (size))
 #define PORT_CACHE_INVALIDATE(begin, size) port_test_cache_invalidate((begin), (size))
+#define PORT_CACHE_IC_INVALIDATE_RANGE(begin, size) port_test_ic_invalidate_range((begin), (size))
+#define PORT_CACHE_IC_INVALIDATE_ALL() port_test_ic_invalidate_all()
 #else
+#define PORT_CACHE_STORE(begin, size) ((void)0)
 #define PORT_CACHE_FLUSH(begin, size) ((void)0)
 #define PORT_CACHE_INVALIDATE(begin, size) ((void)0)
+#define PORT_CACHE_IC_INVALIDATE_RANGE(begin, size) ((void)0)
+#define PORT_CACHE_IC_INVALIDATE_ALL() ((void)0)
 #endif
 
 extern unsigned char NitroPort_IoReg[];
@@ -585,10 +624,18 @@ BOOL IC_Restore(BOOL enable) {
     return TRUE;
 }
 void IC_InvalidateAll(void) {
+    PORT_CACHE_IC_INVALIDATE_ALL();
 }
 void IC_InvalidateRange(void *startAddr, u32 nBytes) {
-    (void)startAddr;
-    (void)nBytes;
+    u32 begin, size;
+
+    if (port_cache_rounded(startAddr, nBytes, &begin, &size)) {
+        /* Clean the write-back D-cache first so fresh instructions reach
+         * memory, then invalidate VIPT I-cache lines and drain the prefetch
+         * buffer (IMB). */
+        PORT_CACHE_STORE(begin, size);
+        PORT_CACHE_IC_INVALIDATE_RANGE(begin, size);
+    }
 }
 void IC_PrefetchRange(const void *startAddr, u32 nBytes) {
     (void)startAddr;
