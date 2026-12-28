@@ -44,11 +44,12 @@ static void set_view_xform(const kj_target *t, const kj_g2d_view *v) {
 
 void kj_g2d_set_span_xform(const kj_g2d_span *c) {
     if (c->capture) {
-        /* Unrotated capture surface: DS pixels map 1:1 to capture texels
-         * (the viewport clips the screen region the capture size takes). */
+        /* Unrotated capture surface: DS pixels map 1:1 to capture texels, or
+         * by the interface scale when the surface is the whole field view. */
         const float w = (float)c->target->width;
         const float h = (float)c->target->height;
-        C3D_FVUnifSet(GPU_VERTEX_SHADER, kj_gpu_uloc_2d_xform(), 2.0f / w, -1.0f, -2.0f / h, 1.0f);
+        C3D_FVUnifSet(GPU_VERTEX_SHADER, kj_gpu_uloc_2d_xform(), 2.0f * c->target->scale / w,
+                      2.0f * c->target->offset_x / w - 1.0f, -2.0f * c->target->scale / h, 1.0f);
         C3D_FVUnifSet(GPU_VERTEX_SHADER, kj_gpu_uloc_2d_uvscale(),
                       1.0f / (KJ_ATLAS_SIZE * KJ_ATLAS_UV_UNIT),
                       -1.0f / (KJ_ATLAS_SIZE * KJ_ATLAS_UV_UNIT), 0.0f, 1.0f);
@@ -431,8 +432,9 @@ void kj_g2d_3d_rear_plane(const kj_g2d_span *c, const kj_g2d_fx *f, uint8_t sten
     if (g3 == NULL || ((g3->clear_color >> 16) & 31u) == 0u || !rear_region_visible(f)) {
         return;
     }
-    int width, height;
+    int left = 0, width, height;
     if (c->capture) {
+        left = -(int)(c->target->offset_x / c->target->scale);
         width = c->target->width;
         height = c->target->height;
     } else {
@@ -450,9 +452,9 @@ void kj_g2d_3d_rear_plane(const kj_g2d_span *c, const kj_g2d_fx *f, uint8_t sten
     const uint32_t cc = g3->clear_color;
     const uint8_t cr = rear_expand5(cc), cg = rear_expand5(cc >> 5);
     const uint8_t cb = rear_expand5(cc >> 10), ca = rear_expand5(cc >> 16);
-    v[0] = (kj_v2d){0, 0, 0, 0, cr, cg, cb, ca};
+    v[0] = (kj_v2d){(int16_t)left, 0, 0, 0, cr, cg, cb, ca};
     v[1] = (kj_v2d){(int16_t)width, 0, 0, 0, cr, cg, cb, ca};
-    v[2] = (kj_v2d){0, (int16_t)height, 0, 0, cr, cg, cb, ca};
+    v[2] = (kj_v2d){(int16_t)left, (int16_t)height, 0, 0, cr, cg, cb, ca};
     v[3] = (kj_v2d){(int16_t)width, (int16_t)height, 0, 0, cr, cg, cb, ca};
     if (c->capture) {
         kj_gpu_use_program(KJ_PROGRAM_2D_CAP);

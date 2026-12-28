@@ -53,15 +53,23 @@ HARNESS = r"""
 #define GPU_VERTEX_SHADER 0
 #define KJ_PROGRAM_2D 1
 #define KJ_PROGRAM_2D_CAP 2
+#define KJ_ATLAS_SIZE 1024
+#define KJ_ATLAS_UV_UNIT 16
 
 typedef struct { int16_t x, y, u, v; uint8_t r, g, b, a; } kj_v2d;
 typedef struct { int surface_w, surface_h; } kj_world_view;
-typedef struct { int width, height; kj_world_view world; } kj_target;
+typedef struct { float sx, sy, ox, oy; } kj_g2d_view;
+typedef struct {
+    int width, height;
+    float scale, offset_x;
+    kj_world_view world;
+} kj_target;
 typedef struct { uint32_t clear_color; uint32_t batch_count; } kj_g3_frame;
 typedef struct { const kj_g3_frame *g3; } kj_frame_input;
 typedef struct {
     const kj_frame_input *in;
     const kj_target *target;
+    const kj_g2d_view *view;
     bool capture;
 } kj_g2d_span;
 typedef struct {
@@ -124,9 +132,18 @@ void kj_gpu_use_program(int program) { s_program = program; }
 int kj_gpu_uloc_2d_xform(void) { return 7; }
 void kj_gpu_tev_vertex_color(void) { s_tev_called = true; }
 void kj_g2d_blend_off(void) { s_blend_off = true; }
+void C3D_FVUnifSet(int shader, int loc, float a, float b, float c, float d);
+int kj_gpu_uloc_2d_uvscale(void) { return 8; }
+static void set_view_xform(const kj_target *t, const kj_g2d_view *v) {
+    (void)t;
+    (void)v;
+}
+#define kj_g2d_set_span_xform prod_kj_g2d_set_span_xform
+%s
+#undef kj_g2d_set_span_xform
 void kj_g2d_set_span_xform(const kj_g2d_span *c) {
-    (void)c;
     s_span_xform_called = true;
+    prod_kj_g2d_set_span_xform(c);
 }
 kj_v2d *kj_gpu_quads_alloc(uint32_t quads, uint32_t *first) {
     ++s_alloc_calls;
@@ -166,8 +183,11 @@ void kj_gpu_draw_quads(uint32_t first, uint32_t count) {
     }
 }
 void C3D_FVUnifSet(int shader, int loc, float a, float b, float c, float d) {
-    if (shader != GPU_VERTEX_SHADER || loc != 7) {
+    if (shader != GPU_VERTEX_SHADER || (loc != 7 && loc != 8)) {
         fail("shader or uniform location");
+    }
+    if (loc != 7) {
+        return;
     }
     s_xform[0] = a;
     s_xform[1] = b;
@@ -207,6 +227,8 @@ static kj_target make_target(int width, int height, int sw, int sh) {
     kj_target t = {0};
     t.width = width;
     t.height = height;
+    t.scale = 1.0f;
+    t.offset_x = 0.0f;
     t.world.surface_w = sw;
     t.world.surface_h = sh;
     return t;
@@ -342,8 +364,45 @@ static void test_capture(void) {
         CHECK(s_draw_calls == 1, "capture draw");
         expect_full_quad(dims[i][0], dims[i][1], 255, 255, 255, 255);
         expect_state(KJ_PROGRAM_2D_CAP, true);
-        CHECK(!s_xform_set, "capture uses the production capture xform");
+        CHECK(s_xform_set, "capture sets its span xform");
+        near(s_xform[0], 2.0f / (float)dims[i][0]);
+        near(s_xform[1], -1.0f);
+        near(s_xform[2], -2.0f / (float)dims[i][1]);
+        near(s_xform[3], 1.0f);
     }
+}
+
+static void test_capture_field_view(void) {
+    reset();
+    kj_g3_frame g3 = { .clear_color = 0x7FFFu | (31u << 16), .batch_count = 0 };
+    kj_frame_input in = { .g3 = &g3 };
+    kj_target t = make_target(400, 240, 256, 192);
+    t.scale = 0.8f;
+    t.offset_x = -40.0f; /* the view begins 40 physical pixels left of DS x=0 */
+    kj_g2d_span c = { .in = &in, .target = &t, .capture = true };
+    kj_g2d_fx f = { .windows = false, .active = 1 };
+    for (int r = 0; r < 4; ++r) {
+        f.region_enable[r] = 0x3Fu;
+    }
+    set_region_stencil(0);
+    kj_g2d_3d_rear_plane(&c, &f, 0);
+    CHECK(s_draw_calls == 1, "capture field view draw");
+    /* DS x = 50 is the screen's left edge: -offset_x / scale = 50. */
+    CHECK(s_quad[0].x == 50 && s_quad[0].y == 0, "field-view capture left edge");
+    CHECK(s_quad[1].x == 400 && s_quad[1].y == 0, "field-view capture right edge");
+    CHECK(s_quad[2].x == 50 && s_quad[2].y == 240, "field-view capture bottom left");
+    CHECK(s_quad[3].x == 400 && s_quad[3].y == 240, "field-view capture bottom right");
+    for (int i = 0; i < 4; ++i) {
+        CHECK(s_quad[i].r == 255 && s_quad[i].g == 255 && s_quad[i].b == 255 &&
+                  s_quad[i].a == 255,
+              "field-view capture colour");
+    }
+    expect_state(KJ_PROGRAM_2D_CAP, true);
+    CHECK(s_xform_set, "field-view capture sets its span xform");
+    near(s_xform[0], 2.0f * 0.8f / 400.0f);
+    near(s_xform[1], 2.0f * -40.0f / 400.0f - 1.0f);
+    near(s_xform[2], -2.0f * 0.8f / 240.0f);
+    near(s_xform[3], 1.0f);
 }
 
 static void test_windows(void) {
@@ -417,9 +476,10 @@ int main(void) {
     test_transparent_and_empty();
     test_world_surfaces();
     test_capture();
+    test_capture_field_view();
     test_windows();
     test_alloc_failure();
-    puts("PASS rear plane: RGB555/alpha, empty frames, world surfaces, capture, windows");
+    puts("PASS rear plane: RGB555/alpha, empty frames, world surfaces, capture, field view, windows");
     return 0;
 }
 """
@@ -454,6 +514,13 @@ def main():
     args = parser.parse_args()
     source_checks()
     effects = EFFECTS.read_text(encoding="utf-8")
+    xform_parts = "\n\n".join(
+        (
+            function(effects, "void kj_g2d_set_xform_x("),
+            function(effects, "void kj_g2d_set_xform("),
+            function(effects, "void kj_g2d_set_span_xform("),
+        )
+    )
     parts = "\n\n".join(
         (
             function(effects, "static uint8_t rear_expand5("),
@@ -461,7 +528,7 @@ def main():
             function(effects, "void kj_g2d_3d_rear_plane("),
         )
     )
-    harness = HARNESS % parts
+    harness = HARNESS % (xform_parts, parts)
     with tempfile.TemporaryDirectory(prefix="kj-rear-plane-") as tmp:
         tmp = Path(tmp)
         source = tmp / "rear_plane_test.c"
