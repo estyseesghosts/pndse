@@ -291,6 +291,11 @@ int main(int argc, char **argv) {
     kj_crash_test_trigger();
 #endif
 
+/* Development-only SD input overrides: a stray script.txt on SD can drive
+ * the pad, freeze at an end: mark, and turn off culling through debug:. The
+ * shipping default is closed; only a build with KJ_DEV_BUILD loads either
+ * file, so release builds never parse them. */
+#ifdef KJ_DEV_BUILD
     {
         char script[128];
         snprintf(script, sizeof(script), "%s/script.txt", paths->root);
@@ -298,6 +303,7 @@ int main(int argc, char **argv) {
         snprintf(script, sizeof(script), "%s/wide_layouts.txt", paths->root);
         kj_layout_override_load(script);
     }
+#endif
     {
         /* Read once, before any renderer state is created (Task 2). */
         char config[128];
