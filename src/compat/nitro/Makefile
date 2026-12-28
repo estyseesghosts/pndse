@@ -200,7 +200,7 @@ LIB       := $(OUT)/libnitro.a
 # --- Flags -----------------------------------------------------------------
 
 # Compiler, target and SDK configuration: see ../common.mk.
-CFLAGS := $(PORT_CFLAGS) $(SDK_INCLUDES) -I../pak/include
+CFLAGS := $(PORT_CFLAGS) $(SDK_INCLUDES) -I../pak/include -I../..
 ifeq ($(HGSS_PALETTE_HASH),1)
   CFLAGS += -DHGSS_PALETTE_HASH=1
 endif
