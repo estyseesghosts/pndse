@@ -204,7 +204,8 @@ def main():
                    "test_renderer_storage.py",
                    "test_save_backend.py", "test_save_import.py",
                    "pica_lighting_test.py",
-                   "test_script_input.py", "test_hotpath_gate.py"):
+                   "test_script_input.py", "test_hotpath_gate.py",
+                   "test_audio_park.py"):
         cases.append(script_case(script))
 
     # The differentials are cases too; they run their own in parallel.
