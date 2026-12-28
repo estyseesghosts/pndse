@@ -215,7 +215,8 @@ def main():
                    "p5_present_wait_test.py", "p5_stacksize_test.py",
                    "test_last_species.py", "test_affine_extent.py",
                    "check_cheats_bounds.py",
-                   "p7_compat_honesty_test.py", "check_stub_honesty.py"):
+                   "p7_compat_honesty_test.py", "check_stub_honesty.py",
+                   "test_stage_api.py", "test_affine_retained.py", "test_affine_atlas_cache.py"):
         cases.append(script_case(script))
 
     # The differentials are cases too; they run their own in parallel.
