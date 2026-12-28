@@ -121,6 +121,16 @@ Result APT_GetProgramID(u64 *out) {
 void aptSetChainloaderToSelf(void) {
 }
 
+void gfxSetScreenFormat(int screen, int fmt) {
+    (void)screen;
+    (void)fmt;
+}
+
+void gfxSetDoubleBuffering(int screen, bool dbl) {
+    (void)screen;
+    (void)dbl;
+}
+
 static void fire_hook(APT_HookType hook) {
     if (s_hook_fn == NULL) {
         return;

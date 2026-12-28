@@ -168,6 +168,26 @@ static void fatal_screen(const char *title, const char *detail) {
     exit(1);
 }
 
+/* Non-fatal bottom-screen console line in fatal_screen's pattern. The
+ * renderer's first picture draws over it; consoleInit switches the bottom
+ * screen to RGB565 and single buffering, so restore the gfxInitDefault
+ * settings before any C3D work starts. */
+static void console_notice(const char *text) {
+    consoleInit(GFX_BOTTOM, NULL);
+    printf("\x1b[1;1H%s\n\n%s\n", kj_port.name, text);
+    gfxFlushBuffers();
+    gfxSwapBuffers();
+    (void)wait_one_vblank_bounded();
+    gfxSetScreenFormat(GFX_BOTTOM, GSP_BGR8_OES);
+    gfxSetDoubleBuffering(GFX_BOTTOM, true);
+}
+
+/* K4 seam map: the pack is a slow SD read, so present a minimal loading
+ * frame between gfxInitDefault() and kj_ds_open_pack(). */
+static void loading_screen(void) {
+    console_notice("Loading...");
+}
+
 /* Every game thread installs the crash handler (compat platform hook). */
 void NitroPort_PlatformThreadStarted(void) {
     kj_crash_install();
@@ -360,6 +380,7 @@ int main(int argc, char **argv) {
     gfxSet3D(false);
     LightEvent_Init(&s_vblank_event, RESET_ONESHOT);
     gspSetEventCallback(GSPGPU_EVENT_VBlank0, vblank_callback, NULL, false);
+    loading_screen();
 
     const char *pack_error = kj_ds_open_pack(paths->pack_file, paths->manifest_file);
     if (pack_error != NULL) {

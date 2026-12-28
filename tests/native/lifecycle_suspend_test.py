@@ -76,6 +76,7 @@ typedef struct { uint16_t px, py; } touchPosition;
 
 #define OS_SHAREDCFG_VADDR 0x1FF80000u
 #define GFX_BOTTOM 1
+#define GSP_BGR8_OES 0
 
 void aptHook(aptHookCookie *cookie, APT_HookFn fn, void *param);
 bool aptMainLoop(void);
@@ -93,6 +94,8 @@ void gfxSet3D(bool enable);
 void gfxExit(void);
 void gfxFlushBuffers(void);
 void gfxSwapBuffers(void);
+void gfxSetScreenFormat(int screen, int fmt);
+void gfxSetDoubleBuffering(int screen, bool dbl);
 void consoleInit(int screen, void *ctx);
 void romfsExit(void);
 Result svcGetSystemInfo(s64 *out, int type, int param);
