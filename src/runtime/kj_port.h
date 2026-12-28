@@ -41,6 +41,13 @@ typedef struct kj_port_desc {
      * for a picture when it returns true. */
     void (*start)(const char *sd_root);
     bool (*draw_lower_screen)(const kj_frame_input *in, int engine);
+
+    /* Optional: decode this port's save and write its RTC offset in SECONDS
+     * (host wall clock minus the game's clock) to *out_seconds, returning
+     * true. Returns false when absent, unknown or undecodable. Called once
+     * at boot after the save path is installed; an unset hook freezes the
+     * RTC at the boot wall clock. */
+    bool (*save_rtc_offset)(int64_t *out_seconds);
 } kj_port_desc;
 
 extern const kj_port_desc kj_port;
