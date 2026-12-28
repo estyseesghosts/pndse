@@ -558,6 +558,39 @@ static void rec_command(unsigned op, const uint32_t *p) {
     s_rec.events[s_rec.nevents++] = (uint32_t)(p - s_rec.base) | ((uint32_t)op << 20);
 }
 
+/* Replay rebases an open primitive's retained vertices by subtracting the
+ * last appended block's first_vert before adding that block's replay v0.
+ * A primitive whose needed vertices sit in an earlier block wraps that
+ * subtraction, so only lists whose open-primitive vertices all lie in the
+ * final block are cacheable. */
+static bool rec_open_prim_rebasable(const dl_exit *x) {
+    if (!x->in_begin || s_rec.nblocks == 0u) {
+        return true;
+    }
+    const uint32_t base = s_rec.blocks[s_rec.nblocks - 1u].first_vert;
+    unsigned need = 0;
+    switch (x->primitive) {
+    case 0:
+        need = x->prim_count % 3u;
+        break;
+    case 1:
+        need = x->prim_count % 4u;
+        break;
+    case 2:
+        need = x->prim_count < 2u ? x->prim_count : 2u;
+        break;
+    default:
+        need = x->prim_count < 3u ? x->prim_count : 3u;
+        break;
+    }
+    for (unsigned i = 0; i < need; ++i) {
+        if (x->prim_rel[i] < base) {
+            return false;
+        }
+    }
+    return true;
+}
+
 /* Which entry inputs a list reads before it writes them (scan in order). */
 #define DL_READS_COLOR 1u
 #define DL_READS_COORD 2u

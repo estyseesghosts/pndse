@@ -307,10 +307,13 @@ static void scale_matrix(const uint32_t *p) {
 /* MTX_TRANS: T * M changes row 3 only: row3 = t . rows0-2 + row3. */
 static void translate_rows(kj_g3_mtx *t, const uint32_t *p) {
     for (int j = 0; j < 4; ++j) {
-        const int64_t acc = (int64_t)(int32_t)p[0] * t->m[0][j] +
-                            (int64_t)(int32_t)p[1] * t->m[1][j] +
-                            (int64_t)(int32_t)p[2] * t->m[2][j] + (int64_t)4096 * t->m[3][j];
-        t->m[3][j] = (int32_t)(acc >> 12);
+        /* Unsigned wrapping matches kj_g3_dot4: four 20.12 products can
+         * exceed INT64_MAX, and only bits 12..43 of the sum are kept. */
+        const uint64_t acc = (uint64_t)((int64_t)(int32_t)p[0] * t->m[0][j]) +
+                             (uint64_t)((int64_t)(int32_t)p[1] * t->m[1][j]) +
+                             (uint64_t)((int64_t)(int32_t)p[2] * t->m[2][j]) +
+                             (uint64_t)((int64_t)4096 * t->m[3][j]);
+        t->m[3][j] = (int32_t)(uint32_t)(acc >> 12);
     }
 }
 

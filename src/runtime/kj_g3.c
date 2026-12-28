@@ -550,9 +550,10 @@ static void fifo_words_impl(const uint32_t *words, size_t count) {
     e->texgen = texgen;
     dl_capture_exit(&e->exit, s_rec.v0);
     if (e->exit.in_begin) {
-        /* An open primitive whose vertices cannot be rebased is unrecordable;
-         * replay's own last_block_rel handles the valid case. */
-        if (!e->exit.prim_valid) {
+        /* An open primitive whose vertices cannot be rebased from the last
+         * block is unrecordable; replay's own last_block_rel handles the
+         * valid case. */
+        if (!e->exit.prim_valid || !rec_open_prim_rebasable(&e->exit)) {
 #ifndef HGSS_PROFILE_OFF
             ++s_dl_why[5];
             e->reject_mask = 1u << 5;

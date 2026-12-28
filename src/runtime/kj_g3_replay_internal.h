@@ -313,8 +313,16 @@ static int replay_visibility(const int16_t lo[3], const int16_t hi[3]) {
 /* Regenerate a baked block's texcoords under the current texture matrix:
  * baked vertices carry record-time texcoords, which go stale when only the
  * matrix changed. Sources and the raw texcoord in effect at record time were
- * captured per vertex, so regeneration is exact. */
+ * captured per vertex, so regeneration is exact.
+ *
+ * A discarded scene writes no vertices, and this must not either: the buffer
+ * still holds an earlier picture that kj_g3_vertex_reuse.h takes as it is.
+ * New texcoords under its old positions stayed there for as long as the block
+ * was reused, so every other picture showed them. */
 static void dl_regen_block(const dl_entry *e, const dl_block *b, uint32_t v0) {
+    if (!s_capture_scene) {
+        return;
+    }
     uint32_t *w = (uint32_t *)&s_buf[s_build].verts[v0];
 
     for (uint32_t i = 0; i < b->nverts; ++i) {
@@ -522,7 +530,8 @@ static void dl_state_verify(const dl_state *st, const uint32_t *words);
  * shortcut: identical fields, identical prim rebasing. When no block
  * appended, last_block_v0/last_block_rel are the list-start defaults the
  * prim_verts formula already handles. */
-static void dl_replay_tail_restore(dl_entry *e, uint32_t last_block_v0, uint32_t last_block_rel) {
+static void dl_replay_tail_restore(dl_entry *e, uint32_t list_v0, uint32_t last_block_v0,
+                                   uint32_t last_block_rel) {
     s_color_gpu = s_color_pending = false;
     s_color = e->exit.color;
     memcpy(s_coord, e->exit.coord, sizeof(s_coord));
@@ -534,9 +543,14 @@ static void dl_replay_tail_restore(dl_entry *e, uint32_t last_block_v0, uint32_t
     s_primitive = e->exit.primitive;
     s_prim_count = e->exit.prim_count;
     s_strip_parity = e->exit.strip_parity;
-    /* open primitives continue from the last block's vertices */
+    /* Open primitives continue from the last block's vertices. rel is
+     * list-relative; subtract the block base only when the vertex is in or
+     * after that block, otherwise a corrupted entry would wrap to a wild
+     * index. Accepted recordings satisfy rec_open_prim_rebasable. */
     for (int i = 0; i < 4; ++i) {
-        s_prim_verts[i] = e->exit.prim_rel[i] - last_block_rel + last_block_v0;
+        const uint32_t rel = e->exit.prim_rel[i];
+        s_prim_verts[i] = rel >= last_block_rel ? rel - last_block_rel + last_block_v0
+                                               : list_v0 + rel;
     }
     update_color_rgba();
 }
@@ -558,7 +572,9 @@ static bool dl_cull_snap_mask(const dl_entry *e, const uint32_t *words, uint32_t
             continue;
         }
         const unsigned op = ev >> 20;
-        const uint32_t param = words[ev & 0xFFFFFu];
+        /* A zero-parameter op's recorded offset is one word past the list,
+         * so only load its parameter word when the opcode has one. */
+        const uint32_t param = param_count(op) != 0 ? words[ev & 0xFFFFFu] : 0u;
         ++commands;
         switch (op) {
         case 0x20:
@@ -636,7 +652,7 @@ static void dl_replay_impl(dl_entry *e, const uint32_t *words, bool regen) {
         s_work.block_cull_skips += e->nblocks;
 #endif
         replay_apply(e->cull_snap);
-        dl_replay_tail_restore(e, last_block_v0, last_block_rel);
+        dl_replay_tail_restore(e, list_v0, last_block_v0, last_block_rel);
         return;
     }
 #endif
@@ -783,7 +799,7 @@ static void dl_replay_impl(dl_entry *e, const uint32_t *words, bool regen) {
     const bool tail_timed = s_coarse_sample && s_replay_stage_sel == REPLAY_STAGE_TAIL;
     const u64 tail_start = tail_timed ? svcGetSystemTick() : 0;
 #endif
-    dl_replay_tail_restore(e, last_block_v0, last_block_rel);
+    dl_replay_tail_restore(e, list_v0, last_block_v0, last_block_rel);
 #ifdef KJ_G3_REPLAY_DIAG
     if (tail_timed) {
         s_replay_tail_ticks += svcGetSystemTick() - tail_start;
