@@ -6,10 +6,12 @@
  *
  * The player makes the first kind in the menu, and those are never deleted.
  * The second is made by save_backups before a session's first save, and only
- * the last few are kept.
+ * the last few are kept. A failed automatic backup is retried on a later
+ * write instead of disabling backups for the session.
  */
 
 #include "port_save_backup.h"
+#include "port_save_import.h"
 
 #include <nitro_port.h>
 #include <nitro_port_cheats.h>
@@ -23,11 +25,16 @@
 #include <time.h>
 #include <unistd.h>
 
+/* Declared in port_card.c; port_save_backup.h is shared with callers that
+ * do not need the image validator. */
+extern BOOL PortCard_ImageValid(const unsigned char *image);
+
 enum {
     BACKUPS_MAX = 40,
     AUTO_KEPT = 5,
     PATH_BYTES = 256,
     STAMP_LETTERS = 13, /* 20261223-1915 */
+    AUTO_RETRY_SECONDS = 60,
 };
 
 static const char k_auto[] = "-auto";
@@ -40,7 +47,8 @@ typedef struct {
 
 static backup s_list[BACKUPS_MAX];
 static int s_count;
-static BOOL s_session_done;
+static BOOL s_auto_done;       /* the session's automatic backup succeeded */
+static time_t s_auto_retry_after;
 
 /* The folder of the save, and its name without the ending. */
 static BOOL split_path(char folder[PATH_BYTES], char name[64]) {
@@ -155,6 +163,39 @@ static BOOL make(BOOL automatic) {
     return ok;
 }
 
+/* Recovery for a corrupt (short or unreadable-format) live file. Called
+ * with the card lock held. Newest valid dated backup wins. */
+BOOL PortSaveBackup_Recover(unsigned char *image) {
+    char path[PATH_BYTES];
+
+    read_list();
+    for (int i = 0; i < s_count; ++i) {
+        FILE *file;
+        BOOL ok = FALSE;
+        if (!backup_path(&s_list[i], path)) {
+            continue;
+        }
+        file = fopen(path, "rb");
+        if (file == NULL) {
+            continue;
+        }
+        (void)setvbuf(file, NULL, _IONBF, 0);
+        if (fseek(file, 0, SEEK_END) == 0 &&
+            ftell(file) == (long)PORT_SAVE_BYTES && fseek(file, 0, SEEK_SET) == 0 &&
+            fread(image, 1, PORT_SAVE_BYTES, file) == PORT_SAVE_BYTES) {
+            ok = PortCard_ImageValid(image);
+        }
+        if (fclose(file) != 0) {
+            ok = FALSE;
+        }
+        if (ok) {
+            NitroPort_Log("[save] recovered from backup %s", path);
+            return TRUE;
+        }
+    }
+    return FALSE;
+}
+
 int NitroPort_BackupMake(void) {
     PortCard_Lock();
     const BOOL ok = make(FALSE);
@@ -186,19 +227,46 @@ int NitroPort_BackupPutBack(int index) {
     /* The save that goes away is kept too, or nothing happens. */
     const BOOL ok = (!PortCard_HasData() || make(TRUE)) && backup_path(&chosen, path) &&
                     PortCard_ReplaceFrom(path);
-    s_session_done = TRUE;
     PortCard_Unlock();
     NitroPort_Log("[save] %s was %sput back", chosen.stamp, ok ? "" : "NOT ");
     return ok;
 }
 
 void PortSaveBackup_BeforeWrite(void) {
-    if (s_session_done || !NitroPort_Cheat(NITRO_PORT_CHEAT_SAVE_BACKUPS)) {
+    time_t now;
+    char folder[PATH_BYTES], name[64];
+
+    if (s_auto_done || !NitroPort_Cheat(NITRO_PORT_CHEAT_SAVE_BACKUPS)) {
         return;
     }
-    s_session_done = TRUE;
+    now = time(NULL);
+    if (s_auto_retry_after != 0 && now < s_auto_retry_after) {
+        return;
+    }
+    /* A manual or earlier automatic backup in this minute already covers it. */
+    if (split_path(folder, name)) {
+        char stamp[STAMP_LETTERS + 1];
+        const struct tm *clock = localtime(&now);
+        if (clock != NULL &&
+            strftime(stamp, sizeof(stamp), "%Y%m%d-%H%M", clock) == STAMP_LETTERS) {
+            read_list();
+            for (int i = 0; i < s_count; ++i) {
+                if (strcmp(s_list[i].stamp, stamp) == 0) {
+                    s_auto_done = TRUE;
+                    s_auto_retry_after = 0;
+                    return;
+                }
+            }
+        }
+    }
     if (make(TRUE)) {
+        s_auto_done = TRUE;
+        s_auto_retry_after = 0;
         read_list();
         drop_old_automatic();
+    } else {
+        /* Full SD or a temporary error: try again later in this session. */
+        s_auto_retry_after = now + AUTO_RETRY_SECONDS;
+        NitroPort_Log("[save] automatic backup failed; retrying later this session");
     }
 }

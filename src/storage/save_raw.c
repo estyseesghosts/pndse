@@ -1,7 +1,7 @@
 /*
- * save_raw.c: interim save backend: the game's 512 KiB save chip backed by
- * one raw file through the compat layer (port_card.c). To be replaced by the
- * two-generation SaveStore.
+ * save_raw.c: save backend: the game's 512 KiB save chip backed by the
+ * two-generation SaveStore in the compat layer (port_card.c), with the raw
+ * .sav mirror and alternating checksummed generation containers.
  */
 
 #include "storage/paths.h"
