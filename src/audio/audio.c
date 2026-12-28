@@ -347,7 +347,7 @@ bool kj_audio_init(void) {
     NitroPort_SoundSetInterpolation(SOUND_INTERPOLATE);
     if (R_FAILED(ndspInit())) {
         __atomic_store_n(&s_running, true, __ATOMIC_RELEASE);
-        s_silent_thread = threadCreate(silent_thread, NULL, 16 * 1024, 0x18, 0, false);
+        s_silent_thread = threadCreate(silent_thread, NULL, 16 * 1024, 0x19, 0, false);
         if (s_silent_thread != NULL) {
             kj_log("[audio] NDSP unavailable; clocking the DS sound chip on a silent thread");
         } else {
@@ -357,6 +357,15 @@ bool kj_audio_init(void) {
         }
         return false;
     }
+    /* libctru starts the DSP in NDSP_CLIP_SOFT, a whole-mix limiter: a loud
+     * cry or battle SFX pulls the music down with it. The DS has only a plain
+     * clamp at its output, so NORMAL matches DS behaviour. Cited from libctru
+     * ndsp/ndsp.h (ndspSetClippingMode, NDSP_CLIP_NORMAL) and coffeepot
+     * ctr/engineering/audio.md, Effects and mixing. The B2W2 New-3DS port
+     * documented the dip on hardware and fixed it the same way
+     * (Pokemon-Black2-White2-New3ds/n3ds/source/audio.c:55-65); Azahar does
+     * not emulate the limiter. */
+    ndspSetClippingMode(NDSP_CLIP_NORMAL);
     s_data = linearAlloc(BUFFER_BYTES * BUFFER_COUNT);
     if (s_data == NULL) {
         ndspExit();
@@ -365,7 +374,13 @@ bool kj_audio_init(void) {
     memset(s_data, 0, BUFFER_BYTES * BUFFER_COUNT);
     ndspSetOutputMode(NDSP_OUTPUT_STEREO);
     ndspChnReset(0);
-    ndspChnSetInterp(0, NDSP_INTERP_NONE);
+    /* NDSP's native rate is 32728.498 Hz, not 32768. Interpolate the
+     * resampler's fractional steps so the declared rate does not drop ~39.5
+     * samples/s with one-sample discontinuities (coffeepot
+     * ctr/engineering/audio.md, Formats; libctru ndsp/channel.h).
+     * This is DSP resampling, separate from the DS-held samples selected by
+     * SOUND_INTERPOLATE above. */
+    ndspChnSetInterp(0, NDSP_INTERP_LINEAR);
     ndspChnSetRate(0, SAMPLE_RATE);
     ndspChnSetFormat(0, NDSP_FORMAT_STEREO_PCM16);
     {
@@ -375,6 +390,13 @@ bool kj_audio_init(void) {
     for (unsigned i = 0; i < BUFFER_COUNT; ++i) {
         memset(&s_wave[i], 0, sizeof(s_wave[i]));
         s_wave[i].data_pcm16 = s_data + i * BUFFER_FRAMES * 2u;
+        /* [hypothesis, unverified on hardware] coffeepot
+         * ctr/engineering/audio.md, Formats: ndsp.h documents nsamples as
+         * interleaved halfwords for PCM16, but 3ds-examples/audio/streaming
+         * sets stereo frames. libctru copies nsamples unchanged into the DSP
+         * sampleCount, so the two readings differ by 2x on stereo. The ports'
+         * hardware session runs a single 32768 Hz tone to settle it before
+         * changing this value. */
         s_wave[i].nsamples = BUFFER_FRAMES;
         s_wave[i].status = NDSP_WBUF_FREE;
     }
@@ -384,7 +406,12 @@ bool kj_audio_init(void) {
 #endif
     LightEvent_Init(&s_event, RESET_ONESHOT);
     __atomic_store_n(&s_running, true, __ATOMIC_RELEASE);
-    s_thread = threadCreate(audio_thread, NULL, 32 * 1024, 0x18, 0, false);
+    /* One step below libctru's ndsp thread priority 0x18 (the highest
+     * userland priority, coffeepot ctr/engineering/audio.md, The model, and
+     * ctr/engineering/threading.md: lower numbers mean higher priority). At
+     * 0x18 this worker tied with ndsp's own thread and delayed the DSP update;
+     * 0x19 still outranks the main thread at 0x30. */
+    s_thread = threadCreate(audio_thread, NULL, 32 * 1024, 0x19, 0, false);
     if (s_thread == NULL) {
         kj_log("[audio] cannot start the audio thread");
         __atomic_store_n(&s_running, false, __ATOMIC_RELEASE);
