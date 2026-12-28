@@ -13,7 +13,10 @@
 #include <string.h>
 
 #define MARK "--@"
-#define LAST_SPECIES 493
+/* Gen IV's, unless the build names its game's own. */
+#ifndef KJ_LAST_SPECIES
+#define KJ_LAST_SPECIES 493
+#endif
 
 typedef struct {
     const char *at;
@@ -129,7 +132,7 @@ static bool read_kind(kj_setting *setting, span text) {
     if (kj_keyvalue_equals(text.at, text.length, "species")) {
         setting->kind = KJ_SETTING_SPECIES;
         setting->low = setting->step = 1;
-        setting->high = LAST_SPECIES;
+        setting->high = KJ_LAST_SPECIES;
         return true;
     }
     if (text.length > 0 && memchr(text.at, ',', text.length) != NULL) {
