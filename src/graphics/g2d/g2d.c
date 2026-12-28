@@ -1505,6 +1505,19 @@ void kj_g2d_take_stats(kj_g2d_stats *out) {
     kj_g2d_counters.rebuilt_layers = kj_g2d_rebuilt_layers;
     kj_g2d_counters.char_bytes_compared = kj_g2d_char_bytes_compared;
 #ifndef HGSS_PROFILE_OFF
+    /* Called once per 600-submission window, just before renderer_diag_log
+     * prints its [gpu] lines. */
+    kj_log("[gpu] 600 frames: affine reused %lu rebuilt %lu shifted %lu; rebuild reasons "
+           "transform %lu map %lu tiles %lu palette %lu atlas %lu",
+           (unsigned long)kj_g2d_affine_reused, (unsigned long)kj_g2d_affine_rebuilt,
+           (unsigned long)kj_g2d_affine_shifted,
+           (unsigned long)kj_g2d_affine_reason[KJ_G2D_AFFINE_REBUILD_TRANSFORM],
+           (unsigned long)kj_g2d_affine_reason[KJ_G2D_AFFINE_REBUILD_MAP],
+           (unsigned long)kj_g2d_affine_reason[KJ_G2D_AFFINE_REBUILD_TILES],
+           (unsigned long)kj_g2d_affine_reason[KJ_G2D_AFFINE_REBUILD_PALETTE],
+           (unsigned long)kj_g2d_affine_reason[KJ_G2D_AFFINE_REBUILD_ATLAS]);
+    memset(kj_g2d_affine_reason, 0, sizeof(kj_g2d_affine_reason));
+    kj_g2d_affine_reused = kj_g2d_affine_rebuilt = kj_g2d_affine_shifted = 0;
     memcpy(kj_g2d_counters.wide_key_calls, s_key_calls, sizeof(s_key_calls));
     kj_g2d_counters.wide_key_map_bytes = s_key_map_bytes;
     kj_g2d_counters.wide_key_char_bytes = s_key_char_bytes;

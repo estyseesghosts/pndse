@@ -20,6 +20,11 @@ kj_g2d_layer_cache kj_g2d_obj_cache[2];
 kj_g2d_screen_memo kj_g2d_memo[2];
 uint32_t kj_g2d_skipped_screens, kj_g2d_reused_layers, kj_g2d_rebuilt_layers;
 uint32_t kj_g2d_char_bytes_compared;
+uint32_t kj_g2d_atlas_generation;
+#ifndef HGSS_PROFILE_OFF
+uint32_t kj_g2d_affine_reused, kj_g2d_affine_rebuilt, kj_g2d_affine_shifted;
+uint32_t kj_g2d_affine_reason[KJ_G2D_AFFINE_REBUILD_REASON_COUNT];
+#endif
 
 bool kj_g2d_cache_alloc(kj_g2d_layer_cache *lc) {
     if (lc->quads == NULL) {

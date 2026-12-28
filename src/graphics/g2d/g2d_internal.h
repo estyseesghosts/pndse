@@ -139,6 +139,23 @@ extern kj_g2d_layer_cache kj_g2d_obj_cache[2];
 extern kj_g2d_screen_memo kj_g2d_memo[2];
 extern uint32_t kj_g2d_skipped_screens, kj_g2d_reused_layers, kj_g2d_rebuilt_layers;
 extern uint32_t kj_g2d_char_bytes_compared;
+/* Bumped when the atlas state g2d can observe changes in a way that cannot be
+ * proved identical (an atlas-full build); part of the affine retention key. */
+extern uint32_t kj_g2d_atlas_generation;
+
+enum kj_g2d_affine_rebuild_reason {
+    KJ_G2D_AFFINE_REBUILD_TRANSFORM,
+    KJ_G2D_AFFINE_REBUILD_MAP,
+    KJ_G2D_AFFINE_REBUILD_TILES,
+    KJ_G2D_AFFINE_REBUILD_PALETTE,
+    KJ_G2D_AFFINE_REBUILD_ATLAS,
+    KJ_G2D_AFFINE_REBUILD_REASON_COUNT
+};
+
+#ifndef HGSS_PROFILE_OFF
+extern uint32_t kj_g2d_affine_reused, kj_g2d_affine_rebuilt, kj_g2d_affine_shifted;
+extern uint32_t kj_g2d_affine_reason[KJ_G2D_AFFINE_REBUILD_REASON_COUNT];
+#endif
 
 bool kj_g2d_cache_alloc(kj_g2d_layer_cache *lc);
 /* Lazily acquire the wide-art band quad storage. The retained module owns
