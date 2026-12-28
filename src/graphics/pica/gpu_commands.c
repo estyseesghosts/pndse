@@ -19,16 +19,21 @@ void __wrap_GPUCMD_Add(u32 header, const u32 *param, u32 paramlength);
 void __wrap_GPUCMD_Add(u32 header, const u32 *param, u32 paramlength) {
     const u32 offset = gpuCmdBufOffset;
 
-    /* `- 1u` sends an empty command to libctru as well. */
-    if (param == NULL || paramlength - 1u >= COMMAND_WORDS_MAX || gpuCmdBuf == NULL ||
-        offset + paramlength + 1u > gpuCmdBufSize) {
+    /* `- 1u` sends an empty command to libctru as well. The rest fits in
+     * COMMAND_WORDS_MAX - 1 words, so the word count below cannot overflow. */
+    const u32 rest = paramlength - 1u;
+    /* One parameter word, one header/count word, the remaining parameters,
+     * and one pad word when rest is odd. Even paramlength therefore needs
+     * paramlength + 2 words, one more than without the pad. */
+    const u32 words_needed = paramlength + 1u + (rest & 1u);
+    if (param == NULL || rest >= COMMAND_WORDS_MAX || gpuCmdBuf == NULL ||
+        offset > gpuCmdBufSize || words_needed > gpuCmdBufSize - offset) {
         __real_GPUCMD_Add(header, param, paramlength);
         return;
     }
     /* The first word, the header with the count of the others, the others,
      * and a zero when that makes an odd number of words. */
     u32 *out = gpuCmdBuf + offset;
-    const u32 rest = paramlength - 1u;
     out[0] = param[0];
     out[1] = header | rest << 20;
     out += 2;
