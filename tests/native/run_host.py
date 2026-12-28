@@ -212,7 +212,8 @@ def main():
                    "p2_save_durability_test.py",
                    "check_g3_guards.py",
                    "p5_cache_range_test.py", "p5_crash_slots_test.py", "p5_gpu_bound_audit.py",
-                   "p5_present_wait_test.py", "p5_stacksize_test.py"):
+                   "p5_present_wait_test.py", "p5_stacksize_test.py",
+                   "test_last_species.py", "test_affine_extent.py"):
         cases.append(script_case(script))
 
     # The differentials are cases too; they run their own in parallel.
