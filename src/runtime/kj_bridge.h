@@ -361,6 +361,9 @@ void NitroPort_NoteProbeSince(unsigned slot, uint64_t t0);
 
 /* Game termination / reset requests. */
 void kj_ctr_terminate(void) __attribute__((noreturn));
+/* D3 soft reset: relaunch this title via APT chainload, preserving the
+ * forwarder arguments; falls back to exit-to-HOME when APT is unavailable. */
+void kj_ctr_relaunch(void) __attribute__((noreturn));
 
 #ifdef __cplusplus
 }

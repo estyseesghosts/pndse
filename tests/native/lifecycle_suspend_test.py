@@ -38,6 +38,7 @@ typedef int64_t s64 __attribute__((aligned(4)));
 typedef uint32_t Handle;
 typedef int Result;
 #define R_SUCCEEDED(r) ((r) >= 0)
+#define R_FAILED(r) ((r) < 0)
 
 #define KEY_A (1u << 0)
 #define KEY_B (1u << 1)
@@ -80,6 +81,8 @@ void aptHook(aptHookCookie *cookie, APT_HookFn fn, void *param);
 bool aptMainLoop(void);
 void aptSetHomeAllowed(bool allowed);
 Result APT_CheckNew3DS(bool *is_new);
+Result APT_GetProgramID(u64 *out);
+void aptSetChainloaderToSelf(void);
 void osSetSpeedupEnable(bool enable);
 void hidScanInput(void);
 u32 hidKeysHeld(void);

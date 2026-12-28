@@ -55,6 +55,8 @@ enum {
 };
 static volatile u32 s_apt_events;
 static aptHookCookie s_apt_cookie;
+static int s_argc;
+static char **s_argv;
 
 static void apt_lifecycle_hook(APT_HookType hook, void *param) {
     (void)param;
@@ -234,15 +236,19 @@ bool kj_ctr_vblank(void) {
     return true;
 }
 
-void kj_ctr_terminate(void) {
-    kj_log("[app] terminating after %lu V-blanks (%lu GSP wait timeouts)%s",
-           (unsigned long)s_vblank_count, (unsigned long)s_gsp_timeouts,
-           s_closing ? " (close requested)" : "");
+static void ctr_teardown(void) {
     kj_audio_exit();
     kj_renderer_exit();
     kj_log_shutdown();
     romfsExit();
     gfxExit();
+}
+
+void kj_ctr_terminate(void) {
+    kj_log("[app] terminating after %lu V-blanks (%lu GSP wait timeouts)%s",
+           (unsigned long)s_vblank_count, (unsigned long)s_gsp_timeouts,
+           s_closing ? " (close requested)" : "");
+    ctr_teardown();
     exit(0);
 }
 
@@ -264,7 +270,41 @@ static void restore_forwarder_loader(int argc, char **argv) {
     }
 }
 
+/* D3 soft reset (APT CHAINLOAD). aptSetChainloaderToSelf() is libctru's
+ * documented relaunch-to-self: on normal exit aptExit() performs
+ * APT_PrepareToDoApplicationJump + APT_DoApplicationJump. hb:ldr keeps the
+ * 3DSX target and argv, so the relaunched process gets the forwarder's
+ * restore argument again; calling restore_forwarder_loader with the saved
+ * argv here keeps the shared loader config consistent across the jump. */
+static bool ctr_apt_chainload_self(void) {
+    u64 program_id;
+    const Result r = APT_GetProgramID(&program_id);
+
+    if (R_FAILED(r)) {
+        kj_log("[app] soft reset: APT_GetProgramID failed (%08lx); exiting to HOME",
+               (unsigned long)r);
+        return false;
+    }
+    aptSetChainloaderToSelf();
+    kj_log("[app] soft reset: chainloading title %016llx", (unsigned long long)program_id);
+    return true;
+}
+
+void kj_ctr_relaunch(void) {
+    /* OS_ResetSystem reaches here on the game thread, never in the aptHook.
+     * Pending suspend/restore flags belong to the outgoing process; P1's
+     * suspend handling stays on the game thread and is untouched. */
+    s_apt_events = 0;
+    restore_forwarder_loader(s_argc, s_argv);
+    const bool chainload = ctr_apt_chainload_self();
+    kj_log("[app] soft reset%s", chainload ? "" : " (APT unavailable, exit to HOME)");
+    ctr_teardown();
+    exit(0);
+}
+
 int main(int argc, char **argv) {
+    s_argc = argc;
+    s_argv = argv;
     restore_forwarder_loader(argc, argv);
 
     /* O3DS baseline: run at 268 MHz without the L2 even on a New 3DS. */

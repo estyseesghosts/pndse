@@ -113,6 +113,14 @@ Result APT_CheckNew3DS(bool *is_new) {
     return 0;
 }
 
+Result APT_GetProgramID(u64 *out) {
+    *out = 0x0004000000000000ULL;
+    return 0;
+}
+
+void aptSetChainloaderToSelf(void) {
+}
+
 static void fire_hook(APT_HookType hook) {
     if (s_hook_fn == NULL) {
         return;

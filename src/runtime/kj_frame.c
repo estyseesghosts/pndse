@@ -234,11 +234,12 @@ void NitroPort_Terminate(void) {
 
 void NitroPort_ResetSystem(u32 parameter) {
     /* A DS soft reset restarts the program from its entry. Static state of
-     * the original game cannot be re-initialised in place, so the program
-     * closes; relaunch is the user's (tracked: docs/worklog). */
-    NitroPort_Log("[kj] soft reset requested (parameter %lu); closing", (unsigned long)parameter);
+     * the original game cannot be re-initialised in place, so flush the card,
+     * tear down and relaunch this title via APT chainload (D3). */
+    NitroPort_Log("[kj] soft reset requested (parameter %lu); relaunching",
+                  (unsigned long)parameter);
     NitroPort_CardFlush();
-    kj_ctr_terminate();
+    kj_ctr_relaunch();
 }
 
 void kj_g3_log_op_profile(void);
