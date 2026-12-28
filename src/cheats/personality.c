@@ -72,6 +72,7 @@ enum {
     BLOCKS = 4,
     AT_PARTY = AT_BLOCKS + BLOCKS * BLOCK_BYTES,
     PARTY_BYTES = 100,
+    MON_BYTES = NITRO_PORT_MON_BYTES,
 };
 
 /* Set while the games have that part open unscrambled. */
@@ -99,7 +100,10 @@ static void block_places(uint32_t personality, uint8_t places[BLOCKS]) {
     memcpy(places, k_places[((personality >> 13) & 31u) % 24u], BLOCKS);
 }
 
-void NitroPort_ChangePersonality(void *mon, unsigned int personality) {
+void NitroPort_ChangePersonalityBytes(void *mon, unsigned int personality, size_t size_bytes) {
+    if (mon == NULL || size_bytes < MON_BYTES) {
+        return;
+    }
     uint8_t *const bytes = mon;
     uint8_t before[BLOCKS * BLOCK_BYTES];
     uint8_t from[BLOCKS], to[BLOCKS];

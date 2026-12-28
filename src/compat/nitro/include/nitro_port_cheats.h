@@ -13,6 +13,8 @@
 #ifndef NITRO_PORT_CHEATS_H_
 #define NITRO_PORT_CHEATS_H_
 
+#include <stddef.h>
+
 #ifdef __cplusplus
 extern "C" {
 #endif
@@ -289,11 +291,72 @@ const unsigned char (*NitroPort_AskTypeChart(const unsigned char (*from)[3]))[3]
  * them all the time, so scripts are asked once and the answer is kept. `entry`
  * is the number in the file: the species, or above them one for each other
  * form. */
-void NitroPort_EditSpecies(int entry, void *record);
-void NitroPort_EditMove(int move, void *record);
-void NitroPort_EditMoves(void *records, int count);
-/* A species' list of moves by level, as in the files. */
-void NitroPort_EditLearnset(int species, int form, unsigned short *list);
+
+/* Which generation's record tables a game uses. Gen IV is the default, so
+ * existing callers keep their layouts without opting in. */
+typedef enum {
+    NITRO_PORT_CHEAT_LAYOUT_GEN4 = 0,
+    NITRO_PORT_CHEAT_LAYOUT_GEN5,
+} NitroPortCheatLayout;
+
+/* Sizes from the games' own records: Gen IV MoveTbl/BASE_STATS and Gen V
+ * WazaData/PersonalData. */
+#define NITRO_PORT_MOVE_BYTES_GEN4 16
+#define NITRO_PORT_MOVE_BYTES_GEN5 36
+#define NITRO_PORT_SPECIES_BYTES_GEN4 44
+#define NITRO_PORT_SPECIES_BYTES_GEN5 60
+/* For a caller that has no byte bound on its learnset: keep the end-mark walk. */
+#define NITRO_PORT_LEARNSET_UNBOUNDED 0
+
+/* Size and layout variants. `record_bytes` is the size of one record and
+ * `list_bytes` is the size of `list` in bytes, or NITRO_PORT_LEARNSET_UNBOUNDED.
+ * A record smaller than the layout, an odd learnset size for paired Gen V
+ * entries, or an unknown layout is refused without touching the buffer. */
+void NitroPort_EditSpeciesLayout(int entry, void *record, size_t record_bytes,
+                                 NitroPortCheatLayout layout);
+void NitroPort_EditMoveLayout(int move, void *record, size_t record_bytes,
+                              NitroPortCheatLayout layout);
+void NitroPort_EditMovesLayout(void *records, int count, size_t record_bytes,
+                               NitroPortCheatLayout layout);
+void NitroPort_EditLearnsetLayout(int species, int form, unsigned short *list,
+                                  size_t list_bytes, NitroPortCheatLayout layout);
+
+/* Default arguments in C: the short forms keep Gen IV and its 16- and
+ * 44-byte records, so current callers are bit-identical. */
+#define NITRO_PORT_ARG4_(_1, _2, _3, _4, NAME, ...) NAME
+#define NITRO_PORT_ARG5_(_1, _2, _3, _4, _5, NAME, ...) NAME
+#define NITRO_PORT_EDIT_MOVE_GEN4(move, record) \
+    NitroPort_EditMoveLayout((move), (record), NITRO_PORT_MOVE_BYTES_GEN4, \
+                             NITRO_PORT_CHEAT_LAYOUT_GEN4)
+#define NITRO_PORT_EDIT_MOVE_TAGGED(move, record, bytes, layout) \
+    NitroPort_EditMoveLayout((move), (record), (bytes), (layout))
+#define NitroPort_EditMove(...) \
+    NITRO_PORT_ARG4_(__VA_ARGS__, NITRO_PORT_EDIT_MOVE_TAGGED, \
+                     NITRO_PORT_EDIT_MOVE_GEN4, NITRO_PORT_EDIT_MOVE_GEN4, _)(__VA_ARGS__)
+#define NITRO_PORT_EDIT_SPECIES_GEN4(entry, record) \
+    NitroPort_EditSpeciesLayout((entry), (record), NITRO_PORT_SPECIES_BYTES_GEN4, \
+                                NITRO_PORT_CHEAT_LAYOUT_GEN4)
+#define NITRO_PORT_EDIT_SPECIES_TAGGED(entry, record, bytes, layout) \
+    NitroPort_EditSpeciesLayout((entry), (record), (bytes), (layout))
+#define NitroPort_EditSpecies(...) \
+    NITRO_PORT_ARG4_(__VA_ARGS__, NITRO_PORT_EDIT_SPECIES_TAGGED, \
+                     NITRO_PORT_EDIT_SPECIES_GEN4, NITRO_PORT_EDIT_SPECIES_GEN4, _)(__VA_ARGS__)
+#define NITRO_PORT_EDIT_MOVES_GEN4(records, count) \
+    NitroPort_EditMovesLayout((records), (count), NITRO_PORT_MOVE_BYTES_GEN4, \
+                              NITRO_PORT_CHEAT_LAYOUT_GEN4)
+#define NITRO_PORT_EDIT_MOVES_TAGGED(records, count, bytes, layout) \
+    NitroPort_EditMovesLayout((records), (count), (bytes), (layout))
+#define NitroPort_EditMoves(...) \
+    NITRO_PORT_ARG4_(__VA_ARGS__, NITRO_PORT_EDIT_MOVES_TAGGED, \
+                     NITRO_PORT_EDIT_MOVES_GEN4, NITRO_PORT_EDIT_MOVES_GEN4, _)(__VA_ARGS__)
+#define NITRO_PORT_EDIT_LEARNSET_GEN4(species, form, list) \
+    NitroPort_EditLearnsetLayout((species), (form), (list), NITRO_PORT_LEARNSET_UNBOUNDED, \
+                                 NITRO_PORT_CHEAT_LAYOUT_GEN4)
+#define NITRO_PORT_EDIT_LEARNSET_TAGGED(species, form, list, bytes, layout) \
+    NitroPort_EditLearnsetLayout((species), (form), (list), (bytes), (layout))
+#define NitroPort_EditLearnset(...) \
+    NITRO_PORT_ARG5_(__VA_ARGS__, NITRO_PORT_EDIT_LEARNSET_TAGGED, \
+                     NITRO_PORT_EDIT_LEARNSET_GEN4, NITRO_PORT_EDIT_LEARNSET_GEN4, _, _)(__VA_ARGS__)
 
 void NitroPort_TellSwitchIn(int side, int slot, int species, int level, int hp);
 /* The lowest three bits of the games' AI flags. The rest stays. */

@@ -3,7 +3,7 @@
 
 Run from the repository root:
 
-    python tests/native/check_cheats_bounds.py [--cc gcc] [--learn]
+    python tests/native/check_cheats_bounds.py [--cc gcc] [--learn] [--mutation-check]
 
 Two jobs in one check, run sequentially:
 
@@ -11,8 +11,11 @@ Two jobs in one check, run sequentially:
    A new or changed write site fails the audit until someone reviews its bound
    and adds it. This is the shrink-only baseline pattern from xtask.
 2. The ported and extended unowa tests (cheats_lua_extended_test.c and
-   cheats_text_extended_test.c) compile and run under ASan/UBSan, covering
-   .new recovery, the 8 KiB cap, write errors, the type chart and AskMoveset.
+   cheats_text_extended_test.c), plus the version-tagged record and
+   personality size regressions, compile and run: .new recovery, the 8 KiB
+   cap, write errors, the type chart, AskMoveset, Gen IV/Gen V record tables
+   and the 236-byte personality contract. --mutation-check plants an
+   unbounded write in each new record path to prove the audit rejects it.
 
 No game assets or proprietary material are needed.
 """
@@ -80,25 +83,28 @@ REVIEWED: dict[tuple[str, str, str], int] = {
     ('src/cheats/ask_data.c', 'add_row', 's_chart[row][0]'): 1,
     ('src/cheats/ask_data.c', 'add_row', 's_chart[row][1]'): 1,
     ('src/cheats/ask_data.c', 'add_row', 's_chart[row][2]'): 1,
-    ('src/cheats/ask_kept.c', 'NitroPort_EditMove', 'answer->values[i]'): 1,
-    # SEAM (AUDIT P1): offsets bounded by MOVE_VALUES/7, but the record length
-    # is assumed (16 bytes) because nitro_port_cheats.h declares no length param.
-    ('src/cheats/ask_kept.c', 'NitroPort_EditMove', 'bytes[k_move_bytes[i]]'): 1,
-    ('src/cheats/ask_kept.c', 'NitroPort_EditMove', 'values[i+1]'): 1,
-    ('src/cheats/ask_kept.c', 'NitroPort_EditSpecies', 'answer->values[i]'): 1,
-    # SEAM (AUDIT P1): offsets bounded by SPECIES_VALUES/0x17, record length
-    # is assumed (44 bytes); needs a version-tagged length from port callers.
-    ('src/cheats/ask_kept.c', 'NitroPort_EditSpecies', 'bytes[k_species_bytes[i]]'): 1,
-    ('src/cheats/ask_kept.c', 'NitroPort_EditSpecies', 'values[i+2]'): 1,
+    # P6b: version-tagged record tables. Offsets are selected from the Gen IV
+    # and Gen V tables; record_bytes must cover the layout's full size, and
+    # learnset walks stop at MOVE_END or at list_bytes / 2 halfwords.
+    ('src/cheats/ask_kept.c', 'NitroPort_EditLearnsetLayout', 'list[0]'): 1,
+    ('src/cheats/ask_kept.c', 'NitroPort_EditLearnsetLayout', 'list[1]'): 1,
+    ('src/cheats/ask_kept.c', 'NitroPort_EditLearnsetLayout', 'list[i+1]'): 1,
+    ('src/cheats/ask_kept.c', 'NitroPort_EditLearnsetLayout', 'list[i]'): 2,
+    ('src/cheats/ask_kept.c', 'NitroPort_EditMoveLayout', 'answer->values[i]'): 1,
+    ('src/cheats/ask_kept.c', 'NitroPort_EditMoveLayout', 'bytes[rec->move_offsets[i]]'): 1,
+    ('src/cheats/ask_kept.c', 'NitroPort_EditMoveLayout', 'values[i+1]'): 1,
+    ('src/cheats/ask_kept.c', 'NitroPort_EditSpeciesLayout', 'answer->values[i]'): 1,
+    ('src/cheats/ask_kept.c', 'NitroPort_EditSpeciesLayout', 'bytes[rec->species_offsets[i]]'): 1,
+    ('src/cheats/ask_kept.c', 'NitroPort_EditSpeciesLayout', 'values[i+2]'): 1,
     ('src/cheats/battle_info.c', 'add', 'snprintf(first arg)'): 2,
     ('src/cheats/battle_info.c', 'add_turns', 'snprintf(first arg)'): 1,
     ('src/cheats/battle_info.c', 'stages_page', 'snprintf(first arg)'): 1,
     ('src/cheats/heap.c', 'kj_heap_resize', 'memcpy(first arg)'): 1,
     ('src/cheats/keep.c', 'put', 'memcpy(first arg)'): 1,
     ('src/cheats/keep.c', 'take_value', 'memcpy(first arg)'): 1,
-    # SEAM (AUDIT P1): flags are explicit (PARTY_OPEN/BLOCKS_OPEN), but the
-    # 236-byte struct size is assumed; nitro_port_menu.h needs a size parameter.
-    ('src/cheats/personality.c', 'NitroPort_ChangePersonality', 'memcpy(first arg)'): 6,
+    # P6b: flags are explicit (PARTY_OPEN/BLOCKS_OPEN) and size_bytes must be
+    # at least the contractual 236 bytes before any of these copies run.
+    ('src/cheats/personality.c', 'NitroPort_ChangePersonalityBytes', 'memcpy(first arg)'): 6,
     ('src/cheats/personality.c', 'block_places', 'memcpy(first arg)'): 1,
     ('src/cheats/repel.c', 'NitroPort_RepelPromptText', 'snprintf(first arg)'): 2,
     ('src/cheats/repel.c', 'NitroPort_UseAnotherText', 'out[at++]'): 1,
@@ -228,7 +234,69 @@ def audit(root: Path) -> None:
     ask = (root / "src/cheats/ask_data.c").read_text()
     if "CHART_INPUT_ROWS" not in ask or "from[i][0] < ELEMENTS" not in ask:
         raise SystemExit("FAIL cheats bounds audit: type chart is unbounded")
+
+    kept = (root / "src/cheats/ask_kept.c").read_text()
+    cheats_h = (root / "src/compat/nitro/include/nitro_port_cheats.h").read_text()
+    personality = (root / "src/cheats/personality.c").read_text()
+    menu_h = (root / "src/compat/nitro/include/nitro_port_menu.h").read_text()
+    tables = (
+        "k_move_gen4[MOVE_VALUES] = {3, 5, 4, 6, 7, 2}",
+        "k_move_gen5[MOVE_VALUES] = {3, 4, 0, 5, 10, 2}",
+        "k_species_gen4[SPECIES_VALUES] = {0, 1, 2, 3, 4, 5, 6, 7, 0x16, 0x17, 8}",
+        "k_species_gen5[SPECIES_VALUES] = {0, 1, 2, 3, 4, 5, 6, 7, 0x18, 0x19, 8}",
+        "NITRO_PORT_CHEAT_LAYOUT_GEN5",
+        "record_bytes < rec->move_bytes",
+        "record_bytes < rec->species_bytes",
+        "list_bytes / sizeof(*list)",
+    )
+    for needle in tables:
+        if needle not in kept:
+            raise SystemExit(f"FAIL cheats bounds audit: missing record table or bound: {needle}")
+    if ("NITRO_PORT_MOVE_BYTES_GEN4 16" not in cheats_h or
+            "NITRO_PORT_MOVE_BYTES_GEN5 36" not in cheats_h or
+            "NITRO_PORT_SPECIES_BYTES_GEN4 44" not in cheats_h or
+            "NITRO_PORT_SPECIES_BYTES_GEN5 60" not in cheats_h):
+        raise SystemExit("FAIL cheats bounds audit: version-tagged record sizes missing")
+    if "size_bytes < MON_BYTES" not in personality or "NITRO_PORT_MON_BYTES 236" not in menu_h:
+        raise SystemExit("FAIL cheats bounds audit: personality size guard missing")
     print(f"PASS cheats bounds audit: {len(found)} reviewed write sites")
+
+
+def mutation_check(root: Path) -> None:
+    """Plant an unbounded write in each new record path in a scratch copy and
+    prove the audit rejects it (A3#6 class gate)."""
+    scratch = Path(os.environ.get("HOME", ".")) / "scratch"
+    scratch.mkdir(parents=True, exist_ok=True)
+    tmp = Path(tempfile.mkdtemp(prefix="pndse-cheats-plant-", dir=scratch))
+    plants = (
+        ("src/cheats/ask_kept.c",
+         "bytes[rec->move_offsets[i]] = answer->values[i];"),
+        ("src/cheats/ask_kept.c",
+         "list[i] = (unsigned short)(level << MOVE_BITS | move);"),
+        ("src/cheats/personality.c",
+         "memcpy(bytes + AT_PERSONALITY, &stored, sizeof(stored));"),
+    )
+    try:
+        for rel, anchor in plants:
+            mirror = tmp / "root"
+            shutil.rmtree(mirror, ignore_errors=True)
+            shutil.copytree(root / "src", mirror / "src")
+            source = mirror / rel
+            text = source.read_text()
+            if anchor not in text:
+                raise SystemExit(f"FAIL cheats bounds mutation check: anchor missing in {rel}")
+            source.write_text(text.replace(
+                anchor, anchor + "\n    bytes[512] = 0; /* planted unbounded write */"))
+            try:
+                audit(mirror)
+            except SystemExit as exc:
+                if "unreviewed write sites" not in str(exc) or "bytes[512]" not in str(exc):
+                    raise
+                print(f"PASS cheats bounds mutation check: planted write rejected in {rel}")
+            else:
+                raise SystemExit(f"FAIL cheats bounds mutation check: planted write accepted in {rel}")
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
 
 
 def run_cc(args: list[object], cwd: Path) -> None:
@@ -257,6 +325,17 @@ def compile_and_run_tests(root: Path, cc: str) -> None:
                 root / "src/cheats/text.c"], root)
         subprocess.run([str(text_exe)], cwd=root, env=env, check=True)
 
+        for name, sources in (
+            ("cheats_record_tables_test", (
+                "tests/native/cheats_record_tables_test.c", "src/cheats/ask_kept.c")),
+            ("cheats_personality_size_test", (
+                "tests/native/cheats_personality_size_test.c", "src/cheats/personality.c")),
+        ):
+            exe = tmp / f"{name}.exe"
+            run_cc([cc, *flags, "-o", exe, *includes, *(root / s for s in sources)], root)
+            subprocess.run([str(exe)], cwd=root, env=env, check=True)
+            print(f"PASS cheats bounds: {name}")
+
         if (UNOWA_ROOT / "src/game/kj_text_unowa.c").is_file():
             gen5_exe = tmp / "cheats_text_gen5_test.exe"
             run_cc([cc, *flags, "-DKJ_TEXT_GEN5", "-o", gen5_exe, *includes,
@@ -275,12 +354,16 @@ def main() -> None:
     parser.add_argument("--cc", default=os.environ.get("CC", "gcc"))
     parser.add_argument("--learn", action="store_true",
                         help="print the REVIEWED dict for the current tree")
+    parser.add_argument("--mutation-check", action="store_true",
+                        help="prove the audit rejects planted unbounded writes in scratch")
     args = parser.parse_args()
     if args.learn:
         for key, count in sorted(discover(ROOT).items()):
             print(f"    {key!r}: {count},")
         return
     audit(ROOT)
+    if args.mutation_check:
+        mutation_check(ROOT)
     compile_and_run_tests(ROOT, args.cc)
 
 
