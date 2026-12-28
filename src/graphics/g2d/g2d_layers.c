@@ -535,6 +535,13 @@ uint32_t kj_g2d_affine_bg(const kj_g2d_span *c, int bg, bool ext16, kj_g2d_run *
     if (n > out->cap) {
         out->incomplete = true; /* retained quad buffer is smaller than the map */
     }
+    /* HW-C Dec 27, battle windows 18-20: thousands of quads per picture.
+     * During this synchronous run VRAM and the palette mapping are fixed.
+     * An atlas hit pins its slot for the frame (atlas.c, find_free_slot).
+     * Avoid rescanning 64 bytes on repeated tiles, including blank tiles.
+     * A collision falls through to the full lookup. Never retain across spans. */
+    uint16_t keys[64] = {0};
+    kj_tile_ref refs[64];
     const unsigned tile_mask = (unsigned)tiles - 1u;
     for (int ty = ty0; ty <= ty1 && out->count < out->cap; ++ty) {
         const int mty = (int)((unsigned)ty & tile_mask);
@@ -550,20 +557,27 @@ uint32_t kj_g2d_affine_bg(const kj_g2d_span *c, int bg, bool ext16, kj_g2d_run *
             int pbank = 0;
             if (ext16) {
                 const uint32_t a = (scr_base + (uint32_t)(mty * tiles + mtx) * 2u) & mask;
-                const uint16_t e = (uint16_t)(c->bg_vram[a] | (c->bg_vram[a + 1] << 8));
-                tile = e & 0x3FFu;
-                hf = (e >> 10) & 1;
-                vf = (e >> 11) & 1;
-                pbank = e >> 12;
+                const uint16_t e16 = (uint16_t)(c->bg_vram[a] | (c->bg_vram[a + 1] << 8));
+                tile = e16 & 0x3FFu;
+                hf = (e16 >> 10) & 1;
+                vf = (e16 >> 11) & 1;
+                pbank = e16 >> 12;
             } else {
                 tile = c->bg_vram[(scr_base + (uint32_t)(mty * tiles + mtx)) & mask];
             }
             const uint32_t toff = (char_base + tile * 64u) & mask;
-            uint32_t pal_id;
-            kj_palette *pal = ext ? pal_ext_bg(c->in, c->engine, bg, pbank, &pal_id)
-                                  : pal_256(c->in, c->engine, 0, &pal_id);
-            const kj_tile_ref t = kj_atlas_tile((uint32_t)(c->engine * 2), c->bg_vram + toff, toff,
-                                                bpp8, pal, pal_id);
+            /* Ten tile bits and four palette bits. Flips affect only UVs. */
+            const uint16_t key = (uint16_t)(1u + tile + (ext ? (unsigned)pbank << 10 : 0u));
+            const unsigned slot = tile & 63u;
+            if (keys[slot] != key) {
+                uint32_t pal_id;
+                kj_palette *pal = ext ? pal_ext_bg(c->in, c->engine, bg, pbank, &pal_id)
+                                      : pal_256(c->in, c->engine, 0, &pal_id);
+                refs[slot] = kj_atlas_tile((uint32_t)(c->engine * 2), c->bg_vram + toff, toff,
+                                           bpp8, pal, pal_id);
+                keys[slot] = refs[slot].valid ? key : 0;
+            }
+            const kj_tile_ref t = refs[slot];
             run_note(out, t.valid ? t.slot : 0u, toff, 64u);
             if (!t.valid) {
                 out->incomplete = true; /* atlas full: never retain */
