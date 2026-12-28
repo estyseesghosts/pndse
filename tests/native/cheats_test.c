@@ -940,7 +940,8 @@ static void test_guides(const char *folder) {
     assert(examples > 0);
 }
 
-/* The list people copy must fit, name real cheats, and work with all of them on. */
+/* The list people copy must fit, name real cheats, and work with all of them on.
+ * D2: save_backups ships on; every other switch starts off. */
 static void test_shipped_list(const char *folder) {
     static char text[8192 + 1], source[8192];
     kj_cheats_list list;
@@ -950,7 +951,11 @@ static void test_shipped_list(const char *folder) {
     assert(list.rejected == 0 && list.count > 0);
     open_scripts();
     for (int i = 0; i < list.count; ++i) {
-        assert(!list.cheats[i].on);
+        if (strcmp(list.cheats[i].name, "save_backups") == 0) {
+            assert(list.cheats[i].on);
+        } else {
+            assert(!list.cheats[i].on);
+        }
         if (kj_cheats_find_switch(list.cheats[i].name) < 0) {
             assert(read_text(folder, list.cheats[i].name, ".lua", source, sizeof(source)) > 0);
             assert(run(list.cheats[i].name, source, text));

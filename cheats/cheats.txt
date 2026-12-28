@@ -23,7 +23,7 @@ forget_hms = off  # Modern: Pokemon can forget HM moves
 fast_forward = off  # Speed: L and R together speed up the game
 skip_scenes = off  # Speed: hold B to rush through scenes
 battle_info = off  # Modern: SELECT in battle shows stat changes
-save_backups = off  # Modern: keeps copies of your save
+save_backups = on  # Modern: keeps copies of your save
 
 # Scripts
 exp_all = off

@@ -6,6 +6,8 @@
 void kj_crash_init(const char *crash_path);
 /* Install it on the calling thread (each thread needs its own). */
 void kj_crash_install(void);
+/* Release this thread's slot before threadExit (platform thread wrapper). */
+void kj_crash_uninstall(void);
 
 #ifdef KJ_CRASH_TEST
 /* Development-only fault in ordinary code, after the logger is active. It
