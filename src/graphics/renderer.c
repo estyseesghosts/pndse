@@ -657,7 +657,18 @@ void kj_ctr_publish_frame(const kj_frame_input *in) {
     }
     ++s_frames;
 #endif
+    /* Measurement honesty (P8): an empty submission shows the previous
+     * picture again, so it must neither clear a presentation deadline nor
+     * count as presented. */
+#ifndef HGSS_PROFILE_OFF
+    if (s_queue_pending) {
+        kj_perf_publish_end(f.game_frame);
+    } else {
+        kj_perf_publish_empty(f.game_frame);
+    }
+#else
     kj_perf_publish_end(f.game_frame);
+#endif
     renderer_report_window(&f);
     renderer_run_test_directives(&f);
 }

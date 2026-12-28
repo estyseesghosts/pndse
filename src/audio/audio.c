@@ -96,6 +96,8 @@ static uint64_t s_flush_ticks;
 static uint64_t s_flush_max;
 static uint32_t s_dropped_base;
 static bool s_pmu;
+/* Atomic u64 totals: one writer (the audio thread) via __atomic_fetch_add_n,
+ * one reader (perf.c on the main thread) via kj_audio_pmu_totals. */
 static uint64_t s_pmu_cycles;
 static uint64_t s_pmu_icache_miss;
 static uint64_t s_pmu_dcache_read_miss;
@@ -148,30 +150,16 @@ static void pmu_end(void) {
 }
 
 /* Cumulative PMU totals of the mixer windows, for perf.c's window-aligned
- * subtraction. These are 64-bit values on a 32-bit core updated by the
- * audio thread: read each twice and keep it only when both reads agree,
- * so a torn read cannot poison the subtraction. Zeros when the counters
- * are unavailable (or in the fetch-stall variant, where audio does not
- * program them). */
+ * subtraction. One owner: the audio thread adds each render's delta with an
+ * atomic 64-bit fetch-add; the main thread reads with an atomic acquire load
+ * in kj_audio_pmu_totals and [sndpmu]. On ARM11 (32-bit) a plain u64
+ * read/write pair can tear between the two threads, so double-read retries
+ * were not a guarantee. Zeros when the counters are unavailable (or in the
+ * fetch-stall variant, where audio leaves the counters to the main thread). */
 void kj_audio_pmu_totals(uint64_t *cycles, uint64_t *icache, uint64_t *dcache) {
-    uint64_t c = 0, i = 0, d = 0;
-    const volatile uint64_t *pc = &s_pmu_cycles;
-    const volatile uint64_t *pi = &s_pmu_icache_miss;
-    const volatile uint64_t *pd = &s_pmu_dcache_read_miss;
-
-    for (int attempt = 0; attempt < 4; ++attempt) {
-        const uint64_t c0 = *pc, i0 = *pi, d0 = *pd;
-        const uint64_t c1 = *pc, i1 = *pi, d1 = *pd;
-        if (c0 == c1 && i0 == i1 && d0 == d1) {
-            c = c1;
-            i = i1;
-            d = d1;
-            break;
-        }
-    }
-    *cycles = c;
-    *icache = i;
-    *dcache = d;
+    *cycles = __atomic_load_n(&s_pmu_cycles, __ATOMIC_ACQUIRE);
+    *icache = __atomic_load_n(&s_pmu_icache_miss, __ATOMIC_ACQUIRE);
+    *dcache = __atomic_load_n(&s_pmu_dcache_read_miss, __ATOMIC_ACQUIRE);
 }
 
 /* Frames still to play: queued buffers, less what the DSP has played of the
@@ -207,8 +195,10 @@ static void report(void) {
            (unsigned long long)(s_flush_max / 268u));
     if (s_pmu) {
         kj_log("[sndpmu] mixer cycles %llu icache_miss %llu dcache_read_miss %llu",
-               (unsigned long long)s_pmu_cycles, (unsigned long long)s_pmu_icache_miss,
-               (unsigned long long)s_pmu_dcache_read_miss);
+               (unsigned long long)__atomic_load_n(&s_pmu_cycles, __ATOMIC_ACQUIRE),
+               (unsigned long long)__atomic_load_n(&s_pmu_icache_miss, __ATOMIC_ACQUIRE),
+               (unsigned long long)__atomic_load_n(&s_pmu_dcache_read_miss,
+                                                   __ATOMIC_ACQUIRE));
     }
     /* Per-window figures restart; the PMU totals stay cumulative, as
      * [sndprof]'s mixer ticks are. */
@@ -288,9 +278,9 @@ static void fill(ndspWaveBuf *wb) {
             u64 c1, i1, d1;
 
             pmu_read(&c1, &i1, &d1);
-            s_pmu_cycles += c1 - c0;
-            s_pmu_icache_miss += i1 - i0;
-            s_pmu_dcache_read_miss += d1 - d0;
+            __atomic_fetch_add(&s_pmu_cycles, c1 - c0, __ATOMIC_RELAXED);
+            __atomic_fetch_add(&s_pmu_icache_miss, i1 - i0, __ATOMIC_RELAXED);
+            __atomic_fetch_add(&s_pmu_dcache_read_miss, d1 - d0, __ATOMIC_RELAXED);
         }
         s_render_ticks += ticks;
         if (ticks > s_render_max) {

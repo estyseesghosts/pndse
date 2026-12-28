@@ -10,11 +10,18 @@
  *
  * Two intervals are kept. "emulated" counts DS V-blanks between publishes
  * and is 2 by construction under the pacing lock. "real" counts physical
- * V-blanks (C3D_FrameCounter) between submissions: a cadence proxy, not
- * confirmed LCD changes. A submission interval other than 2 is logged;
- * empty queues and asynchronous swaps can differ from LCD cadence. The
- * first hitches of each window are logged with their game frame so a
- * stutter can be located in a scripted run.
+ * V-blanks (C3D_FrameCounter) between presented submissions: a cadence proxy,
+ * not confirmed LCD changes. Deadlines are counted on that physical refresh
+ * counter (more than two refreshes between presented submissions), never on
+ * emulated V-blanks. An empty submission (no target drawn) records its game
+ * CPU work but neither clears the deadline nor counts as presented.
+ *
+ * Lost game ticks are counted explicitly: every physical refresh observed at
+ * kj_ctr_vblank() beyond the one that tick represents is a tick the game did
+ * not run, including refreshes discarded by the pacing resync. A stall longer
+ * than 100 ms in a single stage sample is logged when it happens, tagged with
+ * a latched host-read flag, and each window emits [fsstat] host filesystem
+ * attribution from the self-contained API in perf.h.
  */
 
 #include "diagnostics/perf.h"
@@ -51,6 +58,9 @@ static uint32_t s_game_active[WINDOW];
 static unsigned s_game_n;
 static uint64_t s_vblank_start, s_publish_start, s_logic_start;
 static uint32_t s_vblanks_since_publish, s_misses, s_windows;
+static uint32_t s_lost_ticks, s_lost_total, s_empty_presents;
+static uint32_t s_last_vblank_refresh;
+static bool s_have_vblank_refresh;
 static bool s_any_publish;
 static uint32_t s_real_interval[WINDOW];
 static uint32_t s_last_real;
@@ -67,6 +77,55 @@ static uint32_t s_hitch_counts[MAX_HITCH_LOG][KJ_COUNT_COUNT];
 
 uint64_t kj_perf_now(void) {
     return svcGetSystemTick();
+}
+
+/* Self-contained host filesystem attribution counters (contract in perf.h).
+ * Maintained by the game thread only; a port's pack reader reports each
+ * blocking host read and wraps fseek+fread with NitroPort_SetHostRead. */
+static NitroPortFsStats s_fs_stats;
+static bool s_host_read;
+static bool s_host_read_seen;
+
+void NitroPort_FsStatsSnapshot(NitroPortFsStats *out) {
+    if (out != NULL) {
+        *out = s_fs_stats;
+    }
+}
+
+void NitroPort_FsStatsReset(void) {
+    memset(&s_fs_stats, 0, sizeof(s_fs_stats));
+}
+
+void NitroPort_FsRecordRead(uint32_t bytes, uint64_t host_nanos, bool cache_miss,
+                            uint64_t readahead_bytes) {
+    ++s_fs_stats.reads;
+    s_fs_stats.bytes += bytes;
+    s_fs_stats.host_nanos += host_nanos;
+    if (cache_miss) {
+        ++s_fs_stats.cache_misses;
+    }
+    s_fs_stats.readahead_bytes += readahead_bytes;
+    if (host_nanos > s_fs_stats.max_read_nanos) {
+        s_fs_stats.max_read_nanos = host_nanos;
+    }
+}
+
+void NitroPort_SetHostRead(bool in_read) {
+    s_host_read = in_read;
+    if (in_read) {
+        s_host_read_seen = true;
+    }
+}
+
+bool NitroPort_InHostRead(void) {
+    return s_host_read;
+}
+
+bool NitroPort_TakeHostRead(void) {
+    const bool seen = s_host_read_seen;
+
+    s_host_read_seen = false;
+    return seen;
 }
 
 /* CAPTURE is sampled on 1/16 of game frames (hot-path Defect 3): at ~552
@@ -97,11 +156,42 @@ bool kj_perf_capture_sampled(void) {
 #endif
 }
 
+static const char *const s_stage_names[KJ_PERF_STAGE_COUNT] = {
+    "logic",   "capture",  "vbl_wait", "g2d",      "g3d",    "gpu_wait",
+    "submit",  "publish",  "pub_prep", "pub_draw", "pub_rec", "vb_svc",
+    "vb_upd",  "2d_prep",  "affine",
+};
+
+/* A single stage sample this long is not game work: the worst real frames
+ * top out near 100 ms of logic, and anything past that is the thread being
+ * blocked or preempted (HOME menu, sleep, an SD read). Log the event when it
+ * happens, with its stage and the latched host-read flag, before the
+ * anonymous window maximum ages out. */
+#define STALL_REPORT_TICKS (100000u * TICKS_PER_US)
+
 void kj_perf_add(enum kj_perf_stage stage, uint64_t ticks) {
     s_frame_stage[stage] += (uint32_t)ticks;
+    if (ticks > STALL_REPORT_TICKS && stage < KJ_PERF_STAGE_COUNT) {
+        kj_log("[stall] %s %lu us in one sample%s", s_stage_names[stage],
+               (unsigned long)((uint32_t)ticks / TICKS_PER_US),
+               NitroPort_TakeHostRead() ? " in host read" : "");
+    }
 }
 
 void kj_perf_vblank_begin(void) {
+    const uint32_t refresh = C3D_FrameCounter(0);
+
+    if (s_have_vblank_refresh) {
+        const uint32_t elapsed = refresh - s_last_vblank_refresh;
+        /* One refresh belongs to this tick; the rest passed with no game
+         * tick (a stall, or a physical refresh discarded by resync). */
+        if (elapsed > 1u) {
+            s_lost_ticks += elapsed - 1u;
+            s_lost_total += elapsed - 1u;
+        }
+    }
+    s_have_vblank_refresh = true;
+    s_last_vblank_refresh = refresh;
     s_vblank_start = svcGetSystemTick();
     if (s_logic_start != 0) {
         kj_perf_add(KJ_PERF_LOGIC, s_vblank_start - s_logic_start);
@@ -428,71 +518,131 @@ void kj_perf_pmu_selftest(void) {
 }
 #endif
 
+/* Exact rank selection by Hoare partitioning with a median-of-three pivot.
+ * Report percentiles need four ranks, not a sorted array: three narrowing
+ * selections plus one max scan replace a full qsort and a 600-word copy for
+ * every stage, which is where the [perfrep] main-thread cost lives. */
+static uint32_t select_rank(uint32_t *a, int n, int rank) {
+    int lo = 0, hi = n - 1;
+
+    while (lo < hi) {
+        const int mid = lo + (hi - lo) / 2;
+        int i, j;
+        uint32_t pivot;
+
+        if (a[lo] > a[mid]) {
+            const uint32_t t = a[lo]; a[lo] = a[mid]; a[mid] = t;
+        }
+        if (a[mid] > a[hi]) {
+            const uint32_t t = a[mid]; a[mid] = a[hi]; a[hi] = t;
+        }
+        if (a[lo] > a[mid]) {
+            const uint32_t t = a[lo]; a[lo] = a[mid]; a[mid] = t;
+        }
+        pivot = a[mid];
+        i = lo;
+        j = hi;
+        for (;;) {
+            while (a[i] < pivot) {
+                ++i;
+            }
+            while (a[j] > pivot) {
+                --j;
+            }
+            if (i >= j) {
+                break;
+            }
+            {
+                const uint32_t t = a[i]; a[i] = a[j]; a[j] = t;
+            }
+            ++i;
+            --j;
+        }
+        if (rank <= j) {
+            hi = j;
+        } else {
+            lo = j + 1;
+        }
+    }
+    return a[rank];
+}
+
+static void stage_report(int s, const uint32_t *values, unsigned n) {
+    uint32_t buf[WINDOW];
+    uint32_t max = 0u;
+    const unsigned r50 = n / 2u, r95 = n * 95u / 100u, r99 = n * 99u / 100u;
+
+    if (n == 0u) {
+        return;
+    }
+    memcpy(buf, values, n * sizeof(buf[0]));
+    for (unsigned i = 0u; i < n; ++i) {
+        if (buf[i] > max) {
+            max = buf[i];
+        }
+    }
+    /* p99 fixes the upper partition, p95 the next, p50 the median. */
+    {
+        const uint32_t p99 = select_rank(buf, (int)n, (int)r99);
+        const uint32_t p95 = select_rank(buf, (int)r95 + 1, (int)r95);
+        const uint32_t p50 = select_rank(buf, (int)r50 + 1, (int)r50);
+        kj_log("[perf] %-8s us p50 %5lu p95 %5lu p99 %5lu max %5lu", s_stage_names[s],
+               (unsigned long)(p50 / TICKS_PER_US), (unsigned long)(p95 / TICKS_PER_US),
+               (unsigned long)(p99 / TICKS_PER_US), (unsigned long)(max / TICKS_PER_US));
+    }
+}
+
 static void report(void) {
-    static const char *const names[KJ_PERF_STAGE_COUNT] = {
-        "logic",   "capture",  "vbl_wait", "g2d",     "g3d",    "gpu_wait", "submit",
-        "publish", "pub_prep", "pub_draw", "pub_rec", "vb_svc", "vb_upd",
-    };
     static uint32_t sorted[WINDOW];
 
     for (int s = 0; s < KJ_PERF_STAGE_COUNT; ++s) {
+        /* Sampled-frame percentiles (hot-path Defects 3+9): only the slots
+         * publish_end tagged as sampled carry a measurement; the rest are
+         * structural zeros. VB_UPDATE (logic minus capture) shares this
+         * branch. No x16 factor: a percentile of per-frame samples is not a
+         * window sum. */
         if (s == KJ_PERF_CAPTURE || s == KJ_PERF_VB_UPDATE) {
-            /* Sampled-frame percentiles (hot-path Defects 3+9): only the
-             * slots publish_end tagged as sampled carry a measurement;
-             * the rest are structural zeros. VB_UPDATE (logic minus
-             * capture) is only meaningful on those same sampled frames,
-             * so it shares this branch. A percentile of sampled per-frame
-             * values needs no x16 factor -- that factor would convert a
-             * sampled sum into a full-window sum, which a percentile is
-             * not. Every other stage is unchanged. */
             static uint32_t sampled[WINDOW];
             unsigned n = 0;
+
             for (unsigned i = 0; i < WINDOW; ++i) {
                 if (s_capture_in_window[i]) {
                     sampled[n++] = s_samples[s][i];
                 }
             }
-            if (n == 0) {
-                continue;
-            }
-            qsort(sampled, n, sizeof(sampled[0]), cmp_u32);
-            kj_log("[perf] %-8s us p50 %5lu p95 %5lu p99 %5lu max %5lu", names[s],
-                   (unsigned long)(sampled[n / 2] / TICKS_PER_US),
-                   (unsigned long)(sampled[n * 95 / 100] / TICKS_PER_US),
-                   (unsigned long)(sampled[n * 99 / 100] / TICKS_PER_US),
-                   (unsigned long)(sampled[n - 1] / TICKS_PER_US));
+            stage_report(s, sampled, n);
             continue;
         }
-        memcpy(sorted, s_samples[s], sizeof(sorted));
-        qsort(sorted, WINDOW, sizeof(sorted[0]), cmp_u32);
-        kj_log("[perf] %-8s us p50 %5lu p95 %5lu p99 %5lu max %5lu", names[s],
-               (unsigned long)(sorted[WINDOW / 2] / TICKS_PER_US),
-               (unsigned long)(sorted[WINDOW * 95 / 100] / TICKS_PER_US),
-               (unsigned long)(sorted[WINDOW * 99 / 100] / TICKS_PER_US),
-               (unsigned long)(sorted[WINDOW - 1] / TICKS_PER_US));
+        stage_report(s, s_samples[s], WINDOW);
     }
     pmu_report();
     memcpy(sorted, s_interval, sizeof(sorted));
     qsort(sorted, WINDOW, sizeof(sorted[0]), cmp_u32);
-    kj_log(
-        "[perf] window %lu: %u publishes, emulated interval (vblanks) p50 %lu max %lu, misses %lu",
-        (unsigned long)++s_windows, WINDOW, (unsigned long)sorted[WINDOW / 2],
-        (unsigned long)sorted[WINDOW - 1], (unsigned long)s_misses);
+    kj_log("[perf] window %lu: %u publishes, emulated interval (vblanks) p50 %lu max %lu, "
+           "misses %lu, lost ticks %lu (total %lu)",
+           (unsigned long)++s_windows, WINDOW, (unsigned long)sorted[WINDOW / 2],
+           (unsigned long)sorted[WINDOW - 1], (unsigned long)s_misses,
+           (unsigned long)s_lost_ticks, (unsigned long)s_lost_total);
     s_misses = 0;
+    s_lost_ticks = 0;
     {
         uint32_t hist[5] = {0, 0, 0, 0, 0};
         for (unsigned i = 0; i < WINDOW; ++i) {
             const uint32_t v = s_real_interval[i];
+            if (v == 0xFFFFFFFFu) {
+                continue; /* empty submission: not a presented picture */
+            }
             ++hist[v >= 4 ? 4 : v];
         }
         memcpy(sorted, s_frame_time, sizeof(sorted));
         qsort(sorted, WINDOW, sizeof(sorted[0]), cmp_u32);
         kj_log("[frame] submission interval (refreshes; LCD unobserved) 0:%lu 1:%lu 2:%lu 3:%lu "
                "4+:%lu; hitches %lu, "
-               "presents skipped %lu; frame time us p50 %lu p99 %lu max %lu",
+               "presents skipped %lu, empty submissions %lu; frame time us p50 %lu p99 %lu max %lu",
                (unsigned long)hist[0], (unsigned long)hist[1], (unsigned long)hist[2],
                (unsigned long)hist[3], (unsigned long)hist[4], (unsigned long)s_hitches,
-               (unsigned long)s_skipped, (unsigned long)(sorted[WINDOW / 2] / TICKS_PER_US),
+               (unsigned long)s_skipped, (unsigned long)s_empty_presents,
+               (unsigned long)(sorted[WINDOW / 2] / TICKS_PER_US),
                (unsigned long)(sorted[WINDOW * 99 / 100] / TICKS_PER_US),
                (unsigned long)(sorted[WINDOW - 1] / TICKS_PER_US));
         const uint32_t shown = s_hitches < MAX_HITCH_LOG ? s_hitches : MAX_HITCH_LOG;
@@ -521,6 +671,7 @@ static void report(void) {
         }
         s_hitches = 0;
         s_skipped = 0;
+        s_empty_presents = 0;
     }
 }
 
@@ -549,16 +700,10 @@ void kj_perf_present_skipped(uint32_t game_frame) {
     s_logic_start = svcGetSystemTick();
 }
 
-void kj_perf_publish_end(uint32_t game_frame) {
-    pmu_boundary(PMU_BUCKET_LOGIC);
-    const uint64_t now = svcGetSystemTick();
-    const uint32_t real = C3D_FrameCounter(0);
-    const uint32_t real_interval = s_any_publish ? real - s_last_real : 2u;
-    s_real_interval[s_n] = real_interval;
-    s_frame_time[s_n] = s_any_publish ? (uint32_t)(now - s_last_submit) : 0u;
-    s_last_real = real;
-    s_last_submit = now;
-    kj_perf_add(KJ_PERF_PUBLISH, now - s_publish_start);
+/* Shared tail of a published or empty submission: close PUBLISH, derive the
+ * report-only stages, store the window slot and report at the boundary. */
+static void close_submission(uint32_t game_frame, uint32_t real_interval) {
+    kj_perf_add(KJ_PERF_PUBLISH, svcGetSystemTick() - s_publish_start);
     /* VB_UPDATE: non-capture logic on sampled frames (Defect 9). On
      * unsampled frames the stored value is the full logic stage and the
      * report's sampled branch excludes it. */
@@ -575,8 +720,17 @@ void kj_perf_publish_end(uint32_t game_frame) {
         const uint32_t g3d = s_frame_stage[KJ_PERF_G3D];
         *g2d = *g2d > g3d ? *g2d - g3d : 0u;
     }
-    if (s_any_publish && real_interval != 2u) {
-        note_hitch(game_frame, real_interval);
+    /* real_interval == 0xFFFFFFFFu marks an empty submission: no deadline
+     * check, no hitch and no clear of the outstanding deadline. */
+    if (real_interval != 0xFFFFFFFFu) {
+        if (s_any_publish && real_interval != 2u) {
+            note_hitch(game_frame, real_interval);
+        }
+        if (s_any_publish && real_interval > 2u) {
+            ++s_misses;
+        }
+        s_any_publish = true;
+        s_vblanks_since_publish = 0u;
     }
     record_game_logic();
     memset(kj_perf_counts, 0, sizeof(kj_perf_counts));
@@ -587,11 +741,6 @@ void kj_perf_publish_end(uint32_t game_frame) {
     s_capture_in_window[s_n] = s_frame_capture_sampled;
     s_frame_capture_sampled = false;
     s_interval[s_n] = s_vblanks_since_publish;
-    if (s_any_publish && s_vblanks_since_publish > 2) {
-        ++s_misses;
-    }
-    s_any_publish = true;
-    s_vblanks_since_publish = 0;
     if (++s_n == WINDOW) {
         s_n = 0;
         /* Profiler overhead, measured separately: this is not game or
@@ -602,8 +751,47 @@ void kj_perf_publish_end(uint32_t game_frame) {
                "(profiler overhead, not game/render work)",
                (unsigned long long)((svcGetSystemTick() - report_start) / TICKS_PER_US),
                (unsigned)WINDOW);
+        /* Window delta: host filesystem work behind the game's reads, so a
+         * 100-700 ms main-thread stall can be split between SD and CPU. */
+        {
+            NitroPortFsStats fs;
+
+            NitroPort_FsStatsSnapshot(&fs);
+            NitroPort_FsStatsReset();
+            kj_log("[fsstat] reads %lu bytes %llu host_us %llu cache_miss %lu "
+                   "readahead_bytes %llu max_read_us %llu",
+                   (unsigned long)fs.reads, (unsigned long long)fs.bytes,
+                   (unsigned long long)(fs.host_nanos / 1000u),
+                   (unsigned long)fs.cache_misses, (unsigned long long)fs.readahead_bytes,
+                   (unsigned long long)(fs.max_read_nanos / 1000u));
+        }
     }
     s_logic_start = svcGetSystemTick();
+}
+
+void kj_perf_publish_end(uint32_t game_frame) {
+    pmu_boundary(PMU_BUCKET_LOGIC);
+    const uint64_t now = svcGetSystemTick();
+    const uint32_t real = C3D_FrameCounter(0);
+    /* Honest deadlines: physical refreshes between presented submissions,
+     * not emulated DS V-blanks, which a blocking stall can leave at 2. */
+    const uint32_t real_interval = s_any_publish ? real - s_last_real : 2u;
+    s_real_interval[s_n] = real_interval;
+    s_frame_time[s_n] = s_any_publish ? (uint32_t)(now - s_last_submit) : 0u;
+    s_last_real = real;
+    s_last_submit = now;
+    close_submission(game_frame, real_interval);
+}
+
+void kj_perf_publish_empty(uint32_t game_frame) {
+    pmu_boundary(PMU_BUCKET_LOGIC);
+    ++s_empty_presents;
+    /* No target was drawn: the previous picture stays on screen. Do not
+     * touch s_last_real, s_last_submit, s_vblanks_since_publish or s_misses;
+     * the deadline stays open until a picture is really presented. */
+    s_real_interval[s_n] = 0xFFFFFFFFu;
+    s_frame_time[s_n] = 0u;
+    close_submission(game_frame, 0xFFFFFFFFu);
 }
 
 #endif
