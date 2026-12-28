@@ -1,6 +1,10 @@
 /*
  * Virtual ARM7 RTC: ARM9 NitroSDK requests a BCD-filled RTCRawData through
  * PXI and copies it from OS system work when the acknowledgement arrives.
+ * Commands the shim cannot perform (reset, hour format) return
+ * RTC_PXI_RESULT_INVALID_COMMAND, which RtcCommonCallback maps to
+ * RTC_RESULT_INVALID_COMMAND (NitroSDK/src/rtc/rtc_api.c:331-332), and log
+ * once under their name.
  */
 #include <nitro.h>
 #include <nitro_port.h>
@@ -53,7 +57,12 @@ void NitroPort_HandleRtc(int tag, u32 data, BOOL err) {
         break;
     }
     case RTC_PXI_COMMAND_RESET:
+        NitroPort_Unimplemented("RTC reset");
+        status = RTC_PXI_RESULT_INVALID_COMMAND;
+        break;
     case RTC_PXI_COMMAND_SET_HOUR_FORMAT:
+        NitroPort_Unimplemented("RTC set hour format");
+        status = RTC_PXI_RESULT_INVALID_COMMAND;
         break;
     case RTC_PXI_COMMAND_READ_STATUS1:
     case RTC_PXI_COMMAND_READ_STATUS2:

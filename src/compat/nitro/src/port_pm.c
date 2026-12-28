@@ -3,6 +3,12 @@
  * PM ARM9 requests use SPI-style PXI framing; register reads respond with
  * PM_REGnVALUE instead of PM_REG_READ so the SDK populates its result buffer.
  * The 3DS power APIs remain owned by the main program, not this shim.
+ *
+ * Unsupported LED / power-off / sleep requests answer PM_RESULT_ERROR
+ * (NitroSDK/include/nitro/spi/common/pm_common.h:141) and log once, rather
+ * than acknowledging work that did not happen. card_terminate_pulled_out.c
+ * checks PM_ForceToPowerOff() against 4 (retry) and 0 (powered off); any
+ * other non-zero result is failure, so the game takes its failure branch.
  */
 #include <nitro.h>
 #include <nitro_port.h>
@@ -28,42 +34,52 @@ void NitroPort_ResetPmState(void) {
     sPattern = PM_LED_PATTERN_ON;
 }
 
-static void apply_utility(u32 utility) {
+static u32 apply_utility(u32 utility) {
     switch (utility) {
     case PM_UTIL_LCD1_BACKLIGHT_ON:
         sRegisters[REG_PMIC_CTL_ADDR] |= PMIC_CTL_BKLT1;
-        break;
+        return PM_RESULT_SUCCESS;
     case PM_UTIL_LCD1_BACKLIGHT_OFF:
         sRegisters[REG_PMIC_CTL_ADDR] &= (u8)~PMIC_CTL_BKLT1;
-        break;
+        return PM_RESULT_SUCCESS;
     case PM_UTIL_LCD2_BACKLIGHT_ON:
         sRegisters[REG_PMIC_CTL_ADDR] |= PMIC_CTL_BKLT2;
-        break;
+        return PM_RESULT_SUCCESS;
     case PM_UTIL_LCD2_BACKLIGHT_OFF:
         sRegisters[REG_PMIC_CTL_ADDR] &= (u8)~PMIC_CTL_BKLT2;
-        break;
+        return PM_RESULT_SUCCESS;
     case PM_UTIL_LCD12_BACKLIGHT_ON:
         sRegisters[REG_PMIC_CTL_ADDR] |= PMIC_CTL_BKLT1 | PMIC_CTL_BKLT2;
-        break;
+        return PM_RESULT_SUCCESS;
     case PM_UTIL_LCD12_BACKLIGHT_OFF:
         sRegisters[REG_PMIC_CTL_ADDR] &= (u8) ~(PMIC_CTL_BKLT1 | PMIC_CTL_BKLT2);
-        break;
+        return PM_RESULT_SUCCESS;
     case PM_UTIL_SOUND_POWER_ON:
         sRegisters[REG_PMIC_CTL_ADDR] |= PMIC_CTL_SND_PWR;
-        break;
+        return PM_RESULT_SUCCESS;
     case PM_UTIL_SOUND_POWER_OFF:
         sRegisters[REG_PMIC_CTL_ADDR] &= (u8)~PMIC_CTL_SND_PWR;
-        break;
+        return PM_RESULT_SUCCESS;
     case PM_UTIL_SOUND_VOL_CTRL_ON:
         sRegisters[REG_PMIC_CTL_ADDR] |= PMIC_CTL_SND_VOLCTRL;
-        break;
+        return PM_RESULT_SUCCESS;
     case PM_UTIL_SOUND_VOL_CTRL_OFF:
         sRegisters[REG_PMIC_CTL_ADDR] &= (u8)~PMIC_CTL_SND_VOLCTRL;
-        break;
+        return PM_RESULT_SUCCESS;
+    case PM_UTIL_LED_ON:
+    case PM_UTIL_LED_BLINK_HIGH_SPEED:
+    case PM_UTIL_LED_BLINK_LOW_SPEED:
+        NitroPort_Unimplemented("PM utility: LED");
+        return PM_RESULT_ERROR;
+    case PM_UTIL_FORCE_POWER_OFF:
+        NitroPort_Unimplemented("PM utility: power off");
+        return PM_RESULT_ERROR;
+    case PM_UTIL_FORCE_POWER_ON:
+        NitroPort_Unimplemented("PM utility: power on");
+        return PM_RESULT_ERROR;
     default:
-        /* LED and power-off requests are intentionally acknowledged but
-         * never turn off the 3DS itself. */
-        break;
+        NitroPort_Unimplemented("PM utility: unknown");
+        return PM_RESULT_ERROR;
     }
 }
 
@@ -88,7 +104,7 @@ static void finish_pm_command(u32 command, u32 byte, u32 next) {
         }
         break;
     case SPI_PXI_COMMAND_PM_UTILITY:
-        apply_utility((byte << 16) | next);
+        reply = apply_utility((byte << 16) | next);
         break;
     case SPI_PXI_COMMAND_PM_SELF_BLINK:
         sPattern = (PMLEDPattern)byte;
@@ -97,7 +113,15 @@ static void finish_pm_command(u32 command, u32 byte, u32 next) {
         reply = (u32)sPattern;
         break;
     case SPI_PXI_COMMAND_PM_SYNC:
+        /* Handshake: NitroSDK/src/pm.c:188-189 sets sleepReady on the 0x60
+         * reply and PMi_SendSleepStart waits for it at :207. */
+        break;
     case SPI_PXI_COMMAND_PM_SLEEP_START:
+        /* The 3DS is not put to sleep by this shim. Report the failure once
+         * instead of acknowledging sleep; PM_GoSleepMode (pm.c:462) loops
+         * only on the send result, so this ends its wait. */
+        NitroPort_Unimplemented("PM sleep start");
+        reply = PM_RESULT_ERROR;
         break;
     default:
         reply = PM_RESULT_ERROR;

@@ -16,8 +16,9 @@
  *   each H-blank of the lines the port goes through when it draws a frame
  *   (NitroPort_DmaHBlank, NitroPort_HBlankLines).
  * - Display-start, main-memory-display, DS card and GBA cartridge timings
- *   need the renderer or the card. They're reported as not implemented and
- *   stay pending, as if the trigger never came.
+ *   need the renderer or the card. They're reported once as not implemented
+ *   and completed with an error: the busy bit is cleared and the channel's
+ *   interrupt raised, so MI_WaitDma cannot spin forever.
  *
  * If the control register asks for an interrupt, the channel's interrupt
  * is raised at the end; that's how the SDK runs DMA completion callbacks.
@@ -158,15 +159,19 @@ void NitroPort_DmaStart(u32 dmaNo) {
         break; /* NitroPort_DmaHBlank runs it, a line at a time */
     case MI_DMA_TIMING_DISP:
         NitroPort_Unimplemented("DMA timing: display start");
+        Finish(dmaNo, cnt, FALSE);
         break;
     case MI_DMA_TIMING_DISP_MMEM:
         NitroPort_Unimplemented("DMA timing: main memory display");
+        Finish(dmaNo, cnt, FALSE);
         break;
     case MI_DMA_TIMING_CARD:
         NitroPort_Unimplemented("DMA timing: DS card");
+        Finish(dmaNo, cnt, FALSE);
         break;
     default:
         NitroPort_Unimplemented("DMA timing: GBA cartridge");
+        Finish(dmaNo, cnt, FALSE);
         break;
     }
 }

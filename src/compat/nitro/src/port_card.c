@@ -711,6 +711,24 @@ static BOOL changes_save(CARDRequest request) {
     }
 }
 
+/* Report an unsupported CARD request once per name. Uses NitroPort_Log
+ * directly (not NitroPort_Unimplemented) so host harnesses that stub only
+ * Log and Arm7Reply link cleanly. */
+static void card_unsupported(const char *name) {
+    static const char *sReported[8];
+    static unsigned sReportedCount;
+    unsigned i;
+    for (i = 0; i < sReportedCount; i++) {
+        if (sReported[i] == name) {
+            return;
+        }
+    }
+    if (sReportedCount < 8) {
+        sReported[sReportedCount++] = name;
+        NitroPort_Log("[nitro] not implemented: %s", name);
+    }
+}
+
 static CARDResult execute_card_command(CARDRequest request) {
     CARDiCommandArg *cmd = sCommand;
     BOOL okay = FALSE, later = FALSE;
@@ -727,6 +745,7 @@ static CARDResult execute_card_command(CARDRequest request) {
          * CARD_IdentifyBackup (IDENTIFY + 1-byte READ_BACKUP) returns FALSE,
          * flashChipDetected stays FALSE, and SaveGameNormal returns
          * WRITE_STATUS_TOTAL_FAIL before any write can clobber the image. */
+        card_unsupported("CARD backup: unidentified image");
         return CARD_RESULT_UNSUPPORTED;
     }
     if (changes_save(request)) {
@@ -747,6 +766,7 @@ static CARDResult execute_card_command(CARDRequest request) {
                                                           : CARD_RESULT_UNSUPPORTED;
     }
     if (cmd->type != CARD_BACKUP_TYPE_FLASH_4MBITS) {
+        card_unsupported("CARD backup type: unsupported");
         return CARD_RESULT_UNSUPPORTED;
     }
 
@@ -787,6 +807,7 @@ static CARDResult execute_card_command(CARDRequest request) {
         okay = TRUE;
         break;
     default:
+        card_unsupported("CARD command: unsupported");
         return CARD_RESULT_UNSUPPORTED;
     }
     return okay ? CARD_RESULT_SUCCESS : CARD_RESULT_FAILURE;

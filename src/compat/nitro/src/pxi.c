@@ -13,8 +13,10 @@
  * (NitroPort_SetArm7Handler) that plays the ARM7's part.
  *
  * Tags without a handler: the message is accepted (so the SDK doesn't retry
- * forever) and reported once as not implemented. Anything waiting for an
- * answer on that tag will keep waiting, which the report makes easy to spot.
+ * forever), reported once with its tag name, and answered with the SDK's
+ * error ACK: echo the same word with the err bit set
+ * (NitroSDK/src/pxi/PXI_fifo.c:182-189). A message that already carries err
+ * is not echoed, so an unhandled error never loops.
  *
  * Answers arrive as on the DS: queued in the receive FIFO, which raises the
  * FIFO-receive interrupt; its handler (PXIi_HandlerRecvFifoNotEmpty) passes
@@ -119,6 +121,9 @@ int PXI_SendWordByFifo(int fifotag, u32 data, BOOL err) {
         sArm7Handlers[fifotag](fifotag, data, err);
     } else {
         NitroPort_Unimplemented(sTagNames[fifotag] ? sTagNames[fifotag] : "ARM7 service: unknown");
+        if (!err) {
+            NitroPort_Arm7Reply(fifotag, data, TRUE);
+        }
     }
     return PXI_FIFO_SUCCESS;
 }
