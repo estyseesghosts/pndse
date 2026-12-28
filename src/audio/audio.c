@@ -39,6 +39,9 @@ void NitroPort_SoundSetInterpolation(int enabled);
 #define BUFFER_FRAMES 512u /* 15.6 ms per wave buffer */
 #define BUFFER_COUNT 4u
 #define BUFFER_BYTES (BUFFER_FRAMES * 4u)
+/* One NDSP sound frame (coffeepot ctr/engineering/audio.md, The model): the
+ * shortest silent gap the DSP can leave when its queue drains. */
+#define UNDERRUN_PAD_FRAMES 160u
 
 static ndspWaveBuf s_wave[BUFFER_COUNT];
 static int16_t *s_data;
@@ -56,6 +59,15 @@ static bool s_ready;
  * reported that start-up wake-up as an underrun in every log). */
 static uint32_t s_underruns;
 static bool s_primed;
+/* Last sample handed to the DSP and the remaining underrun hold. When the
+ * queue drains, NDSP outputs hard silence until the next refill; hold the
+ * last sample across the start of that refill instead of popping from
+ * silence straight into a new waveform (coffeepot
+ * ctr/engineering/audio.md, Lessons from ported games: melonDS Switch
+ * repeats the last frame on starvation). */
+static int16_t s_last_left;
+static int16_t s_last_right;
+static uint32_t s_pad_frames;
 
 #ifndef HGSS_PROFILE_OFF
 /*
@@ -248,6 +260,21 @@ static void fill(ndspWaveBuf *wb) {
     }
 #endif
     NitroPort_SoundRender(wb->data_pcm16, BUFFER_FRAMES);
+    if (s_pad_frames != 0u) {
+        const uint32_t pad = s_pad_frames < BUFFER_FRAMES ? s_pad_frames : BUFFER_FRAMES;
+
+        for (uint32_t i = 0u; i < pad; ++i) {
+            wb->data_pcm16[2u * i] = s_last_left;
+            wb->data_pcm16[2u * i + 1u] = s_last_right;
+        }
+        s_pad_frames -= pad;
+    }
+    {
+        const unsigned last = 2u * (BUFFER_FRAMES - 1u);
+
+        s_last_left = wb->data_pcm16[last];
+        s_last_right = wb->data_pcm16[last + 1u];
+    }
 #ifndef HGSS_PROFILE_OFF
     {
         const u64 ticks = svcGetSystemTick() - start;
@@ -294,6 +321,7 @@ static void audio_thread(void *arg) {
         }
         if (queued == 0 && s_primed) {
             ++s_underruns;
+            s_pad_frames = UNDERRUN_PAD_FRAMES;
         }
         s_primed = true;
 #ifndef HGSS_PROFILE_OFF
@@ -325,6 +353,9 @@ static void audio_thread(void *arg) {
  * shutdown path. */
 static int16_t s_silent_pcm[2 * 2048];
 static uint32_t s_silent_phase;
+/* Unclocked fractional tick*rate remainder carried across wake-ups, so a
+ * long stall never loses time the way the old 2048-frame clamp did. */
+static u64 s_silent_remainder;
 
 static void silent_thread(void *arg) {
     (void)arg;
@@ -332,18 +363,28 @@ static void silent_thread(void *arg) {
     while (__atomic_load_n(&s_running, __ATOMIC_ACQUIRE)) {
         svcSleepThread(16ull * 1000ull * 1000ull);
         const u64 now = svcGetSystemTick();
-        u64 frames = (now - last) * 32768ull / SYSCLOCK_ARM11;
+        const u64 scaled = s_silent_remainder + (now - last) * 32768ull;
+        u64 frames = scaled / SYSCLOCK_ARM11;
+
         last = now;
-        if (frames > 2048u) {
-            frames = 2048u;
-        }
-        if (frames != 0) {
-            NitroPort_SoundRender(s_silent_pcm, (size_t)frames);
+        s_silent_remainder = scaled % SYSCLOCK_ARM11;
+        /* Render all elapsed frames in bounded chunks instead of clipping
+         * them at 2048: alarms and sequences stay on the DS clock after a
+         * long stall or a HOME/sleep gap. */
+        while (frames != 0u) {
+            const size_t chunk = frames > 2048u ? 2048u : (size_t)frames;
+
+            NitroPort_SoundRender(s_silent_pcm, chunk);
+            frames -= (u64)chunk;
         }
     }
 }
 
 bool kj_audio_init(void) {
+    s_pad_frames = 0u;
+    s_last_left = 0;
+    s_last_right = 0;
+    s_silent_remainder = 0u;
     NitroPort_SoundSetInterpolation(SOUND_INTERPOLATE);
     if (R_FAILED(ndspInit())) {
         __atomic_store_n(&s_running, true, __ATOMIC_RELEASE);
@@ -415,6 +456,7 @@ bool kj_audio_init(void) {
     if (s_thread == NULL) {
         kj_log("[audio] cannot start the audio thread");
         __atomic_store_n(&s_running, false, __ATOMIC_RELEASE);
+        ndspChnWaveBufClear(0);
         ndspExit();
         linearFree(s_data);
         s_data = NULL;
@@ -479,6 +521,10 @@ void kj_audio_exit(void) {
 #ifndef HGSS_PROFILE_OFF
     pmu_end();
 #endif
+    /* No queued wave buffer may point into s_data when it is freed.
+     * libctru ndsp/channel.h (ndspChnWaveBufClear); coffeepot
+     * ctr/engineering/audio.md, Pitfalls: stopping without clearing. */
+    ndspChnWaveBufClear(0);
     ndspChnReset(0);
     ndspExit();
     linearFree(s_data);
