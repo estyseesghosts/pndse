@@ -12,6 +12,13 @@ bool kj_audio_init(void);
  * chip here when neither the audio thread nor the silent thread is running. */
 void kj_audio_service(void);
 void kj_audio_exit(void);
+/* Suspend/resume seam for the applet lifecycle hook (P1). Park stops the
+ * audio worker and the silent clock thread from consuming audio or
+ * advancing the DS sound clock, and waits until neither is rendering;
+ * resume restarts them from the pre-park position with sequencer state
+ * intact. Both are idempotent and called on the game thread. */
+void kj_audio_park(void);
+void kj_audio_resume(void);
 /* Cumulative ARM11 PMU totals of the mixer windows (prof builds; zeros
  * when unavailable). perf.c subtracts the window delta from its own. */
 void kj_audio_pmu_totals(uint64_t *cycles, uint64_t *icache, uint64_t *dcache);

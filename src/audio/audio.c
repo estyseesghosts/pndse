@@ -54,6 +54,11 @@ static LightEvent s_event;
  * threads without relying on volatile semantics. */
 static bool s_running;
 static bool s_ready;
+/* Park intent published by the game thread; the worker acknowledgements
+ * let kj_audio_park() return only once no thread is mid-render. */
+static bool s_parked;
+static bool s_park_ack;
+static bool s_silent_park_ack;
 /* Wake-ups that found every buffer played: the DSP had nothing left to
  * play. Not counted before the first buffers are queued (the old counter
  * reported that start-up wake-up as an underrun in every log). */
@@ -302,6 +307,20 @@ static void audio_thread(void *arg) {
     (void)arg;
     while (__atomic_load_n(&s_running, __ATOMIC_ACQUIRE)) {
         LightEvent_Wait(&s_event);
+        /* While parked, the DSP is about to be (or already) asleep. Leave
+         * s_wave[] statuses and the sequencer clock in port_snd.c exactly
+         * as they were, so resume continues from this position. */
+        while (__atomic_load_n(&s_parked, __ATOMIC_ACQUIRE)) {
+            __atomic_store_n(&s_park_ack, true, __ATOMIC_RELEASE);
+            if (!__atomic_load_n(&s_running, __ATOMIC_ACQUIRE)) {
+                break;
+            }
+            LightEvent_Wait(&s_event);
+        }
+        __atomic_store_n(&s_park_ack, false, __ATOMIC_RELEASE);
+        if (!__atomic_load_n(&s_running, __ATOMIC_ACQUIRE)) {
+            break;
+        }
         unsigned queued = 0;
 #ifndef HGSS_PROFILE_OFF
         const u64 wake = svcGetSystemTick();
@@ -313,15 +332,20 @@ static void audio_thread(void *arg) {
         ++s_wakes;
 #endif
         for (unsigned i = 0; i < BUFFER_COUNT; ++i) {
-            if (s_wave[i].status == NDSP_WBUF_DONE || s_wave[i].status == NDSP_WBUF_FREE) {
-                fill(&s_wave[i]);
-            } else {
+            if (s_wave[i].status == NDSP_WBUF_QUEUED || s_wave[i].status == NDSP_WBUF_PLAYING) {
                 ++queued;
             }
         }
+        /* Decide the pad before filling: a pad queued after the fill loop
+         * would only reach the next refill, not the one after the gap. */
         if (queued == 0 && s_primed) {
             ++s_underruns;
             s_pad_frames = UNDERRUN_PAD_FRAMES;
+        }
+        for (unsigned i = 0; i < BUFFER_COUNT; ++i) {
+            if (s_wave[i].status == NDSP_WBUF_DONE || s_wave[i].status == NDSP_WBUF_FREE) {
+                fill(&s_wave[i]);
+            }
         }
         s_primed = true;
 #ifndef HGSS_PROFILE_OFF
@@ -363,6 +387,14 @@ static void silent_thread(void *arg) {
     while (__atomic_load_n(&s_running, __ATOMIC_ACQUIRE)) {
         svcSleepThread(16ull * 1000ull * 1000ull);
         const u64 now = svcGetSystemTick();
+        if (__atomic_load_n(&s_parked, __ATOMIC_ACQUIRE)) {
+            /* Drop suspend/sleep elapsed time from the clock base, but
+             * keep the sub-frame remainder and the sequencer state. */
+            __atomic_store_n(&s_silent_park_ack, true, __ATOMIC_RELEASE);
+            last = now;
+            continue;
+        }
+        __atomic_store_n(&s_silent_park_ack, false, __ATOMIC_RELEASE);
         const u64 scaled = s_silent_remainder + (now - last) * 32768ull;
         u64 frames = scaled / SYSCLOCK_ARM11;
 
@@ -381,6 +413,11 @@ static void silent_thread(void *arg) {
 }
 
 bool kj_audio_init(void) {
+    __atomic_store_n(&s_parked, false, __ATOMIC_RELEASE);
+    __atomic_store_n(&s_park_ack, false, __ATOMIC_RELEASE);
+    __atomic_store_n(&s_silent_park_ack, false, __ATOMIC_RELEASE);
+    s_primed = false;
+    s_underruns = 0u;
     s_pad_frames = 0u;
     s_last_left = 0;
     s_last_right = 0;
@@ -479,7 +516,8 @@ bool kj_audio_init(void) {
  * sound chip from the game thread instead. Slow, but keeps sound waits
  * moving. */
 void kj_audio_service(void) {
-    if (s_ready || s_silent_thread != NULL) {
+    if (s_ready || s_silent_thread != NULL ||
+        __atomic_load_n(&s_parked, __ATOMIC_ACQUIRE)) {
         return;
     }
     s_silent_phase += 32768u;
@@ -490,6 +528,42 @@ void kj_audio_service(void) {
     }
     if (frames != 0) {
         NitroPort_SoundRender(s_silent_pcm, frames);
+    }
+}
+
+void kj_audio_park(void) {
+    if (!__atomic_load_n(&s_running, __ATOMIC_ACQUIRE)) {
+        return;
+    }
+    __atomic_store_n(&s_parked, true, __ATOMIC_RELEASE);
+    if (s_thread != NULL) {
+        LightEvent_Signal(&s_event);
+    }
+    /* Sleep in short slices, never in a tight spin: the worker outranks
+     * this thread and must be allowed to finish its current stretch. */
+    for (;;) {
+        const bool audio_parked =
+            s_thread == NULL || __atomic_load_n(&s_park_ack, __ATOMIC_ACQUIRE);
+        const bool silent_parked =
+            s_silent_thread == NULL || __atomic_load_n(&s_silent_park_ack, __ATOMIC_ACQUIRE);
+
+        if (audio_parked && silent_parked) {
+            break;
+        }
+        if (!__atomic_load_n(&s_running, __ATOMIC_ACQUIRE)) {
+            break;
+        }
+        svcSleepThread(1000000ull);
+    }
+}
+
+void kj_audio_resume(void) {
+    if (!__atomic_load_n(&s_running, __ATOMIC_ACQUIRE)) {
+        return;
+    }
+    __atomic_store_n(&s_parked, false, __ATOMIC_RELEASE);
+    if (s_thread != NULL) {
+        LightEvent_Signal(&s_event);
     }
 }
 
