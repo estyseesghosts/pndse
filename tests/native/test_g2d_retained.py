@@ -16,6 +16,8 @@ from string import Template
 ROOT = Path(__file__).resolve().parents[2]
 RETAINED = (ROOT / "src/graphics/g2d/g2d_retained.c").read_text(encoding="utf-8")
 G2D = (ROOT / "src/graphics/g2d/g2d.c").read_text(encoding="utf-8")
+INTERNAL = (ROOT / "src/graphics/g2d/g2d_internal.h").read_text(encoding="utf-8")
+LAYERS = (ROOT / "src/graphics/g2d/g2d_layers.c").read_text(encoding="utf-8")
 
 
 def function(source, signature):
@@ -60,7 +62,7 @@ TEST_C = Template(r"""
 
 #define HGSS_PROFILE_OFF
 #define KJ_G2D_MAP_MAX 8192u
-#define KJ_G2D_CACHE_QUADS 2304u
+#define KJ_G2D_CACHE_QUADS 8192u
 #define KJ_G2D_EDGE_QUADS 48u
 
 typedef struct {
@@ -109,6 +111,7 @@ uint32_t kj_g2d_char_bytes_compared;
 static bool s_fail_malloc;
 static bool s_fail_linear;
 static unsigned s_linear_allocs, s_linear_frees;
+static size_t s_last_linear_bytes;
 static unsigned s_touch_calls;
 static const uint16_t *s_touched_slots[8];
 
@@ -123,6 +126,7 @@ void *test_linear_alloc(size_t n) {
         return NULL;
     }
     ++s_linear_allocs;
+    s_last_linear_bytes = n;
     return malloc(n);
 }
 void test_linear_free(void *p) {
@@ -271,6 +275,7 @@ static void test_storage_allocation(void) {
     assert(!kj_g2d_cache_alloc(&lc) && lc.quads == NULL);
     s_fail_linear = false;
     assert(kj_g2d_cache_alloc(&lc) && lc.quads != NULL);
+    assert(s_last_linear_bytes == KJ_G2D_CACHE_QUADS * 4u * sizeof(kj_v2d));
     s_fail_linear = true;
     assert(!kj_g2d_band_alloc(&lc) && lc.band == NULL);
     s_fail_linear = false;
@@ -302,7 +307,15 @@ int main(void) {
 """).substitute(PARTS)
 
 
+def source_checks():
+    if "#define KJ_G2D_CACHE_QUADS 8192u" not in INTERNAL:
+        raise SystemExit("the retained quad capacity must cover 8192 quads")
+    if "kj_g2d_affine_extent_for(" not in INTERNAL or "bool kj_g2d_affine_extent_for(" not in LAYERS:
+        raise SystemExit("the affine extent must be shared by the decoder and retained check")
+
+
 def main():
+    source_checks()
     cc = os.environ.get("CC", "gcc")
     with tempfile.TemporaryDirectory(prefix="pndse-retained-") as tmp:
         tmp = Path(tmp)

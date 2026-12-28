@@ -68,7 +68,14 @@ static inline uint32_t r32(const uint8_t *regs, unsigned off) {
 /* Retained-layer policy: a layer is reusable only when every byte it
  * consumed is byte-identical. g2d_retained.c owns the caches and their
  * persistent allocations; the orchestrator decides when to build. */
-#define KJ_G2D_CACHE_QUADS 2304u
+/* kj_g2d_affine_extent_for rejects any span needing more than 8192 quads,
+ * and a 64x64-tile text map is 4096 plus its side columns, so 8192 is the
+ * whole range of retainable layers: whatever passes the map-snapshot fit
+ * check always fits the quad buffer. HW-C Dec 27: with 2304 the battle
+ * backdrop (a zoomed affine layer whose extent is 2305..8192 quads)
+ * overflowed on every drawn picture, the overflow cleared the cache, and
+ * each picture rebuilt the whole layer (~10 ms on Old 3DS). */
+#define KJ_G2D_CACHE_QUADS 8192u
 #define KJ_G2D_MAP_MAX 8192u
 /* One 32x8 quad per 8-line row on each side of a 192-line screen. */
 #define KJ_G2D_EDGE_QUADS 48u
@@ -229,6 +236,21 @@ const uint8_t *kj_g2d_ext_bg_slot(const kj_frame_input *in, int engine, int slot
 const uint8_t *kj_g2d_ext_obj(const kj_frame_input *in, int engine);
 bool kj_g2d_run_begin(kj_g2d_run *r, uint32_t cap);
 void kj_g2d_run_end(kj_g2d_run *r);
+
+/* The tile range and map bytes an affine BG's build will visit. Shared by the
+ * decoder and the retained check so they cannot disagree about coverage. */
+typedef struct kj_g2d_affine_extent {
+    bool shifted; /* PA = PD = 0x100, PB = PC = 0: integer-step fast path */
+    bool ext;     /* 16-bit map entries with an extended palette */
+    float ox, oy;
+    int tx0, tx1, ty0, ty1;
+    int tiles; /* size / 8 */
+    uint32_t char_base, scr_base;
+    uint32_t map_off, map_len; /* logical VRAM range covering visited map bytes */
+    bool map_fits;             /* map_len <= KJ_G2D_MAP_MAX */
+} kj_g2d_affine_extent;
+bool kj_g2d_affine_extent_for(const kj_g2d_span *c, int bg, bool ext16,
+                              kj_g2d_affine_extent *out);
 
 /* g2d_layers.c: decode one BG/OAM kind into a quad kj_g2d_run. */
 uint32_t kj_g2d_text_bg(const kj_g2d_span *c, int bg, kj_g2d_run *out);
