@@ -424,6 +424,22 @@ static void full_sd(const char *dir) {
     free(image);
 }
 
+static void blank_creation(const char *dir) {
+    char *path = join(dir, "fresh.sav");
+    /* A full SD during first-launch blank creation must not leave a short
+     * .sav that fails every subsequent boot. */
+    setenv("PORT_CARD_TEST_FAULT", "torn_blank", 1);
+    assert(NitroPort_SetSavePath(path) == FALSE);
+    unsetenv("PORT_CARD_TEST_FAULT");
+    assert(file_size(path) == -1);
+
+    assert(NitroPort_SetSavePath(path) == TRUE);
+    assert(file_size(path) == (long)SAVE_BYTES);
+    assert(identify() == CARD_RESULT_SUCCESS);
+    printf("PASS blank_creation: a failed blank save leaves nothing behind\n");
+    free(path);
+}
+
 static void corrupt_recovery(const char *dir) {
     char *path = join(dir, "corrupt.sav");
     unsigned char *image = malloc(SAVE_BYTES);
@@ -503,6 +519,8 @@ int main(int argc, char **argv) {
         wrong_game(argv[1]);
     } else if (strcmp(argv[2], "full_sd") == 0) {
         full_sd(argv[1]);
+    } else if (strcmp(argv[2], "blank_creation") == 0) {
+        blank_creation(argv[1]);
     } else if (strcmp(argv[2], "corrupt_recovery") == 0) {
         corrupt_recovery(argv[1]);
     } else if (strcmp(argv[2], "auto_backup_retry") == 0) {
@@ -518,7 +536,7 @@ int main(int argc, char **argv) {
 """
 
 SCENARIOS = ("torn_write", "killed_flush", "flush_wait", "wrong_game", "full_sd",
-             "corrupt_recovery", "auto_backup_retry", "home_gate")
+             "blank_creation", "corrupt_recovery", "auto_backup_retry", "home_gate")
 
 # (source file, marker, replacement, scenario). Every scenario demonstrably
 # fails with its fix removed (A3#12).
@@ -555,6 +573,12 @@ MUTANTS = {
         '    if (sIdentityBad && (request == CARD_REQ_IDENTIFY ||\n'
         '                         request == CARD_REQ_READ_BACKUP)) {',
         '    if (0 && sIdentityBad) {',
+    ),
+    # Leave the short blank .sav behind after a failed first-launch creation.
+    "blank_creation": (
+        "card",
+        '            (void)unlink(sSavePath);\n            return FALSE;',
+        '            return FALSE;',
     ),
     # Recovery only on a missing file, never on a corrupt one.
     "corrupt_recovery": (
@@ -598,7 +622,24 @@ def run_scenario(exe, scenario, data_dir):
                           cwd=ROOT, env=env, text=True, capture_output=True)
 
 
+def audit_durability_calls():
+    """A3#6: every fsync/fclose/fflush in the save path must be checked."""
+    for name in ("port_card.c", "port_save_backup.c", "port_save_import.c"):
+        path = ROOT / "src/compat/nitro/src" / name
+        for number, line in enumerate(path.read_text().splitlines(), 1):
+            stripped = line.strip()
+            if stripped.startswith("/*") or stripped.startswith("*"):
+                continue
+            if ("fsync(" in stripped or "fclose(" in stripped or "fflush(" in stripped):
+                if stripped.startswith("(void)") or ("!= 0" not in stripped and
+                                                     "== 0" not in stripped):
+                    raise SystemExit(f"FAIL unchecked durability call: {name}:{number}: "
+                                     f"{stripped}")
+    print("PASS durability audit: every fsync/fclose/fflush is checked", flush=True)
+
+
 def main():
+    audit_durability_calls()
     with tempfile.TemporaryDirectory(prefix="pndse-p2-durability-") as tmp:
         tmp = Path(tmp)
         (tmp / "nitro.h").write_text(NITRO_H)

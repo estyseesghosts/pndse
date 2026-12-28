@@ -225,6 +225,9 @@ static BOOL write_durable_parts(const char *path, const unsigned char *first,
     if (card_fault_is("torn_write") && strcmp(fault, "gen") == 0) {
         want_second = second_size / 2u;
     }
+    if (card_fault_is("torn_blank") && strcmp(fault, "raw") == 0) {
+        want_first = first_size / 2u;
+    }
 #endif
     file = fopen(path, "wb");
     if (file == NULL) {
@@ -481,6 +484,8 @@ static BOOL open_save(void) {
             return FALSE;
         }
         if (!create_blank_save()) {
+            /* Never leave a short .sav that fails every later boot. */
+            (void)unlink(sSavePath);
             return FALSE;
         }
         sLoaded = TRUE;
@@ -666,12 +671,10 @@ BOOL PortCard_ReplaceFrom(const char *path) {
         return FALSE;
     }
     (void)setvbuf(file, NULL, _IONBF, 0);
-    if (fseek(file, 0, SEEK_END) != 0 || (size = ftell(file)) != (long)SAVE_BYTES ||
-        fseek(file, 0, SEEK_SET) != 0) {
-        (void)fclose(file);
-        return FALSE;
-    }
-    read_ok = fread(sImage, 1, SAVE_BYTES, file) == SAVE_BYTES;
+    const BOOL seek_ok = fseek(file, 0, SEEK_END) == 0 &&
+                         (size = ftell(file)) == (long)SAVE_BYTES &&
+                         fseek(file, 0, SEEK_SET) == 0;
+    read_ok = seek_ok && fread(sImage, 1, SAVE_BYTES, file) == SAVE_BYTES;
     if (fclose(file) != 0) {
         read_ok = FALSE;
     }
