@@ -530,7 +530,9 @@ void OS_SetExceptionVectorLower(void) {
 /* The DS's ARM946 has caches that must be flushed before DMA and the GPU
  * read memory, tightly-coupled memories, and a protection unit. The port's
  * "DMA" and "GPU" are ordinary code reading ordinary memory, so the
- * configuration ops below are still no-ops; range maintenance is real.
+ * configuration ops below are no-ops. Ports with CPU-only DS transfers can
+ * also skip data cache operations here. Native GPU and DSP submissions must
+ * maintain their own caches at the device boundary.
  *
  * Coffeepot ctr/hardware/arm11-mpcore.md ("Caches", ARM DDI 0360E §3.4.2):
  * an ARM11 D-cache line is 8 words, 32 bytes, and the address-form CP15
@@ -580,22 +582,32 @@ void DC_StoreAll(void) {
 void DC_FlushAll(void) {
 }
 void DC_InvalidateRange(void *startAddr, u32 nBytes) {
+#ifdef KJ_CPU_ONLY_DS_DMA
+    (void)startAddr;
+    (void)nBytes;
+#else
     u32 begin, size;
 
     if (port_cache_rounded(startAddr, nBytes, &begin, &size)) {
         PORT_CACHE_INVALIDATE(begin, size);
     }
+#endif
 }
 void DC_StoreRange(const void *startAddr, u32 nBytes) {
     (void)startAddr;
     (void)nBytes;
 }
 void DC_FlushRange(const void *startAddr, u32 nBytes) {
+#ifdef KJ_CPU_ONLY_DS_DMA
+    (void)startAddr;
+    (void)nBytes;
+#else
     u32 begin, size;
 
     if (port_cache_rounded(startAddr, nBytes, &begin, &size)) {
         PORT_CACHE_FLUSH(begin, size);
     }
+#endif
 }
 void DC_TouchRange(const void *startAddr, u32 nBytes) {
     (void)startAddr;

@@ -71,6 +71,15 @@ __BODY__
 int main(void) {
     static unsigned char buffer[4096] __attribute__((aligned(64)));
 
+#ifdef KJ_CPU_ONLY_DS_DMA
+    reset();
+    DC_FlushRange(buffer + 17, 20);
+    DC_InvalidateRange(buffer + 31, 1);
+    if (s_flush_calls || s_inv_calls) return EXIT_FAILURE;
+    puts("PASS CPU-only DS transfers issue no device cache operations");
+    return EXIT_SUCCESS;
+#endif
+
     /* Start down to the previous 32-byte line, end up to the next one. */
     reset();
     DC_FlushRange(buffer + 17, 20);
@@ -144,6 +153,9 @@ def main() -> int:
         src.write_text(HARNESS.replace("__BODY__", body), encoding="utf-8")
         subprocess.run([cc, "-std=gnu11", "-O2", "-Wall", "-Wextra", str(src), "-o", str(exe)],
                        check=True)
+        subprocess.run([str(exe)], check=True)
+        subprocess.run([cc, "-std=gnu11", "-O2", "-DKJ_CPU_ONLY_DS_DMA", str(src),
+                        "-o", str(exe)], check=True)
         subprocess.run([str(exe)], check=True)
     return 0
 
