@@ -73,6 +73,7 @@ static struct {
     kj_heap heap;
     script scripts[KJ_SCRIPTS_MAX];
     int script_count;
+    uint32_t touched;               /* see kj_scripts_touched_switch */
     handler handlers[MAX_HANDLERS]; /* in the order scripts were loaded */
     int handler_count;
     menu_page pages[MAX_PAGES];
@@ -204,7 +205,11 @@ static int check_switch(lua_State *L) {
 }
 
 static int set_index(lua_State *L) {
-    lua_pushboolean(L, NitroPort_Cheat((NitroPortCheat)check_switch(L)));
+    const int index = check_switch(L);
+    if (s.loading) {
+        s.touched |= UINT32_C(1) << index;
+    }
+    lua_pushboolean(L, NitroPort_Cheat((NitroPortCheat)index));
     return 1;
 }
 
@@ -215,6 +220,7 @@ static int set_newindex(lua_State *L) {
     const uint32_t bit = UINT64_C(1) << index;
     script *owner = &s.scripts[s.current];
     owner->switches = on ? owner->switches | bit : owner->switches & ~bit;
+    s.touched |= bit;
     kj_cheats_set_switch(index, on);
     return 0;
 }
@@ -726,6 +732,10 @@ bool kj_scripts_run(const char *name, const char *source, size_t length, const c
                (unsigned)(s.heap.size / 1024));
     }
     return ok;
+}
+
+bool kj_scripts_touched_switch(int index) {
+    return ((s.touched >> index) & 1u) != 0;
 }
 
 bool kj_scripts_in_field(void) {

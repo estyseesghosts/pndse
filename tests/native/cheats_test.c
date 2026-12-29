@@ -412,6 +412,113 @@ static void test_files(const char *program) {
     assert(rmdir(folder) == 0);
 }
 
+/* run_host.py links with --wrap=fopen: on the console an open that finds
+ * nothing costs ~33 ms, so the loader must not try names it can rule out. */
+static int lua_opens, lua_missing;
+FILE *__real_fopen(const char *path, const char *mode);
+FILE *__wrap_fopen(const char *path, const char *mode);
+
+FILE *__wrap_fopen(const char *path, const char *mode) {
+    FILE *file = __real_fopen(path, mode);
+    const size_t length = strlen(path);
+    if (length > 4 && strcmp(path + length - 4, ".lua") == 0) {
+        ++lua_opens;
+        lua_missing += file == NULL;
+    }
+    return file;
+}
+
+static bool change(const char *name, bool on) {
+    kj_cheats_list changes = {.count = 1};
+    snprintf(changes.cheats[0].name, sizeof(changes.cheats[0].name), "%s", name);
+    changes.cheats[0].on = on;
+    lua_opens = lua_missing = 0;
+    return kj_cheats_change(&changes);
+}
+
+static int next_level(void) {
+    int gift[] = {25, 5, 0};
+    assert(NitroPort_CheatEvent(NITRO_PORT_EVENT_GIFT, gift, 3) == 1);
+    return gift[1];
+}
+
+static void test_switch_changes(const char *program) {
+    char folder[512], path[600], name[32];
+    snprintf(folder, sizeof(folder), "%s.switches", program);
+#ifdef _WIN32
+    assert(mkdir(folder) == 0);
+#else
+    assert(mkdir(folder, 0700) == 0);
+#endif
+    write_file(folder, "cheats.txt",
+               "fast_walk = on\nfast_heal = on\nset_mode = on\ncount = on\ncount.from = 10\n", 1);
+    write_file(folder, "count.lua",
+               "local n = option.from\nset.fast_text = true\n"
+               "local hints = set.type_hints\n"
+               "on.gift(function(e) n = n + 1 e.level = n end)\n",
+               1);
+    lua_opens = lua_missing = 0;
+    kj_cheats_load(folder, "heartgold", 1);
+    assert(lua_opens == 1 && lua_missing == 0);
+    assert(NitroPort_Cheat(NITRO_PORT_CHEAT_FAST_WALK) &&
+           NitroPort_Cheat(NITRO_PORT_CHEAT_SET_MODE));
+    assert(next_level() == 11 && next_level() == 12);
+
+    /* A built-in switch: the script runs on, and the file has the change. */
+    assert(change("fast_walk", false) && lua_opens == 0);
+    assert(!NitroPort_Cheat(NITRO_PORT_CHEAT_FAST_WALK));
+    assert(NitroPort_Cheat(NITRO_PORT_CHEAT_FAST_HEAL) && next_level() == 13);
+    assert(change("always_run", true) && lua_opens == 0);
+    assert(NitroPort_Cheat(NITRO_PORT_CHEAT_ALWAYS_RUN) && next_level() == 14);
+
+    /* One that the script set, or read while it started, starts it again. */
+    assert(change("fast_text", false) && lua_opens == 1 && lua_missing == 0);
+    assert(NitroPort_Cheat(NITRO_PORT_CHEAT_FAST_TEXT) && next_level() == 11);
+    assert(!NitroPort_Cheat(NITRO_PORT_CHEAT_FAST_WALK));
+    assert(NitroPort_Cheat(NITRO_PORT_CHEAT_ALWAYS_RUN));
+    assert(change("type_hints", true) && lua_opens == 1 && next_level() == 11);
+
+    /* New settings count, also when only a switch changed with them. */
+    kj_setting settings[KJ_SETTINGS_MAX];
+    lua_opens = 0;
+    assert(kj_cheats_settings("fast_heal", settings) == 0 && lua_opens == 0);
+    settings[0] = (kj_setting){0};
+    assert(kj_cheats_write_settings("count", settings, 0));
+    assert(change("fast_heal", false) && lua_opens == 1 && next_level() == 11);
+    assert(change("fast_heal", true) && lua_opens == 0 && next_level() == 12);
+
+    /* A script put in the folder since then replaces the switch: the menu
+     * lists the folder when it opens. */
+    write_file(folder, "set_mode.lua", "set.fast_heal = false\n", 1);
+    kj_cheats_list list;
+    assert(kj_cheats_list_all(&list));
+    assert(change("set_mode", true) && lua_opens == 2 && lua_missing == 0);
+    assert(!NitroPort_Cheat(NITRO_PORT_CHEAT_SET_MODE));
+    assert(!NitroPort_Cheat(NITRO_PORT_CHEAT_FAST_HEAL));
+
+    /* More scripts than the listing holds: every name is tried again. */
+    for (int i = 0; i < 200; ++i) {
+        snprintf(name, sizeof(name), "extra%d.lua", i);
+        write_file(folder, name, "", 1);
+    }
+    kj_cheats_load(folder, "heartgold", 1);
+    assert(next_level() == 11 && NitroPort_Cheat(NITRO_PORT_CHEAT_FAST_WALK) == 0);
+    assert(NitroPort_Cheat(NITRO_PORT_CHEAT_ALWAYS_RUN));
+
+    for (int i = 0; i < 200; ++i) {
+        snprintf(path, sizeof(path), "%s/extra%d.lua", folder, i);
+        assert(remove(path) == 0);
+    }
+    static const char *const names[] = {"cheats.txt", "count.lua", "set_mode.lua"};
+    for (size_t i = 0; i < 3; ++i) {
+        snprintf(path, sizeof(path), "%s/%s", folder, names[i]);
+        assert(remove(path) == 0);
+    }
+    assert(rmdir(folder) == 0);
+    kj_scripts_close();
+    kj_state_close();
+}
+
 static void test_battle_and_field_helpers(void) {
     open_scripts();
     assert(NitroPort_AskEggCycleDone(255, 255) == 1 && NitroPort_AskEggCycleDone(240, 230) == 0);
@@ -1244,6 +1351,7 @@ int main(int argc, char **argv) {
     test_bad_scripts();
     test_many_events();
     test_files(argv[0]);
+    test_switch_changes(argv[0]);
     test_battle_and_field_helpers();
     test_keeping();
     test_state_file(argv[0]);

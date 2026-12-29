@@ -35,6 +35,10 @@ bool kj_scripts_open(const kj_scripts_config *config);
 bool kj_scripts_run(const char *name, const char *source, size_t length, const char *settings,
                     size_t settings_length);
 
+/* Whether a script has set the built-in switch `index`, on or off, or read it
+ * while its file ran. Changing it then takes a fresh start of the scripts. */
+bool kj_scripts_touched_switch(int index);
+
 /* Whether a script's file is running now, before the game has started. */
 bool kj_scripts_loading(void);
 

@@ -35,7 +35,7 @@ CASES = [
     ("san_cheats",
      ["tests/native/cheats_test.c", "tests/native/cheats_game.c",
       *run_host.CHEATS_SOURCES],
-     ["src"], ["-lm"]),
+     ["src"], ["-lm", "-Wl,--wrap=fopen"]),
     ("san_cheats_menu",
      ["tests/native/cheats_menu_test.c", "tests/native/cheats_game.c",
       "src/cheats/menu.c", *run_host.CHEATS_SOURCES],

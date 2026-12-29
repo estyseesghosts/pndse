@@ -49,9 +49,10 @@ bool kj_cheats_write_settings(const char *name, const kj_setting *settings, int 
  * loaded yet. */
 bool kj_cheats_list_all(kj_cheats_list *list);
 
-/* Writes `changes`, if there are any, to cheats.txt and starts the cheats again,
- * with what the scripts have kept so far. When the file can't be written nothing
- * changes and the result is false. */
+/* Writes `changes`, if there are any, to cheats.txt and applies them. Built-in
+ * switches change in place while the scripts run on. Anything else starts the
+ * cheats again, with what the scripts have kept so far. When the file can't be
+ * written nothing changes and the result is false. */
 bool kj_cheats_change(const kj_cheats_list *changes);
 
 /* Reads `folder`/cheats.txt during startup and starts what it turns on:

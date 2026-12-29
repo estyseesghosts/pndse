@@ -20,6 +20,7 @@
 
 #include <ctype.h>
 #include <dirent.h>
+#include <errno.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -58,8 +59,20 @@ _Static_assert(NITRO_PORT_CHEAT_COUNT <= 32, "the switches are kept in one 32-bi
 _Static_assert(KJ_CHEATS_MAX <= KJ_SCRIPTS_MAX && KJ_CHEAT_NAME_MAX <= KJ_SCRIPT_NAME_MAX,
                "every cheat in the list may be a script");
 
+/* The scripts in the folder, listed once: every fopen of a file that isn't
+ * there costs ~33 ms on the console, and most cheats are switches without a
+ * script. Not complete when the folder couldn't be read or has too many. */
+#define SCRIPT_FILES_MAX 192
+static struct {
+    char names[SCRIPT_FILES_MAX][KJ_CHEAT_NAME_MAX + 1];
+    int count;
+    bool complete;
+} s_files;
+
 static uint32_t s_on;
 static bool s_paused;
+/* cheats.txt has settings that the running scripts haven't read. */
+static bool s_settings_waiting;
 
 /* What kj_cheats_load was given, to do it again. */
 static struct {
@@ -191,11 +204,58 @@ static char *read_config(const char *path, size_t limit, size_t *length) {
     return read_file(other, limit, length);
 }
 
+static void list_script_files(const char *path) {
+    s_files.count = 0;
+    s_files.complete = false;
+    DIR *folder = opendir(path);
+    if (folder == NULL) {
+        return;
+    }
+    const struct dirent *entry;
+    bool fits = true;
+    errno = 0;
+    while (fits && (entry = readdir(folder)) != NULL) {
+        char name[KJ_CHEAT_NAME_MAX + 1];
+        const char *dot = strrchr(entry->d_name, '.');
+        if (dot != NULL && kj_keyvalue_equals(dot, strlen(dot), ".lua") &&
+            read_name(entry->d_name, (size_t)(dot - entry->d_name), name)) {
+            fits = s_files.count < SCRIPT_FILES_MAX;
+            if (fits) {
+                memcpy(s_files.names[s_files.count++], name, sizeof(name));
+            }
+        }
+        errno = 0;
+    }
+    s_files.complete = fits && errno == 0;
+    closedir(folder);
+}
+
+/* False only when the folder is known not to have the script. */
+static bool may_have_script(const char *name) {
+    for (int i = 0; i < s_files.count; ++i) {
+        if (strcmp(s_files.names[i], name) == 0) {
+            return true;
+        }
+    }
+    return !s_files.complete;
+}
+
+static char *read_script(const char *folder, const char *name, size_t *length) {
+    char path[256];
+
+    if (!may_have_script(name)) {
+        return NULL;
+    }
+    snprintf(path, sizeof(path), "%s/%s.lua", folder, name);
+    return read_file(path, SCRIPT_MAX_FILE, length);
+}
+
 void kj_cheats_load(const char *folder, const char *game, uint32_t seed) {
     char path[256];
     size_t length = 0;
 
     s_on = 0;
+    s_settings_waiting = false;
     NitroPort_CheatForget();
     kj_scripts_close();
     kj_state_close();
@@ -214,14 +274,14 @@ void kj_cheats_load(const char *folder, const char *game, uint32_t seed) {
     kj_cheats_list list;
     bool scripts_open = false;
     kj_cheats_parse(text, length, &list);
+    list_script_files(folder);
     for (int i = 0; i < list.count; ++i) {
         const char *name = list.cheats[i].name;
         if (!list.cheats[i].on) {
             continue;
         }
         size_t source_length = 0;
-        snprintf(path, sizeof(path), "%s/%s.lua", folder, name);
-        char *source = read_file(path, SCRIPT_MAX_FILE, &source_length);
+        char *source = read_script(folder, name, &source_length);
         const int index = kj_cheats_find_switch(name);
         if (source != NULL) {
             const kj_scripts_config config = {.game = game, .seed = seed};
@@ -303,20 +363,12 @@ static bool in_list(const kj_cheats_list *list, const char *name) {
 }
 
 static void add_scripts(kj_cheats_list *list) {
-    DIR *folder = opendir(s_source.folder);
-    if (folder == NULL) {
-        return;
-    }
-    const struct dirent *entry;
-    while ((entry = readdir(folder)) != NULL) {
-        char name[KJ_CHEAT_NAME_MAX + 1];
-        const char *dot = strrchr(entry->d_name, '.');
-        if (dot != NULL && kj_keyvalue_equals(dot, strlen(dot), ".lua") &&
-            read_name(entry->d_name, (size_t)(dot - entry->d_name), name) && !in_list(list, name)) {
-            set_in_list(list, name, false);
+    list_script_files(s_source.folder);
+    for (int i = 0; i < s_files.count; ++i) {
+        if (!in_list(list, s_files.names[i])) {
+            set_in_list(list, s_files.names[i], false);
         }
     }
-    closedir(folder);
 }
 
 bool kj_cheats_list_all(kj_cheats_list *list) {
@@ -389,8 +441,8 @@ static char *compact_list(const char *text, size_t length, size_t *out_length) {
     kj_keyvalue_init(&reader, text, length);
     while (kj_keyvalue_next(&reader, &key, &key_n, &value, &value_n)) {
         size_t i = 0;
-        while (i < count && (entries[i].key_n != key_n ||
-                             memcmp(entries[i].key, key, key_n) != 0)) {
+        while (i < count &&
+               (entries[i].key_n != key_n || memcmp(entries[i].key, key, key_n) != 0)) {
             ++i;
         }
         if (i == count) {
@@ -465,12 +517,10 @@ static bool write_changes(const kj_cheats_list *changes) {
 }
 
 int kj_cheats_settings(const char *name, kj_setting out[KJ_SETTINGS_MAX]) {
-    char path[256];
     size_t length = 0, source_length = 0;
     int count = 0;
 
-    snprintf(path, sizeof(path), "%s/%s.lua", s_source.folder, name);
-    char *source = read_file(path, SCRIPT_MAX_FILE, &source_length);
+    char *source = read_script(s_source.folder, name, &source_length);
     char *list = source != NULL ? read_list(&length) : NULL;
     if (list != NULL) {
         count = kj_settings_read(name, source, source_length, list, length, out);
@@ -495,15 +545,41 @@ bool kj_cheats_write_settings(const char *name, const kj_setting *settings, int 
     if (!ok) {
         kj_log("[cheats] the settings can't be written to cheats.txt");
     }
+    s_settings_waiting = s_settings_waiting || ok;
     return ok;
 }
 
 static uint8_t s_kept[KJ_STATE_BYTES];
 
+/* Whether every change is to a built-in switch that no script replaces or
+ * depends on. The scripts then run on as they are: starting them all again
+ * reads each from the card, seconds in which the game stands still. */
+static bool only_switches(const kj_cheats_list *changes) {
+    if (s_settings_waiting || changes->count == 0) {
+        return false;
+    }
+    for (int i = 0; i < changes->count; ++i) {
+        const int index = kj_cheats_find_switch(changes->cheats[i].name);
+        if (index < 0 || may_have_script(changes->cheats[i].name) ||
+            kj_scripts_touched_switch(index)) {
+            return false;
+        }
+    }
+    return true;
+}
+
 bool kj_cheats_change(const kj_cheats_list *changes) {
     if (changes->count > 0 && !write_changes(changes)) {
         kj_log("[cheats] the changes can't be written to cheats.txt");
         return false;
+    }
+    if (only_switches(changes)) {
+        for (int i = 0; i < changes->count; ++i) {
+            const bool on = changes->cheats[i].on;
+            kj_cheats_set_switch(kj_cheats_find_switch(changes->cheats[i].name), on);
+            kj_log("[cheats] %s is %s", changes->cheats[i].name, on ? "on" : "off");
+        }
+        return true;
     }
     const size_t length = kj_scripts_keep(s_kept, sizeof(s_kept));
     kj_cheats_load(s_source.folder, s_source.game, s_source.seed);
