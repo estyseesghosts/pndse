@@ -490,6 +490,13 @@ static void auto_backup_retry(const char *dir) {
     free(image);
 }
 
+static unsigned opens;
+FILE *__real_fopen(const char *, const char *);
+FILE *__wrap_fopen(const char *path, const char *mode) {
+    ++opens;
+    return __real_fopen(path, mode);
+}
+
 static void home_gate(const char *dir) {
     char *path = join(dir, "home.sav");
     unsigned char *image = malloc(SAVE_BYTES);
@@ -498,6 +505,11 @@ static void home_gate(const char *dir) {
     write_file(path, image, SAVE_BYTES);
     assert(NitroPort_SetSavePath(path) == TRUE);
     assert(identify() == CARD_RESULT_SUCCESS);
+    opens = 0;
+    for (u32 i = 0; i < 1120; ++i) {
+        assert(read_byte(i * 256) == CARD_RESULT_SUCCESS);
+    }
+    assert(opens == 0);
     s_home_disabled = s_home_enabled = 0;
     assert(erase_at(0) == CARD_RESULT_SUCCESS);
     assert(s_home_disabled > 0 && s_home_enabled == s_home_disabled);
@@ -507,9 +519,32 @@ static void home_gate(const char *dir) {
     free(image);
 }
 
+extern BOOL PortCard_ImageValid(const unsigned char *image);
+
+static void platinum(void) {
+    unsigned char *image = malloc(SAVE_BYTES);
+    assert(image != NULL);
+    make_valid_image(image, 1);
+    assert(!PortCard_ImageValid(image));
+    memset(image, 0xff, SAVE_BYTES);
+    unsigned char *base = image + SECTOR_BYTES;
+    unsigned char *footer = base + 0xcf18u;
+    put_le32(footer + 8, 0xcf2cu);
+    put_le32(footer + 12, MAGIC);
+    footer[16] = 0;
+    put_le16(footer + 18, crc16(base, 0xcf18u));
+    assert(PortCard_ImageValid(image));
+    base[0] ^= 1;
+    assert(!PortCard_ImageValid(image));
+    free(image);
+    puts("PASS Platinum backup sector, wrong game and bad CRC");
+}
+
 int main(int argc, char **argv) {
     assert(argc == 3);
-    if (strcmp(argv[2], "torn_write") == 0) {
+    if (strcmp(argv[2], "platinum") == 0) {
+        platinum();
+    } else if (strcmp(argv[2], "torn_write") == 0) {
         torn_write(argv[1]);
     } else if (strcmp(argv[2], "killed_flush") == 0) {
         killed_flush(argv[1]);
@@ -601,11 +636,15 @@ MUTANTS = {
 }
 
 
-def build(tmp, sources, name):
+def build(tmp, sources, name, *, wrap_open=False):
     includes = [tmp, ROOT / "src/compat/nitro/src"]
     exe = tmp / name
     args = ["gcc", "-std=gnu11", "-O1", "-g", "-Wall", "-Wextra", "-Werror",
             "-DPORT_CARD_TEST", "-pthread"]
+    if wrap_open:
+        args.append("-Wl,--wrap=fopen")
+    if name == "platinum.exe":
+        args.append("-DKJ_SAVE_PLATINUM")
     for include in includes:
         args += ["-I", include.as_posix()]
     args += ["-idirafter", (ROOT / "src/compat/nitro/include").as_posix()]
@@ -651,7 +690,10 @@ def main():
         backup = ROOT / "src/compat/nitro/src/port_save_backup.c"
         importer = ROOT / "src/compat/nitro/src/port_save_import.c"
 
-        exe = build(tmp, [card, importer, backup, tmp / "test.c"], "p2_driver.exe")
+        sources = [card, importer, backup, tmp / "test.c"]
+        plat = build(tmp, sources, "platinum.exe", wrap_open=True)
+        subprocess.run([plat, tmp, "platinum"], check=True)
+        exe = build(tmp, sources, "p2_driver.exe", wrap_open=True)
         with tempfile.TemporaryDirectory(prefix="pndse-p2-data-") as data:
             data = Path(data)
             for scenario in SCENARIOS:
@@ -672,7 +714,7 @@ def main():
             sources = ([mutated, importer, backup] if which == "card"
                        else [card, importer, mutated])
             mutant_exe = build(tmp, [*sources, tmp / "test.c"],
-                               f"p2_mutant_{scenario}.exe")
+                               f"p2_mutant_{scenario}.exe", wrap_open=True)
             with tempfile.TemporaryDirectory(prefix="pndse-p2-mut-") as data:
                 result = run_scenario(mutant_exe, scenario, Path(data))
                 if result.returncode == 0:

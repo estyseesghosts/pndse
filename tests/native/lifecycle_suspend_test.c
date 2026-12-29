@@ -214,45 +214,16 @@ void consoleInit(int screen, void *ctx) {
 void romfsExit(void) {
 }
 
-static ThreadFunc s_gsp_cb;
-static void *s_gsp_cb_arg;
 static bool g_signal_vblank;
-static int g_wait_timeout_calls;
-static int g_unbounded_wait_calls;
+static int g_sleeps;
 
-void gspSetEventCallback(GSPGPU_Event id, ThreadFunc cb, void *data, bool oneShot) {
-    if (id == GSPGPU_EVENT_VBlank0) {
-        s_gsp_cb = cb;
-        s_gsp_cb_arg = data;
+void svcSleepThread(s64 ns) {
+    CHECK(ns > 0, "unbounded or busy pacing sleep");
+    g_now_ns += ns;
+    if (g_signal_vblank) {
+        ++g_frame_counter;
     }
-    (void)oneShot;
-}
-
-void gspWaitForVBlank(void) {
-    ++g_unbounded_wait_calls;
-    if (g_unbounded_wait_calls > 4) {
-        printf("FAIL pacing loop called unbounded gspWaitForVBlank repeatedly\n");
-        exit(1);
-    }
-}
-
-void LightEvent_Init(LightEvent *event, ResetType reset_type) {
-    (void)reset_type;
-    memset(event, 0, sizeof(*event));
-}
-
-void LightEvent_Signal(LightEvent *event) {
-    (void)event;
-}
-
-int LightEvent_WaitTimeout(LightEvent *event, int64_t timeout_ns) {
-    (void)event;
-    (void)timeout_ns;
-    ++g_wait_timeout_calls;
-    if (s_gsp_cb != NULL) {
-        s_gsp_cb(s_gsp_cb_arg);
-    }
-    return g_signal_vblank ? 0 : -1;
+    ++g_sleeps;
 }
 
 /* --------------------------------------------------------- event loggers */
@@ -606,7 +577,6 @@ void kj_g3_diag_log(const kj_g3_diag *snap) {
 
 static void tick(void) {
     ++g_frame_counter;
-    CHECK(kj_ctr_vblank(), "kj_ctr_vblank returned false on a normal tick");
     NitroPort_OnFrame();
 }
 
@@ -712,15 +682,18 @@ void kj_game_main(const kj_game_settings *settings) {
     CHECK(NitroPort_Cycles() == sleep_cycles, "timer clock jumped across lid sleep");
     expect_lifecycle("sleep", 2, 2, 2, 2, 3, 2, 3, 2);
 
-    /* Bounded GSP wait: freeze the frame counter below s_emulated and make
-     * every LightEvent wait time out. kj_ctr_vblank must return promptly. */
+    /* The renderer advances the counter independently of any app callback. */
     queue_hooks(0, 0);
+    g_signal_vblank = true;
+    g_sleeps = 0;
+    CHECK(kj_ctr_vblank(), "normal wait failed");
+    CHECK(g_sleeps == 1, "did not wake on the next physical frame");
+
     g_signal_vblank = false;
-    const int waits_before = g_wait_timeout_calls;
-    g_frame_counter = 0;
-    CHECK(kj_ctr_vblank(), "bounded GSP wait did not let the tick proceed");
-    CHECK(g_wait_timeout_calls > waits_before, "bounded GSP wait did not wait");
-    CHECK(g_unbounded_wait_calls == 0, "pacing loop called unbounded gspWaitForVBlank");
+    const u64 start = g_now_ns;
+    CHECK(kj_ctr_vblank(), "stalled display blocked the tick");
+    CHECK(g_now_ns - start >= 50000000 && g_now_ns - start < 51000000,
+          "display stall did not respect a single 50 ms deadline");
 
     /* ONEXIT must only set a flag: no SD or other I/O in the hook. */
     s_events_count = 0;

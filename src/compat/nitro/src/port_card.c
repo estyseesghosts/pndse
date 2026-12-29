@@ -44,8 +44,18 @@ extern BOOL PortSaveBackup_Recover(unsigned char *image);
  * count, size, magic 0x20060623, slot and CRC-16 CCITT (non-reflected).
  * Two 256 KiB sectors, each 0xf618 bytes of data plus a 16-byte footer. */
 #define SAVE_CHUNK_MAGIC 0x20060623u
+#ifdef KJ_SAVE_PLATINUM
+/* Platinum SaveBlockFooter_Validate (savedata.c). NORMAL has two
+ * counters, a one-byte block ID and one padding byte. The last 16
+ * bytes share the HGSS field offsets, but neither counter enters CRC. */
+#define SAVE_CHUNK_PAYLOAD_BYTES 0xcf18u
+#define SAVE_CHUNK_SIZE_FIELD 0xcf2cu
+#define SAVE_SLOT_OK(footer) ((footer)[12] == 0u)
+#else
 #define SAVE_CHUNK_PAYLOAD_BYTES 0xf618u
 #define SAVE_CHUNK_SIZE_FIELD 0xf628u
+#define SAVE_SLOT_OK(footer) (read_le16((footer) + 12) == 0u)
+#endif
 #define SAVE_SECTOR_BYTES (256u * 1024u)
 
 /* Generation container: explicit little-endian fields, no struct punning. */
@@ -168,16 +178,16 @@ static uint32_t crc32_ieee(const unsigned char *data, size_t size) {
 }
 
 static BOOL chunk_footer_ok(const unsigned char *sector) {
-    const unsigned char *footer = sector + SAVE_CHUNK_PAYLOAD_BYTES;
+    const unsigned char *footer = sector + SAVE_CHUNK_SIZE_FIELD - 16u;
 
     return read_le32(footer + 4) == SAVE_CHUNK_SIZE_FIELD &&
            read_le32(footer + 8) == SAVE_CHUNK_MAGIC &&
-           read_le16(footer + 12) == 0u &&
+           SAVE_SLOT_OK(footer) &&
            crc16_ccitt(sector, SAVE_CHUNK_PAYLOAD_BYTES) == read_le16(footer + 14);
 }
 
 /* Game identity and checksum check: blank chip, or at least one of the two
- * sectors has HGSS's magic, size and CRC-16. A wrong-game .sav or a torn
+ * sectors has the selected game's magic, size and CRC-16. A wrong-game .sav or a torn
  * image fails this and is never accepted by the card commands. */
 BOOL PortCard_ImageValid(const unsigned char *image) {
     if (image == NULL) {
@@ -424,6 +434,15 @@ static BOOL create_blank_save(void) {
 }
 
 static BOOL open_save(void) {
+    /* A CARD stream calls this twice per 256-byte page. Even a missing
+     * generation costs an SD lookup, so only probe on a cold open. */
+    if (sLoaded) {
+        return TRUE;
+    }
+    if (!sSavePath) {
+        return FALSE;
+    }
+
     uint32_t g0 = 0, g1 = 0, c0 = 0, c1 = 0;
     const BOOL v0 = read_gen_header(0, &g0, &c0);
     const BOOL v1 = read_gen_header(1, &g1, &c1);
@@ -433,12 +452,6 @@ static BOOL open_save(void) {
     const BOOL have_second = second == 0 ? v0 : v1;
     struct stat info;
 
-    if (sLoaded) {
-        return TRUE;
-    }
-    if (!sSavePath) {
-        return FALSE;
-    }
     sIdentityBad = FALSE;
     sActiveSlot = -1;
     sGeneration = 0;

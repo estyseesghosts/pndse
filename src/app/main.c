@@ -99,22 +99,9 @@ static void handle_apt_events(void) {
     }
 }
 
-/* gspWaitForVBlank() waits forever if a GSP V-blank event is missed. The
- * VBlank0 callback runs on libctru's existing GSP event thread (no new thread)
- * and signals a LightEvent we can wait on with a deadline. */
-#define GSP_VBLANK_TIMEOUT_NS 50000000LL /* ~3 display refreshes */
-#define GSP_VBLANK_MAX_WAITS 3u
-static LightEvent s_vblank_event;
+/* Citro3D owns both GSP VBlank callbacks. Sleep between counter reads
+ * so the event thread can run, with one 50 ms deadline per DS tick. */
 static u32 s_gsp_timeouts;
-
-static void vblank_callback(void *arg) {
-    (void)arg;
-    LightEvent_Signal(&s_vblank_event);
-}
-
-static bool wait_one_vblank_bounded(void) {
-    return LightEvent_WaitTimeout(&s_vblank_event, GSP_VBLANK_TIMEOUT_NS) == 0;
-}
 
 static bool s_closing;
 static u32 s_vblank_count;
@@ -161,7 +148,7 @@ static void fatal_screen(const char *title, const char *detail) {
         }
         gfxFlushBuffers();
         gfxSwapBuffers();
-        (void)wait_one_vblank_bounded();
+        svcSleepThread(17000000LL);
     }
     gfxExit();
     exit(1);
@@ -176,7 +163,7 @@ static void console_notice(const char *text) {
     printf("\x1b[1;1H%s\n\n%s\n", kj_port.name, text);
     gfxFlushBuffers();
     gfxSwapBuffers();
-    (void)wait_one_vblank_bounded();
+    svcSleepThread(17000000LL);
     gfxSetScreenFormat(GFX_BOTTOM, GSP_BGR8_OES);
     gfxSetDoubleBuffering(GFX_BOTTOM, true);
 }
@@ -235,15 +222,14 @@ bool kj_ctr_vblank(void) {
         real = real_vblanks();
     }
     if (real <= s_emulated) {
-        unsigned waits = 0;
-        while (real_vblanks() <= s_emulated && waits < GSP_VBLANK_MAX_WAITS) {
-            if (!wait_one_vblank_bounded()) {
+        const u64 start = svcGetSystemTick();
+        while (real_vblanks() <= s_emulated) {
+            if (svcGetSystemTick() - start >= SYSCLOCK_ARM11 / 20u) {
                 ++s_gsp_timeouts;
+                break;
             }
-            ++waits;
+            svcSleepThread(500000LL);
         }
-        /* On timeout, stop waiting: the tick proceeds and the resync
-         * threshold catches the schedule up if the display really stalled. */
     } else {
 #ifndef HGSS_PROFILE_OFF
         ++s_late_vblanks;
@@ -377,8 +363,6 @@ int main(int argc, char **argv) {
     }
     gfxInitDefault();
     gfxSet3D(false);
-    LightEvent_Init(&s_vblank_event, RESET_ONESHOT);
-    gspSetEventCallback(GSPGPU_EVENT_VBlank0, vblank_callback, NULL, false);
     loading_screen();
 
     const char *pack_error = kj_ds_open_pack(paths->pack_file, paths->manifest_file);

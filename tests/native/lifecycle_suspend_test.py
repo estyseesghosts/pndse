@@ -99,6 +99,8 @@ void gfxSetDoubleBuffering(int screen, bool dbl);
 void consoleInit(int screen, void *ctx);
 void romfsExit(void);
 Result svcGetSystemInfo(s64 *out, int type, int param);
+#define SYSCLOCK_ARM11 268111856u
+void svcSleepThread(s64 ns);
 u64 svcGetSystemTick(void);
 void gspSetEventCallback(GSPGPU_Event id, ThreadFunc cb, void *data, bool oneShot);
 void gspWaitForVBlank(void);
@@ -170,6 +172,8 @@ def source_checks(files):
         failures.append("main.c must have exactly one aptHook registration")
     if re.search(r"\bgspWaitForVBlank\s*\(", main_src):
         failures.append("main.c still has an unbounded gspWaitForVBlank call")
+    if "gspSetEventCallback(" in main_src:
+        failures.append("Citro3D owns both VBlank callbacks")
     if "aptSetHomeAllowed(true)" not in main_src:
         failures.append("main.c does not call aptSetHomeAllowed(true) at boot")
     hook = re.search(r"static void apt_lifecycle_hook\([^)]*\)\s*\{(.*?)\n\}", main_src, re.S)

@@ -64,7 +64,7 @@ void gfxFlushBuffers(void) { ++s_flush; }
 void gfxSwapBuffers(void) { ++s_swap; }
 void gfxSetScreenFormat(int screen, int fmt) { (void)screen; ++s_format; s_fmt = fmt; }
 void gfxSetDoubleBuffering(int screen, bool dbl) { (void)screen; ++s_dblbuf; s_double = dbl; }
-bool wait_one_vblank_bounded(void) { ++s_vblank; return true; }
+void svcSleepThread(long long ns) { if (ns >= 16666667) ++s_vblank; }
 
 __BODIES__
 
