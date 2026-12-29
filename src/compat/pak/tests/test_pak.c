@@ -314,6 +314,87 @@ static int test_cache_eviction(void) {
     return 0;
 }
 
+/* A miss's run reads up to two absent blocks past the wanted ones and
+ * counts them in pak_readahead_bytes: the blocks ride along only while the
+ * whole read still fits the reading buffer, a kept block ends the run, and
+ * the file's last block is never passed. */
+static int test_readahead(void) {
+    enum { SIZE = 600 * 8192 + 123 };
+    const uint32_t total = (uint32_t)((80 + SIZE + 3) & ~(uint32_t)3);
+    unsigned char *data = (unsigned char *)calloc(1, total);
+    unsigned char got[300], *big = (unsigned char *)malloc(300 * 1024);
+    Pak *pak = NULL;
+    uint32_t size = 0, requests;
+    uint64_t before;
+    size_t i;
+    CHECK(data != NULL && big != NULL);
+    memcpy(data, "PLATPAK\0", 8);
+    u32(data + 8, 1);
+    memcpy(data + 12, build, strlen(build));
+    sha(data + 44, rev1);
+    u32(data + 64, 1);
+    u32(data + 68, 9);
+    u32(data + 72, 80);
+    u32(data + 76, SIZE);
+    for (i = 0; i < SIZE; ++i) {
+        data[80 + i] = (unsigned char)(i * 13 + (i >> 11) + (i >> 19));
+    }
+    CHECK(write_file(data, total));
+    CHECK(pak_readahead_bytes(NULL) == 0);
+
+    /* A cold read keeps the two blocks after its own; reading inside those
+     * costs no request and adds no read-ahead. */
+    CHECK(pak_open(path, build, &pak) == PAK_OK);
+    CHECK(pak_find(pak, 9, &size) == PAK_OK && size == SIZE);
+    CHECK(pak_read(pak, 9, 0, got, 300) == PAK_OK);
+    CHECK(memcmp(got, data + 80, 300) == 0);
+    CHECK(pak_readahead_bytes(pak) == 2u * 8192u);
+    requests = pak_requests(pak);
+    CHECK(pak_read(pak, 9, 8192 - 80 + 40, got, 200) == PAK_OK);
+    CHECK(memcmp(got, data + 80 + 8192 - 80 + 40, 200) == 0);
+    CHECK(pak_requests(pak) == requests);
+    CHECK(pak_readahead_bytes(pak) == 2u * 8192u);
+    pak_close(pak);
+
+    /* A kept block ends the run: a miss whose read-ahead would meet one
+     * fetches only the absent blocks before it, and the next read finds
+     * the block that rode along already here. */
+    CHECK(pak_open(path, build, &pak) == PAK_OK);
+    CHECK(pak_read(pak, 9, 0, got, 100) == PAK_OK);                 /* 0,1,2 */
+    CHECK(pak_read(pak, 9, 5 * 8192 - 80 + 10, got, 100) == PAK_OK); /* 5,6,7 */
+    CHECK(pak_readahead_bytes(pak) == 4u * 8192u);
+    before = pak_readahead_bytes(pak);
+    requests = pak_requests(pak);
+    CHECK(pak_read(pak, 9, 3 * 8192 - 80 + 10, got, 100) == PAK_OK); /* 3, then 4 */
+    CHECK(memcmp(got, data + 3 * 8192 + 10, 100) == 0);
+    CHECK(pak_readahead_bytes(pak) == before + 8192u);
+    CHECK(pak_read(pak, 9, 4 * 8192 - 80 + 10, got, 100) == PAK_OK); /* kept */
+    CHECK(memcmp(got, data + 4 * 8192 + 10, 100) == 0);
+    CHECK(pak_requests(pak) == requests + 1u); /* only the block-3 miss */
+    pak_close(pak);
+
+    /* The file's last block is never passed: a miss on the second-to-last
+     * brings only what remains of the tail, and the tail reads from it. */
+    CHECK(pak_open(path, build, &pak) == PAK_OK);
+    CHECK(pak_read(pak, 9, 599 * 8192 - 80 + 10, got, 100) == PAK_OK);
+    CHECK(memcmp(got, data + 599 * 8192 + 10, 100) == 0);
+    CHECK(pak_readahead_bytes(pak) == total - 600u * 8192u);
+    CHECK(pak_read(pak, 9, SIZE - 100, got, 100) == PAK_OK);
+    CHECK(memcmp(got, data + 80 + SIZE - 100, 100) == 0);
+    CHECK(pak_readahead_bytes(pak) == total - 600u * 8192u);
+    pak_close(pak);
+
+    /* A read too big for the reading buffer fetches nothing past itself. */
+    CHECK(pak_open(path, build, &pak) == PAK_OK);
+    CHECK(pak_read(pak, 9, 0, big, 300 * 1024) == PAK_OK);
+    CHECK(memcmp(big, data + 80, 300 * 1024) == 0);
+    CHECK(pak_readahead_bytes(pak) == 0);
+    pak_close(pak);
+    free(big);
+    free(data);
+    return 0;
+}
+
 int main(int argc, char **argv) {
     if (argc != 3 || snprintf(path, sizeof(path), "%s/test-c.pak", argv[1]) >= (int)sizeof(path)) {
         fprintf(stderr, "Usage: test_pak <work-dir> <python-generated-pak>\n");
@@ -323,6 +404,7 @@ int main(int argc, char **argv) {
     CHECK(test_python_writer(argv[2]) == 0);
     CHECK(test_cache() == 0);
     CHECK(test_cache_eviction() == 0);
+    CHECK(test_readahead() == 0);
     remove(path);
     pak_close(NULL);
     puts("pak: synthetic C cases and Python-writer cross-check passed");

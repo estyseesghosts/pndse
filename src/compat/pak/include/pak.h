@@ -47,6 +47,10 @@ PakResult pak_read(Pak *pak, uint32_t file_id, uint32_t offset, void *buf, size_
  * the kept blocks makes none. 0 for NULL. */
 uint32_t pak_requests(const Pak *pak);
 
+/* Bytes fetched past what any read asked for: whole absent blocks kept from a
+ * miss's run, up to two further than the read needed. 0 for NULL. */
+uint64_t pak_readahead_bytes(const Pak *pak);
+
 /* Accepts NULL. */
 void pak_close(Pak *pak);
 

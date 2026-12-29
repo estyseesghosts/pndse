@@ -37,6 +37,12 @@ typedef char pak_entry_is_packed[sizeof(struct PakEntry) == PAK_ENTRY_BYTES ? 1 
 /* The most read at once through a buffer of its own (a bigger read goes
  * straight to the caller's memory, its edge blocks not kept). */
 #define PAK_SCRATCH_MAX (256u * 1024u)
+/* Absent blocks read past the wanted ones at the end of a miss's run, while
+ * the whole read still fits the buffer: the pack is walked mostly in order,
+ * so the next miss is usually the next block, and keeping it now saves the
+ * card its own round trip. Two, so a miss never fetches more than 16 KiB
+ * nobody asked for (perf41: every [fsstat] window had readahead_bytes 0). */
+#define PAK_READAHEAD_BLOCKS 2u
 struct PakBlock {
     uint32_t number; /* (which block of the file: its offset / PAK_BLOCK_BYTES) */
     uint32_t length; /* 0: empty */
@@ -57,6 +63,7 @@ struct Pak {
     unsigned char *scratch; /* (for reading several blocks at once) */
     size_t scratch_size;
     uint32_t requests; /* reads of the file by pak_read */
+    uint64_t readahead; /* bytes fetched past what any read asked for */
 };
 
 static uint32_t read_u32(const unsigned char *bytes) {
@@ -399,7 +406,7 @@ static PakResult read_cached(Pak *pak, uint64_t absolute, unsigned char *out, si
     while (n <= last) {
         const struct PakBlock *b = cached_block(pak, n);
         uint64_t start = (uint64_t)n * PAK_BLOCK_BYTES, from, to, run_end;
-        uint32_t m;
+        uint32_t m, wanted_last, ahead;
         unsigned char *buf;
 
         if (b != NULL) {
@@ -416,6 +423,20 @@ static PakResult read_cached(Pak *pak, uint64_t absolute, unsigned char *out, si
          * kept whole (the first and last too, though the read wants only
          * part of them: the next read of the same piece finds them all). */
         for (m = n; m < last && pak->slot_of[m + 1u] == 0; ++m) {
+        }
+        /* Blocks past the wanted run ride along in the same request, up to
+         * PAK_READAHEAD_BLOCKS of them, absent and while the buffer still
+         * holds the whole read (a full block is budgeted for the run's
+         * short last one, so a borderline run may lose its tail: cheaper
+         * than losing the one-request read). The first block already here
+         * ends the run, and so does the file's last block; a read too big
+         * for the buffer (below) fetches nothing past what it wanted. */
+        wanted_last = m;
+        for (ahead = 0; ahead < PAK_READAHEAD_BLOCKS && m + 1u < pak->nblocks &&
+                       pak->slot_of[m + 1u] == 0 &&
+                       (uint64_t)(m + 2u - n) * PAK_BLOCK_BYTES <= PAK_SCRATCH_MAX;
+             ++ahead) {
+            ++m;
         }
         run_end = (uint64_t)m * PAK_BLOCK_BYTES + block_length(pak, m);
         from = absolute > start ? absolute : start;
@@ -443,6 +464,9 @@ static PakResult read_cached(Pak *pak, uint64_t absolute, unsigned char *out, si
                 (void)keep_block(pak, k, buf + (size_t)(k - n) * PAK_BLOCK_BYTES);
             }
             memcpy(out + (from - absolute), buf + (from - start), (size_t)(to - from));
+            for (k = wanted_last + 1u; k <= m; ++k) {
+                pak->readahead += block_length(pak, k);
+            }
         }
         n = m + 1u;
     }
@@ -471,6 +495,10 @@ PakResult pak_read(Pak *pak, uint32_t file_id, uint32_t offset, void *buf, size_
 
 uint32_t pak_requests(const Pak *pak) {
     return pak != NULL ? pak->requests : 0;
+}
+
+uint64_t pak_readahead_bytes(const Pak *pak) {
+    return pak != NULL ? pak->readahead : 0u;
 }
 
 void pak_close(Pak *pak) {

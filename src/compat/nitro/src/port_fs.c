@@ -400,16 +400,18 @@ static uint64_t sStatBytes, sStatNanos;
  * card, so [fsstat] and [stall] say what the card cost. */
 static PakResult read_pack(uint32_t id, uint32_t offset, void *dest, uint32_t size) {
     const uint32_t requests = pak_requests(sPak);
+    const uint64_t readahead = pak_readahead_bytes(sPak);
     const uint64_t start = NitroPortPlatform_Nanoseconds();
     const PakResult result = pak_read(sPak, id, offset, dest, size);
     const uint64_t nanos = NitroPortPlatform_Nanoseconds() - start;
     const bool missed = pak_requests(sPak) != requests;
+    const uint64_t readahead_bytes = pak_readahead_bytes(sPak) - readahead;
 
     sStatNanos += nanos;
     ++sStatReads;
     sStatBytes += size;
     if (NitroPort_FsRecordRead != NULL) {
-        NitroPort_FsRecordRead(size, missed ? nanos : 0u, missed, 0u);
+        NitroPort_FsRecordRead(size, missed ? nanos : 0u, missed, readahead_bytes);
     }
     if (missed && NitroPort_SetHostRead != NULL) {
         NitroPort_SetHostRead(true);
