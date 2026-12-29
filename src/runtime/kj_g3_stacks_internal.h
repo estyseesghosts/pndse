@@ -75,21 +75,54 @@ static uint32_t s_slot_clip_epoch[POSVEC_STACK]; /* 0: no cached clip */
 static uint32_t s_matrix_epoch = 1;
 static int s_pos_slot = NO_SLOT;
 
+/*
+ * Models with a position scale send MTX_SCALE after each of those restores,
+ * always by the same factors, so the matrix drawn with is never the slot's
+ * own and the ids above never apply. Black's title screen restores 30 bones
+ * about 690 times a frame this way. Each slot therefore also remembers the
+ * id and the culling planes of its matrix scaled by the last factors used.
+ *
+ * Both hold for one epoch, as above. Writing the slot or scaling it by other
+ * factors forgets them. s_scaled_slot is the slot whose scaled matrix s_pos
+ * is, or NO_SLOT once s_pos may differ from it.
+ */
+typedef struct scaled_slot {
+    uint32_t scale[3];
+    uint32_t matrix_id;
+    uint32_t matrix_epoch; /* 0: no id */
+    uint32_t planes_epoch; /* 0: no planes */
+    uint32_t planes_view_gen;
+    kj_g3_plane planes[4];
+} scaled_slot;
+
+static scaled_slot s_scaled[POSVEC_STACK];
+static int s_scaled_slot = NO_SLOT;
+
+static void forget_scaled_slot(unsigned i) {
+    s_scaled[i].matrix_epoch = 0;
+    s_scaled[i].planes_epoch = 0;
+}
+
 static void matrix_ids_changed(void) {
     if (++s_matrix_epoch == 0) {
         memset(s_slot_matrix_epoch, 0, sizeof(s_slot_matrix_epoch));
         memset(s_slot_clip_epoch, 0, sizeof(s_slot_clip_epoch));
+        for (unsigned i = 0; i < POSVEC_STACK; ++i) {
+            forget_scaled_slot(i);
+        }
         s_matrix_epoch = 1;
     }
 }
 
 /* Every change of the position or projection matrix ends here. The matrix
  * commands reach the projection in mode 0 only; other writers of it call
- * matrix_ids_changed() themselves. */
-static void clip_changed(void) {
+ * matrix_ids_changed() themselves. Kept out of line: the ports' hot_order.ld
+ * places it beside its callers. */
+static __attribute__((noinline)) void clip_changed(void) {
     s_clip_dirty = true;
     ++s_clip_version;
     s_pos_slot = NO_SLOT;
+    s_scaled_slot = NO_SLOT;
     if (s_mtx_mode == 0) {
 #ifndef HGSS_PROFILE_OFF
         ++s_work.epoch_bump_mode0;
@@ -108,6 +141,10 @@ static void store_slot(unsigned i) {
     s_pos_stack[i] = s_pos;
     s_vec_stack[i] = s_vec;
     s_slot_matrix_epoch[i] = 0;
+    forget_scaled_slot(i);
+    if (s_scaled_slot == (int)i) {
+        s_scaled_slot = NO_SLOT; /* s_pos is now the slot's own matrix */
+    }
     if (s_clip_dirty) {
 #ifndef HGSS_PROFILE_OFF
         ++s_work.clip_memo_store_drop;
@@ -122,6 +159,7 @@ static void store_slot(unsigned i) {
 }
 
 static void use_slot_matrix_id(unsigned i);
+static void use_scaled_slot(unsigned i, const uint32_t *scale);
 
 static void restore_slot(unsigned i) {
 #ifndef HGSS_PROFILE_OFF
@@ -295,12 +333,16 @@ static void scale_matrix(const uint32_t *p) {
     if (p[0] == KJ_G3_FX_ONE && p[1] == KJ_G3_FX_ONE && p[2] == KJ_G3_FX_ONE) {
         return;
     }
+    const int slot = s_pos_slot;
     scale_rows(s_mtx_mode == 2 ? &s_pos : selected(), p);
     if (s_mtx_mode != 3) {
 #ifndef HGSS_PROFILE_OFF
         note_clip_dirty(CLIP_REASON_MUTATE);
 #endif
         clip_changed();
+        if (s_mtx_mode != 0 && slot != NO_SLOT) {
+            use_scaled_slot((unsigned)slot, p);
+        }
     }
 }
 

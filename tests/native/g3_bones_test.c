@@ -70,6 +70,31 @@ static void translate(void) {
     translate_rows(&s_model_pos, t);
 }
 
+/* Few factors, so that a bone is scaled by the same ones again, by others,
+ * and by one, which changes nothing. */
+static void scale(void) {
+    static const uint32_t factors[4][3] = {
+        {4096, 4096, 4096}, {8192, 8192, 8192}, {8192, 8192, 8192}, {4096, 6144, 2048}};
+    const uint32_t *const s = factors[next() % 4u];
+
+    send(0x1B, s);
+    scale_rows(&s_model_pos, s);
+}
+
+/* The culling planes in use are those of the matrix in force. */
+static void check_planes(void) {
+#ifdef KJ_G3_CULL
+    kj_g3_plane used[4];
+    kj_g3_mtx clip;
+
+    cull_planes();
+    memcpy(used, s_planes_now, sizeof(used));
+    kj_g3_mtx_mul(&clip, &s_model_pos, &s_model_proj);
+    prepare_planes(&clip, kj_field_view_current());
+    assert(memcmp(used, s_planes, sizeof(used)) == 0);
+#endif
+}
+
 static void triangle(void) {
     for (unsigned i = 0; i < 3; ++i) {
         const uint32_t xyz[2] = {next() & 0x0fff0fffu, next() & 0x0fffu};
@@ -77,6 +102,12 @@ static void triangle(void) {
             const unsigned bone = next() % 4u;
             send1(0x14, bone);
             s_model_pos = s_model_stack[bone];
+            if ((next() & 1u) != 0) {
+                scale();
+            }
+            if ((next() & 1u) != 0) {
+                check_planes();
+            }
         }
         send(0x23, xyz);
         s_sent[s_sent_count++] = s_model_pos;
@@ -87,7 +118,7 @@ static void triangle(void) {
 static void step(void) {
     const unsigned slot = next() % BONES;
 
-    switch (next() % 12u) {
+    switch (next() % 14u) {
     case 0:
         load(2, &s_model_pos);
         break;
@@ -116,6 +147,26 @@ static void step(void) {
     case 6:
         send1(0x14, slot);
         s_model_pos = s_model_stack[slot];
+        break;
+    case 7:
+        scale();
+        break;
+    case 8: /* a bone's scaled matrix written over the bone, then scaled again */
+        for (unsigned i = 0; i < 2; ++i) {
+            static const uint32_t twice[3] = {8192, 8192, 8192};
+            send1(0x14, slot);
+            s_model_pos = s_model_stack[slot];
+            send(0x1B, twice);
+            scale_rows(&s_model_pos, twice);
+            if (i == 0) {
+                send1(0x13, slot);
+                s_model_stack[slot] = s_model_pos;
+            }
+            check_planes();
+            send1(0x40, 0);
+            triangle();
+            send(0x41, NULL);
+        }
         break;
     default:
         send1(0x40, 0);

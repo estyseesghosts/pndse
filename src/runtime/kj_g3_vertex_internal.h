@@ -225,6 +225,9 @@ static bool current_gmtx(uint32_t *out) {
 #endif
             s_slot_matrix_id[s_pos_slot] = s_cur_gmtx;
             s_slot_matrix_epoch[s_pos_slot] = s_matrix_epoch;
+        } else if (s_scaled_slot != NO_SLOT) {
+            s_scaled[s_scaled_slot].matrix_id = s_cur_gmtx;
+            s_scaled[s_scaled_slot].matrix_epoch = s_matrix_epoch;
         }
     }
     *out = s_cur_gmtx;
@@ -244,6 +247,29 @@ static void use_slot_matrix_id(unsigned i) {
 #ifndef HGSS_PROFILE_OFF
     else {
         ++s_work.id_miss;
+    }
+#endif
+}
+
+/* s_pos was just restored from slot `i` and then scaled by `scale`. */
+static void use_scaled_slot(unsigned i, const uint32_t *scale) {
+    scaled_slot *const s = &s_scaled[i];
+
+    s_scaled_slot = (int)i;
+    if (s->scale[0] != scale[0] || s->scale[1] != scale[1] || s->scale[2] != scale[2]) {
+        memcpy(s->scale, scale, sizeof(s->scale));
+        forget_scaled_slot(i);
+    }
+    if (s->matrix_epoch == s_matrix_epoch) {
+#ifndef HGSS_PROFILE_OFF
+        ++s_work.scaled_hit;
+#endif
+        s_cur_gmtx = s->matrix_id;
+        s_cur_gmtx_version = s_clip_version;
+    }
+#ifndef HGSS_PROFILE_OFF
+    else {
+        ++s_work.scaled_miss;
     }
 #endif
 }

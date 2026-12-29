@@ -235,14 +235,12 @@ static uint32_t s_cull_tests, s_cull_blocks, s_cull_verts, s_cull_tris;
  * so the game sees nothing different. */
 static uint32_t s_plane_version, s_plane_view_gen;
 static kj_g3_plane s_planes[4];
+static const kj_g3_plane *s_planes_now = s_planes; /* or a scaled slot's */
 static kj_g3_mtx s_planes_src;
 static bool s_planes_have_src = false;
+static uint32_t s_planes_view_gen; /* the view s_planes was made for */
 
-static void cull_planes(void) {
-    const kj_field_view_desc *v = kj_field_view_current();
-    if (s_plane_version == s_clip_version && s_plane_view_gen == v->view_generation) {
-        return;
-    }
+static void prepare_planes(const kj_g3_mtx *c, const kj_field_view_desc *v) {
     /* Task 7 C: the coefficients come from the effective view, plus a
      * deliberate 1/16 guard margin. Legacy reproduces 21/16 and 17/16
      * exactly; 1x widens to 26/16 and 21/16, 2x tightens to 14/16 and 11/16
@@ -255,14 +253,6 @@ static void cull_planes(void) {
     }
     if (ky < 16) {
         ky = 16;
-    }
-    const kj_g3_mtx *c = clip_matrix();
-    /* A clip_version bump can leave the clip content unchanged; keep the
-     * prepared planes when the source matrix is identical. */
-    if (s_planes_have_src && s_plane_view_gen == v->view_generation &&
-        memcmp(c, &s_planes_src, sizeof(s_planes_src)) == 0) {
-        s_plane_version = s_clip_version;
-        return;
     }
     int64_t exact[4][4];
     for (unsigned i = 0; i < 4; ++i) {
@@ -278,8 +268,37 @@ static void cull_planes(void) {
     }
     s_planes_src = *c;
     s_planes_have_src = true;
+    s_planes_view_gen = v->view_generation;
+}
+
+static void cull_planes(void) {
+    const kj_field_view_desc *v = kj_field_view_current();
+    if (s_plane_version == s_clip_version && s_plane_view_gen == v->view_generation) {
+        return;
+    }
+    scaled_slot *const scaled = s_scaled_slot != NO_SLOT ? &s_scaled[s_scaled_slot] : NULL;
+    if (scaled != NULL && scaled->planes_epoch == s_matrix_epoch &&
+        scaled->planes_view_gen == v->view_generation) {
+        s_planes_now = scaled->planes;
+        s_plane_version = s_clip_version;
+        s_plane_view_gen = v->view_generation;
+        return;
+    }
+    const kj_g3_mtx *c = clip_matrix();
+    /* A clip_version bump can leave the clip content unchanged; keep the
+     * prepared planes when the source matrix is identical. */
+    if (!s_planes_have_src || s_planes_view_gen != v->view_generation ||
+        memcmp(c, &s_planes_src, sizeof(s_planes_src)) != 0) {
+        prepare_planes(c, v);
+    }
+    s_planes_now = s_planes;
     s_plane_version = s_clip_version;
     s_plane_view_gen = v->view_generation;
+    if (scaled != NULL) {
+        memcpy(scaled->planes, s_planes, sizeof(s_planes));
+        scaled->planes_epoch = s_matrix_epoch;
+        scaled->planes_view_gen = v->view_generation;
+    }
 }
 
 static int box_visibility(const int16_t lo[3], const int16_t hi[3]) {
@@ -292,7 +311,7 @@ static int box_visibility(const int16_t lo[3], const int16_t hi[3]) {
 #ifndef HGSS_PROFILE_OFF
     ++s_cull_tests;
 #endif
-    return kj_g3_planes_classify(s_planes, lo, hi);
+    return kj_g3_planes_classify(s_planes_now, lo, hi);
 }
 
 #if defined(KJ_G3_REPLAY_DIAG) && defined(KJ_G3_CULL)

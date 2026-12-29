@@ -341,6 +341,9 @@ def check_bones(log, build):
                       [OFF, *mode])
         counts[variant] = output(log, exe)
     assert len(set(counts.values())) == 1, ('restored matrices differ between modes', counts)
+    flags = [x for x in build.common if x != '-DKJ_G3_NO_CULL']
+    exe = program(log, build, 'g3_bones_test.exe', flags, G3, 'g3_bones_test', [OFF])
+    log.append(f"PASS restored matrices, culling: {output(log, exe)}")
     log.append(f"PASS restored matrices: {counts['cached']}")
 
 

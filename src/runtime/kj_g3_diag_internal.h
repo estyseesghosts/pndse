@@ -113,6 +113,8 @@ typedef struct kj_g3_work {
     uint32_t mul_reason_snapshot, mul_reason_none;
     uint32_t restore_unread;
     uint32_t id_hit, id_miss, id_retag;
+    /* The same for a restored matrix that MTX_SCALE changed next. */
+    uint32_t scaled_hit, scaled_miss;
 #if KJ_G3_POOL_OBSERVER
     /* Frame matrix list filings: content repeated from the previous
      * SWAP_BUFFERS window and palette-slot stability for that repeated
