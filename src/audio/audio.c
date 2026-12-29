@@ -240,9 +240,20 @@ static void flush_for_dsp(int16_t *pcm) {
 #endif
 }
 
+/* Runs on libctru's ndsp thread once per sound frame (about 4.89 ms), while
+ * a wave buffer lasts 15.6 ms. Signal only when a buffer is refillable, so the
+ * worker wakes for a fill rather than on every sound frame; a buffer marked
+ * DONE after the DSP update is seen by the next frame's callback. */
 static void ndsp_frame_callback(void *arg) {
     (void)arg;
-    LightEvent_Signal(&s_event);
+    for (unsigned i = 0; i < BUFFER_COUNT; ++i) {
+        const uint8_t status = s_wave[i].status;
+
+        if (status == NDSP_WBUF_FREE || status == NDSP_WBUF_DONE) {
+            LightEvent_Signal(&s_event);
+            return;
+        }
+    }
 }
 
 static void fill(ndspWaveBuf *wb) {

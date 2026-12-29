@@ -287,7 +287,10 @@ void LightEvent_Init(LightEvent *event, int reset_type) {
     event->signaled = false;
 }
 
+static unsigned s_signal_count;
+
 void LightEvent_Signal(LightEvent *event) {
+    ++s_signal_count;
     pthread_mutex_lock(&event->mu);
     event->signaled = true;
     pthread_cond_broadcast(&event->cv);
@@ -439,7 +442,10 @@ static void test_park_resume(void) {
     check(s_interp == NDSP_INTERP_LINEAR, "interpolation is not LINEAR");
     check(s_audio_prio == 0x19, "audio worker priority is not 0x19");
     pthread_mutex_unlock(&s_mu);
-    check(wait_frames(2048u, 3000), "initial buffers were not filled");
+    check(wait_submits(4u, 3000), "initial buffers were not queued");
+    const unsigned signals = s_signal_count;
+    fire_callback();
+    check(s_signal_count == signals, "full queue woke the mixer");
     for (unsigned i = 0u; i < 3u; ++i) {
         check(advance_one(), "no queued buffer to advance");
     }
