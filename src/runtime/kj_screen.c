@@ -6,7 +6,9 @@
  * child application runs inside its parent's Main, so the deepest run of a
  * frame is the screen on display. When that changes, the screen gets a new
  * stable ID (the port's kj_port_classify_screen) and a new layout
- * generation.
+ * generation. A frame can have several outermost runs: naming a caught
+ * Pokemon runs beside the battle. The last one before the picture counts, and
+ * only once, so such frames don't start a new layout every time.
  *
  * Display only: nothing here touches game state or the save. A reset
  * restarts the program, which clears this state.
@@ -29,6 +31,8 @@ static const char *const NAMES[KJ_SCREEN_COUNT] = KJ_SCREEN_NAMES_INIT;
 static int s_depth;
 static int s_deepest_at = -1;
 static const void *s_deepest;
+static const void *s_finished; /* the deepest of the last outermost run */
+static uint32_t s_finished_depth;
 static const void *s_shown;
 static kj_screen_state s_state;
 
@@ -48,13 +52,20 @@ void NitroPort_AppLeave(void) {
     if (s_depth > 0) {
         --s_depth;
     }
-    if (s_depth != 0 || s_deepest == s_shown) {
+    if (s_depth == 0) {
+        s_finished = s_deepest;
+        s_finished_depth = (uint32_t)(s_deepest_at < 0 ? 0 : s_deepest_at);
+    }
+}
+
+static void show_finished(void) {
+    if (s_finished == s_shown) {
         return;
     }
-    s_shown = s_deepest;
+    s_shown = s_finished;
     const uint32_t id = kj_port_classify_screen(s_shown);
     s_state.screen_id = id;
-    s_state.depth = (uint32_t)(s_deepest_at < 0 ? 0 : s_deepest_at);
+    s_state.depth = s_finished_depth;
     kj_layouts_for(id, &s_state);
     ++s_state.generation;
     NitroPort_Log("[screen] %s (depth %lu, init %p, generation %lu, layout rows A %lu B %lu)",
@@ -64,5 +75,6 @@ void NitroPort_AppLeave(void) {
 }
 
 void kj_screen_snapshot(kj_screen_state *out) {
+    show_finished();
     *out = s_state;
 }

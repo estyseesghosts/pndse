@@ -111,7 +111,9 @@ def native_cases():
                            "src/app/keyvalue.c"], ["src"])
     native("cheats_test",
            ["tests/native/cheats_test.c", "tests/native/cheats_game.c", *CHEATS_SOURCES],
-           ["src"], link_extra=["-lm"])
+           ["src"], link_extra=["-lm", "-Wl,--wrap=fopen"])
+    native("screen_test", ["tests/native/screen_test.c", "src/runtime/kj_screen.c"],
+           ["tests/native/stubs", "src", "src/runtime", "src/compat/nitro/include"])
     native("cheats_menu_test",
            ["tests/native/cheats_menu_test.c", "tests/native/cheats_game.c",
             "src/cheats/menu.c", *CHEATS_SOURCES],
