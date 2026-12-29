@@ -10,7 +10,9 @@
  * NitroPort_GxFifoWords): never add it to LOGIC either. The PUB_* stages
  * are report-only subsets of PUBLISH (hot-path Defect 8) and the VB_*
  * stages subsets of LOGIC/VBLANK_WAIT (Defect 9): never added into their
- * parents either, and [gamecpu] active sums are unchanged. New stages
+ * parents either, and [gamecpu] active sums are unchanged. PUB_SWAP is the
+ * bounded wait for the previous swap (renderer_wait_shown), kept out of
+ * PUB_PREPARE so a display wait is not read as prepare work. New stages
  * append before KJ_PERF_STAGE_COUNT only (perf_test indexes by name).
  * G2D is reported exclusive of G3D (the 3D draw is nested in the screen
  * draw). LOGIC excludes V-blank waits. */
@@ -30,6 +32,7 @@ enum kj_perf_stage {
     KJ_PERF_VB_UPDATE,
     KJ_PERF_2D_PREP,
     KJ_PERF_AFFINE,
+    KJ_PERF_PUB_SWAP,
     KJ_PERF_STAGE_COUNT
 };
 

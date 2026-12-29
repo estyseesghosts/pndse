@@ -176,7 +176,12 @@ int main(void) {
     NitroPort_FsStatsReset();
     NitroPort_FsStatsSnapshot(&fs);
     assert(fs.reads == 0u && fs.bytes == 0u);
-    assert(KJ_PERF_STAGE_COUNT == 15);
+    assert(KJ_PERF_STAGE_COUNT == 16);
+    /* The swap-wait report stage exists by name: a display wait inside the
+     * publish must not be read as prepare work. Its name is what the [perf]
+     * line prints, so a rename or removal is caught here. */
+    assert(strcmp(s_stage_names[KJ_PERF_PUB_SWAP], "pub_swap") == 0);
+    assert(strcmp(s_stage_names[KJ_PERF_PUB_PREPARE], "pub_prep") == 0);
     puts("PASS fs-stats API, stall reporting and perf stages");
     return 0;
 }

@@ -602,14 +602,21 @@ void kj_ctr_publish_frame(const kj_frame_input *in) {
 #endif
     C3D_FrameBegin(0); /* waits for the previous frame's GPU work */
 #ifndef HGSS_PROFILE_OFF
-    kj_perf_add(KJ_PERF_GPU_WAIT, kj_perf_now() - t);
-    t = kj_perf_now();
+    const uint64_t swap_start = kj_perf_now();
+
+    kj_perf_add(KJ_PERF_GPU_WAIT, swap_start - t);
 #endif
     /* Report-only publish sub-stages (hot-path Defect 8): subsets of
      * PUBLISH timed at the existing call boundaries, never added into
      * the publish total (perf.c closes PUBLISH from publish_begin). The
-     * skipped-picture return above never reaches them, and add-at-close
-     * timing leaves no open segment for present_skipped to leak. */
+     * dry-slot return above never reaches them, and add-at-close timing
+     * leaves no open segment for present_skipped to leak. PUB_PREPARE
+     * times renderer_prepare_frame alone. The bounded wait for the previous
+     * swap is its own stage (PUB_SWAP), opened on the tick that closes
+     * GPU_WAIT: it spans the previous-queue bookkeeping and that wait, so a
+     * display wait is never read as prepare work. A picture skipped because
+     * the swap stayed pending takes no window slot (present_skipped clears
+     * the frame stages); its wait is counted in [pace] held instead. */
     renderer_complete_previous_queue();
     /* Skip the picture, keep the tick (coffeepot PICA200/frame-pacing.md):
      * if the previous swap is still pending after the bounded wait, do not
@@ -625,7 +632,12 @@ void kj_ctr_publish_frame(const kj_frame_input *in) {
         kj_perf_present_skipped(f.game_frame);
         return;
     }
-    renderer_prepare_frame(&f);
+#ifndef HGSS_PROFILE_OFF
+    /* One tick read closes the swap wait and opens the prepare stage. */
+    t = kj_perf_now();
+    kj_perf_add(KJ_PERF_PUB_SWAP, t - swap_start);
+#endif
+    renderer_prepare_frame(&f); /* PUB_PREPARE covers this call alone */
 #ifndef HGSS_PROFILE_OFF
     kj_perf_add(KJ_PERF_PUB_PREPARE, kj_perf_now() - t);
     t = kj_perf_now();

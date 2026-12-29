@@ -162,7 +162,7 @@ bool kj_perf_capture_sampled(void) {
 static const char *const s_stage_names[KJ_PERF_STAGE_COUNT] = {
     "logic",   "capture",  "vbl_wait", "g2d",      "g3d",    "gpu_wait",
     "submit",  "publish",  "pub_prep", "pub_draw", "pub_rec", "vb_svc",
-    "vb_upd",  "2d_prep",  "affine",
+    "vb_upd",  "2d_prep",  "affine",   "pub_swap",
 };
 
 /* A single stage sample this long is not game work: the worst real frames
