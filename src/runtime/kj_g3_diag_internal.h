@@ -15,6 +15,15 @@
 #include <stddef.h>
 #include <stdint.h>
 
+/* Whole-list culling, on unless KJ_G3_NO_CULL. The replay part used to
+ * define it alone, which left kj_g3_diag.c -- a separate translation unit
+ * that only includes this header -- compiling its [g3cull] report line out
+ * of every build, profile or not. Defining it here gives both units the
+ * same switch (kj_g3.c reaches this header through kj_g3_internal.h). */
+#if !defined(KJ_G3_NO_CULL)
+#define KJ_G3_CULL
+#endif
+
 /* Frame matrix pool content observer. Opt in with -DKJ_G3_POOL_DIAG; off by
  * default, and HGSS_PROFILE_OFF always disables it. One derived switch keeps
  * the observer, its counters and its report line in step. */
@@ -61,7 +70,8 @@ enum {
  *                               not cumulative; not reset)
  *   flushes                     wholesale arena/cache flushes (count)
  *   sample_n                    sampled FIFO calls, random 1/64 (count)
- *   sample_*_ticks              ARM11 system ticks; copy is nested in replay
+ *   sample_*_ticks              ARM11 system ticks; copy is nested in replay,
+ *                               layout in the pre-replay state-list check
  *   profile_top/top_count       top sampled calls by total ticks (snapshot)
  *   profile_overflow/omitted    samples and ticks omitted by the bounded table
  *   layout_*                    command-plan checks/steps/rebuilds (counts)

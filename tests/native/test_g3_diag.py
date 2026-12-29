@@ -115,7 +115,7 @@ static void fill_window(unsigned seed) {
     s_coarse_decode = 400u + seed;
     s_coarse_replay = 300u + seed;
     s_coarse_copy = 200u + seed;
-    s_coarse_layout = 100u + seed; /* nested in replay */
+    s_coarse_layout = 100u + seed; /* the pre-replay state-list check */
     s_dl_profile_overflow = 3u + seed;
     s_dl_profile_omitted_ticks = 50u + seed;
     s_dl_layout_checks = 11u + seed;
@@ -259,6 +259,10 @@ int main(void) {
     assert(strstr(s_log, "flushes 2") != NULL);
     assert(strstr(s_log, "samples 7") != NULL);
     assert(strstr(s_log, "copied or drawn") != NULL);
+    /* The cull line must print from the header's own define (the replay
+     * part once defined KJ_G3_CULL alone, so this cold unit never saw it). */
+    assert(count("[g3cull]") == 1u);
+    assert(strstr(s_log, "retained blocks tested 18 culled 19") != NULL);
 #if KJ_G3_POOL_OBSERVER
     assert(count("[g3pool]") == 1u);
     assert(strstr(s_log, "files 41 content repeat 17 new 24") != NULL);
@@ -285,8 +289,10 @@ def compile_and_run(cc, tmp, name, profile, pool=False):
              "-I", str(ROOT / "src"), "-I", str(ROOT / "src/runtime")]
     if not profile:
         flags += ["-DHGSS_PROFILE_OFF"]
-    else:
-        flags += ["-DKJ_G3_CULL"]
+    # No explicit -DKJ_G3_CULL: the diag header defines it, and [g3cull] must
+    # print in a profile build without the test supplying the switch. This
+    # regresses the old layout where only the replay part defined it and
+    # kj_g3_diag.c compiled the line out.
     if pool:
         flags += ["-DKJ_G3_POOL_DIAG"]
     subprocess.run([*flags, harness.as_posix(),

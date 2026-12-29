@@ -158,6 +158,12 @@ static bool dl_append_run_block(const dl_entry *e, const dl_block *b, uint32_t r
             }
         }
     }
+#ifndef HGSS_PROFILE_OFF
+    /* Same frame-buffer copy work dl_append_block times: without this, a
+     * multi-block run reads as copy-free in [g3sample]. An append rejected
+     * below drops its sample; the clock is local, so nothing is corrupted. */
+    const u64 copy_start = s_coarse_sample ? svcGetSystemTick() : 0;
+#endif
     if (s_capture_scene || e->exit.in_begin) {
         uint32_t ii = b->first_import;
         for (uint32_t off = 0; off < nverts; ++off) {
@@ -208,12 +214,15 @@ static bool dl_append_run_block(const dl_entry *e, const dl_block *b, uint32_t r
     fb->frame.index_count += nidx;
     s_batch->index_count += nidx;
     *v_first_out = v0;
+#ifndef HGSS_PROFILE_OFF
+    if (s_coarse_sample) {
+        s_coarse_copy += svcGetSystemTick() - copy_start;
+        s_sample_copy_bytes +=
+            (s_capture_scene ? (uint64_t)nverts * sizeof(kj_g3_vertex) : 0) + nidx * 2u;
+    }
+#endif
     return true;
 }
-
-#if !defined(KJ_G3_NO_CULL)
-#define KJ_G3_CULL
-#endif
 
 #ifdef KJ_G3_CULL
 #ifndef HGSS_PROFILE_OFF

@@ -16,8 +16,9 @@ void kj_g3_diag_log(const kj_g3_diag *d) {
     (void)d; /* all report lines are profile-only */
 #else
     NitroPort_Log("[g3sample] random 1/64 FIFO calls: samples %lu total_ticks %llu decode_ticks "
-                  "%llu replay_ticks %llu (block_copy_ticks %llu nested, layout_ticks %llu "
-                  "nested); remainder includes lookup/recording and probe overhead",
+                  "%llu replay_ticks %llu (block_copy_ticks %llu nested in replay, layout_ticks "
+                  "%llu in the pre-replay state-list comparison); remainder includes "
+                  "lookup/recording and probe overhead",
                   (unsigned long)d->sample_n, (unsigned long long)d->sample_total,
                   (unsigned long long)d->sample_decode, (unsigned long long)d->sample_replay,
                   (unsigned long long)d->sample_copy, (unsigned long long)d->sample_layout);
