@@ -184,7 +184,12 @@ static int test_python_writer(const char *python_pak) {
     }
     CHECK(pak_read(pak, 70000, 0, bytes, 17) == PAK_OK);
     CHECK(memcmp(bytes, expected, 17) == 0);
-    CHECK(pak_read(pak, 70000, 8, bytes, 4) == PAK_OK);
+    {
+        const uint32_t requests = pak_requests(pak);
+        CHECK(requests > 0 && pak_requests(NULL) == 0);
+        CHECK(pak_read(pak, 70000, 8, bytes, 4) == PAK_OK);
+        CHECK(pak_requests(pak) == requests); /* (kept from the read before) */
+    }
     CHECK(memcmp(bytes, expected + 8, 4) == 0);
     CHECK(pak_find(pak, 4, &size) == PAK_ERR_NOT_FOUND);
     pak_close(pak);

@@ -15,6 +15,8 @@
 
 #include <ctype.h>
 #include <limits.h>
+#include <stdbool.h>
+#include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -23,6 +25,11 @@
 #define PORT_CARD_READ_START_CYCLES 3351u /* ~100 us */
 #define PORT_CARD_CYCLES_PER_BYTE 16u     /* ~2 MB/s */
 #define PATH_MAX_BYTES 1024u
+
+/* diagnostics/perf.h; only profile builds have them. */
+__attribute__((weak)) void NitroPort_FsRecordRead(uint32_t bytes, uint64_t host_nanos,
+                                                  bool cache_miss, uint64_t readahead_bytes);
+__attribute__((weak)) void NitroPort_SetHostRead(bool in_read);
 
 typedef struct {
     char *path;
@@ -385,6 +392,32 @@ PakResult NitroPort_OpenPak(const char *pak_path, const char *manifest_path,
     return PAK_OK;
 }
 
+/* (NitroPort_FsReadStats; the game's thread only) */
+static uint32_t sStatReads;
+static uint64_t sStatBytes, sStatNanos;
+
+/* pak_read, counted. The profiler gets the time only of reads that went to the
+ * card, so [fsstat] and [stall] say what the card cost. */
+static PakResult read_pack(uint32_t id, uint32_t offset, void *dest, uint32_t size) {
+    const uint32_t requests = pak_requests(sPak);
+    const uint64_t start = NitroPortPlatform_Nanoseconds();
+    const PakResult result = pak_read(sPak, id, offset, dest, size);
+    const uint64_t nanos = NitroPortPlatform_Nanoseconds() - start;
+    const bool missed = pak_requests(sPak) != requests;
+
+    sStatNanos += nanos;
+    ++sStatReads;
+    sStatBytes += size;
+    if (NitroPort_FsRecordRead != NULL) {
+        NitroPort_FsRecordRead(size, missed ? nanos : 0u, missed, 0u);
+    }
+    if (missed && NitroPort_SetHostRead != NULL) {
+        NitroPort_SetHostRead(true);
+        NitroPort_SetHostRead(false);
+    }
+    return result;
+}
+
 /* The port's own files in the pack (docs/PAK_FORMAT.md, "The port's own
  * files": the follower Pokémon's sprites), at IDs no NitroFS file has: the
  * size of one (0: not in the pack), and its bytes [offset, offset + size). */
@@ -403,14 +436,10 @@ BOOL NitroPort_PakOwnFileRead(uint32_t id, uint32_t offset, void *dest, uint32_t
     if (total == 0 || offset > total || size > total - offset) {
         return FALSE;
     }
-    PakResult read = pak_read(sPak, id, offset, dest, size);
+    PakResult read = read_pack(id, offset, dest, size);
     NitroPort_MemoryWritten(dest, size);
     return read == PAK_OK ? TRUE : FALSE;
 }
-
-/* (NitroPort_FsReadStats; the game's thread only) */
-static uint32_t sStatReads;
-static uint64_t sStatBytes, sStatNanos;
 
 void NitroPort_FsReadStats(uint32_t *reads, uint64_t *bytes, uint64_t *micros) {
     if (reads) {
@@ -461,13 +490,9 @@ FSResult NitroPort_PakArchiveProc(FSFile *file, FSCommandType command) {
     case FS_COMMAND_READFILE: {
         u32 position = file->prop.file.pos;
         u32 length = file->arg.readfile.len;
-        u64 start = NitroPortPlatform_Nanoseconds();
         PakResult read =
-            pak_read(sPak, file->prop.file.own_id, position, file->arg.readfile.dst, length);
+            read_pack(file->prop.file.own_id, position, file->arg.readfile.dst, length);
         NitroPort_MemoryWritten(file->arg.readfile.dst, length);
-        sStatNanos += NitroPortPlatform_Nanoseconds() - start;
-        sStatReads++;
-        sStatBytes += length;
         if (read != PAK_OK) {
             return FS_RESULT_FAILURE;
         }

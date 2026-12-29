@@ -158,6 +158,21 @@ int main(void) {
     kj_perf_add(KJ_PERF_LOGIC, STALL_REPORT_TICKS + 1u);
     assert(strstr(s_log, "[stall] logic") != NULL &&
            strstr(s_log, "in host read") != NULL);
+    /* A read in an earlier, short sample is not this stall's. */
+    s_log_len = 0u;
+    memset(s_log, 0, sizeof(s_log));
+    NitroPort_SetHostRead(true);
+    NitroPort_SetHostRead(false);
+    NitroPort_FsRecordRead(16u, 9000000ull, true, 0u);
+    kj_perf_add(KJ_PERF_LOGIC, 1u);
+    kj_perf_add(KJ_PERF_LOGIC, STALL_REPORT_TICKS + 1u);
+    assert(strstr(s_log, "[stall] logic") != NULL && strstr(s_log, "in host read") == NULL &&
+           strstr(s_log, "(0 us in pack reads)") != NULL);
+    s_log_len = 0u;
+    memset(s_log, 0, sizeof(s_log));
+    NitroPort_FsRecordRead(16u, 9000000ull, true, 0u);
+    kj_perf_add(KJ_PERF_LOGIC, STALL_REPORT_TICKS + 1u);
+    assert(strstr(s_log, "(9000 us in pack reads)") != NULL);
     NitroPort_FsStatsReset();
     NitroPort_FsStatsSnapshot(&fs);
     assert(fs.reads == 0u && fs.bytes == 0u);

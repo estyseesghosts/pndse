@@ -117,5 +117,8 @@ void NitroPort_FsRecordRead(uint32_t bytes, uint64_t host_nanos, bool cache_miss
 void NitroPort_SetHostRead(bool in_read);
 bool NitroPort_InHostRead(void);
 bool NitroPort_TakeHostRead(void);
+/* A port with a pack cache of its own may define this to log about it after
+ * each window's [fsstat]. */
+__attribute__((weak)) void NitroPort_FsReport(void);
 
 #endif

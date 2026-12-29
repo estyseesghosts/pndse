@@ -16,6 +16,8 @@ struct PakEntry {
     uint32_t offset;
     uint32_t size;
 };
+/* pak_open reads the raw index into the entries' own memory. */
+typedef char pak_entry_is_packed[sizeof(struct PakEntry) == PAK_ENTRY_BYTES ? 1 : -1];
 
 /* Recently read parts of the pack, in blocks: the game reads many small
  * pieces (a field's load is ~1900 reads, nine in ten under 256 bytes:
@@ -54,6 +56,7 @@ struct Pak {
     uint32_t slots;         /* the slots in use: PAK_BLOCKS, fewer if memory ran out */
     unsigned char *scratch; /* (for reading several blocks at once) */
     size_t scratch_size;
+    uint32_t requests; /* reads of the file by pak_read */
 };
 
 static uint32_t read_u32(const unsigned char *bytes) {
@@ -201,14 +204,17 @@ PakResult pak_open(const char *path, const char *expected_build_id, Pak **out_pa
         }
     }
     pak->count = count;
+    /* In one request: the file is unbuffered, so entry by entry was over 500
+     * requests to the SD card. */
+    if (count != 0 && !read_exact(file, pak->entries, (size_t)count * PAK_ENTRY_BYTES)) {
+        result = ferror(file) ? PAK_ERR_IO : PAK_ERR_FORMAT;
+        goto fail;
+    }
     for (i = 0; i < count; ++i) {
         unsigned char raw[PAK_ENTRY_BYTES];
         struct PakEntry *entry = &pak->entries[i];
         uint64_t end;
-        if (!read_exact(file, raw, sizeof(raw))) {
-            result = ferror(file) ? PAK_ERR_IO : PAK_ERR_FORMAT;
-            goto fail;
-        }
+        memcpy(raw, entry, sizeof(raw));
         entry->id = read_u32(raw);
         entry->offset = read_u32(raw + 4);
         entry->size = read_u32(raw + 8);
@@ -367,6 +373,7 @@ static unsigned char *scratch(Pak *pak, size_t size) {
 }
 
 static PakResult read_file(Pak *pak, uint64_t at, unsigned char *out, size_t len) {
+    ++pak->requests;
     if (at > LONG_MAX || fseek(pak->file, (long)at, SEEK_SET) != 0 ||
         !read_exact(pak->file, out, len)) {
         return PAK_ERR_IO;
@@ -460,6 +467,10 @@ PakResult pak_read(Pak *pak, uint32_t file_id, uint32_t offset, void *buf, size_
     }
     absolute = (uint64_t)entry->offset + offset;
     return read_cached(pak, absolute, (unsigned char *)buf, len);
+}
+
+uint32_t pak_requests(const Pak *pak) {
+    return pak != NULL ? pak->requests : 0;
 }
 
 void pak_close(Pak *pak) {

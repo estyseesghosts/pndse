@@ -85,6 +85,8 @@ uint64_t kj_perf_now(void) {
 static NitroPortFsStats s_fs_stats;
 static bool s_host_read;
 static bool s_host_read_seen;
+/* Host read time since the last logic sample, for [stall]. */
+static uint64_t s_sample_host_nanos;
 
 void NitroPort_FsStatsSnapshot(NitroPortFsStats *out) {
     if (out != NULL) {
@@ -101,6 +103,7 @@ void NitroPort_FsRecordRead(uint32_t bytes, uint64_t host_nanos, bool cache_miss
     ++s_fs_stats.reads;
     s_fs_stats.bytes += bytes;
     s_fs_stats.host_nanos += host_nanos;
+    s_sample_host_nanos += host_nanos;
     if (cache_miss) {
         ++s_fs_stats.cache_misses;
     }
@@ -172,9 +175,16 @@ static const char *const s_stage_names[KJ_PERF_STAGE_COUNT] = {
 void kj_perf_add(enum kj_perf_stage stage, uint64_t ticks) {
     s_frame_stage[stage] += (uint32_t)ticks;
     if (ticks > STALL_REPORT_TICKS && stage < KJ_PERF_STAGE_COUNT) {
-        kj_log("[stall] %s %lu us in one sample%s", s_stage_names[stage],
-               (unsigned long)((uint32_t)ticks / TICKS_PER_US),
-               NitroPort_TakeHostRead() ? " in host read" : "");
+        const bool host_read = NitroPort_TakeHostRead();
+        kj_log("[stall] %s %lu us in one sample%s (%lu us in pack reads)", s_stage_names[stage],
+               (unsigned long)((uint32_t)ticks / TICKS_PER_US), host_read ? " in host read" : "",
+               (unsigned long)(s_sample_host_nanos / 1000u));
+    }
+    if (stage == KJ_PERF_LOGIC) {
+        /* The game reads files during logic only: a read belongs to the
+         * sample it happened in, not to the next stall, minutes later. */
+        s_host_read_seen = false;
+        s_sample_host_nanos = 0;
     }
 }
 
@@ -764,6 +774,9 @@ static void close_submission(uint32_t game_frame, uint32_t real_interval) {
                    (unsigned long long)(fs.host_nanos / 1000u),
                    (unsigned long)fs.cache_misses, (unsigned long long)fs.readahead_bytes,
                    (unsigned long long)(fs.max_read_nanos / 1000u));
+            if (NitroPort_FsReport != NULL) {
+                NitroPort_FsReport();
+            }
         }
     }
     s_logic_start = svcGetSystemTick();
