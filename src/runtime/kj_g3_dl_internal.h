@@ -18,7 +18,11 @@
 
 #define DL_SLOTS 1024u
 #define DL_MIN_WORDS 16u
-#define DL_MAX_EVENTS 4096u
+#define DL_MAX_EVENTS 4096u /* s_rec's fixed arrays */
+/* A vertex plan is compiled straight into the arena, not through s_rec. The
+ * legendary cinematic's 10280-word model needs more than DL_MAX_EVENTS; when
+ * refused, it was walked and then decoded in full by every draw. */
+#define DL_MAX_PLAN_EVENTS 32768u
 #define DL_MAX_IMPORTS 1024u
 #define DL_NEVER_RECHECK_MASK 63u
 

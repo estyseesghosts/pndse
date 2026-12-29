@@ -176,6 +176,58 @@ int main(void) {
             }
         }
     }
+    /* A model lit under its own matrix changes with more commands than the
+     * recorder's arrays hold, like the legendary cinematic's: it must get a
+     * plan as well, and the same picture. */
+    {
+        enum { VERTS = 1200 };
+        static uint32_t model[VERTS * 7 + 3];
+        size_t n = 0;
+        model[n++] = 0x40;
+        model[n++] = 1;
+        for (unsigned v = 0; v < VERTS; ++v) {
+            model[n++] = 0x23002114; /* restore, normal, nothing, position */
+            model[n++] = v / 4u & 15u;
+            model[n++] = next() & 0x3fffffffu;
+            model[n++] = next();
+            model[n++] = next();
+            model[n++] = 0x20; /* a colour, which lighting replaces */
+            model[n++] = next() & 32767u;
+        }
+        model[n++] = 0x41;
+        for (unsigned frame = 0; frame < 8; ++frame) {
+            execute(0x10, (const uint32_t[]){2});
+            for (unsigned slot = 0; slot < 16; ++slot) {
+                const uint32_t m[12] = {4096, slot * 8, 0,    0,         4096,  0,
+                                        0,    0,        4096, slot * 32, frame, 0};
+                execute(0x17, m);
+                execute(0x13, &slot);
+            }
+            execute(0x32, (const uint32_t[]){next() & 0x3fffffffu});
+            execute(0x33, (const uint32_t[]){next() & 32767u});
+            execute(0x29, (const uint32_t[]){0x001f00c1});
+            execute(0x2a, (const uint32_t[]){0});
+            NitroPort_GxFifoWords(model, n);
+#if defined(KJ_G3_GPU_LIGHTING) && defined(KJ_DL_CACHE)
+#ifdef DL_MAX_PLAN_EVENTS
+            const dl_entry *e = dl_slot(model, (uint32_t)n);
+            assert(frame < 2 || (e->gpu_lit && e->vertex_plan && e->nevents > DL_MAX_EVENTS));
+#endif
+#endif
+            execute(0x50, (const uint32_t[]){0});
+            const kj_g3_frame *f = kj_g3_take_frame();
+            assert(f->index_count != 0 && f->dropped_verts == 0 && f->dropped_batches == 0);
+            for (unsigned b = 0; b < f->batch_count; ++b) {
+                const kj_g3_batch *batch = &f->batches[b];
+                for (unsigned i = 0; i < batch->index_count; i += 3) {
+                    digest(&batch->poly_attr, 16);
+                    for (unsigned v = 0; v < 3; ++v) {
+                        triangle_vertex(f, batch, f->indices[batch->first_index + i + v]);
+                    }
+                }
+            }
+        }
+    }
     /* Exhaust the frame context table: the tail must retain exact colours
      * through CPU evaluation, without losing triangles or the next latch. */
     execute(0x10, (const uint32_t[]){2});

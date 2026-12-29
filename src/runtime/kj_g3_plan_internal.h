@@ -265,7 +265,8 @@ static bool compile_vertex_plan(dl_entry *e) {
             off += params;
         }
     }
-    if (events > DL_MAX_EVENTS || !dl_reserve((void **)&e->events, &e->cap_events, events, 4) ||
+    if (events > DL_MAX_PLAN_EVENTS ||
+        !dl_reserve((void **)&e->events, &e->cap_events, events, 4) ||
         !dl_reserve((void **)&e->coords, &e->cap_coords, vertices + 1u, sizeof(*e->coords))) {
         return false;
     }
