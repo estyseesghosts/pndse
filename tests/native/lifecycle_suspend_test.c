@@ -55,7 +55,7 @@ static bool s_in_hook;
             ++s_failures;                                                                          \
             printf("FAIL ");                                                                       \
             printf(__VA_ARGS__);                                                                   \
-            printf("\n");                                                                         \
+            printf("\n");                                                                          \
         }                                                                                          \
     } while (0)
 
@@ -377,8 +377,7 @@ void kj_layout_override_load(const char *path) {
     (void)path;
 }
 
-kj_config_status kj_config_load(const char *path, kj_field_scale *want,
-                                kj_field_scale *effective) {
+kj_config_status kj_config_load(const char *path, kj_field_scale *want, kj_field_scale *effective) {
     (void)path;
     *want = KJ_FIELD_SCALE_LEGACY;
     *effective = KJ_FIELD_SCALE_LEGACY;
@@ -580,9 +579,8 @@ static void tick(void) {
     NitroPort_OnFrame();
 }
 
-static void expect_lifecycle(const char *label, int flushes, int restores,
-                             int parks, int resumes, int clears, int force, int publishes,
-                             int armed) {
+static void expect_lifecycle(const char *label, int flushes, int restores, int parks, int resumes,
+                             int clears, int force, int publishes, int armed) {
     CHECK(s_card_flushes == flushes, "%s: card flushes %d (expected %d)", label, s_card_flushes,
           flushes);
     CHECK(s_timer_restores == restores, "%s: timer restores %d (expected %d)", label,
@@ -658,9 +656,8 @@ void kj_game_main(const kj_game_settings *settings) {
     NitroPort_SyncTimers();
     CHECK(NitroPort_Cycles() == before_cycles, "timer sync advanced clock after HOME restore");
     CHECK(reg_GX_VCOUNT == before_vcount, "V-count phase changed after HOME restore");
-    expect_lifecycle("HOME", home_flushes + 1, home_restores + 1, home_parks + 1,
-                     home_resumes + 1, home_clears + 1, home_force + 1, home_publishes + 1,
-                     home_armed + 1);
+    expect_lifecycle("HOME", home_flushes + 1, home_restores + 1, home_parks + 1, home_resumes + 1,
+                     home_clears + 1, home_force + 1, home_publishes + 1, home_armed + 1);
     CHECK(kj_ctr_input()->keys == 0 && !kj_ctr_input()->touch,
           "stale held input survived HOME restore");
     require_order("card_flush", "audio_park");

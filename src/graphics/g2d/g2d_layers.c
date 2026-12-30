@@ -401,8 +401,7 @@ uint32_t kj_g2d_edge_bands(const kj_g2d_span *c, int bg, kj_v2d *v, uint32_t cap
 /* The tile rectangle and the map bytes an affine build will read. Both the
  * decoder and the retained check use this, so a rebuild always snapshots the
  * same map bytes the build consumed. */
-bool kj_g2d_affine_extent_for(const kj_g2d_span *c, int bg, bool ext16,
-                              kj_g2d_affine_extent *out) {
+bool kj_g2d_affine_extent_for(const kj_g2d_span *c, int bg, bool ext16, kj_g2d_affine_extent *out) {
     memset(out, 0, sizeof(*out));
     const unsigned base = bg == 2 ? 0x20 : 0x30;
     const uint16_t cnt = r16(c->regs, 0x08 + 2 * bg);
@@ -573,8 +572,8 @@ uint32_t kj_g2d_affine_bg(const kj_g2d_span *c, int bg, bool ext16, kj_g2d_run *
                 uint32_t pal_id;
                 kj_palette *pal = ext ? pal_ext_bg(c->in, c->engine, bg, pbank, &pal_id)
                                       : pal_256(c->in, c->engine, 0, &pal_id);
-                refs[slot] = kj_atlas_tile((uint32_t)(c->engine * 2), c->bg_vram + toff, toff,
-                                           bpp8, pal, pal_id);
+                refs[slot] = kj_atlas_tile((uint32_t)(c->engine * 2), c->bg_vram + toff, toff, bpp8,
+                                           pal, pal_id);
                 keys[slot] = refs[slot].valid ? key : 0;
             }
             const kj_tile_ref t = refs[slot];
@@ -794,9 +793,10 @@ uint32_t kj_g2d_objs(const kj_g2d_span *c, int prio, bool semi, kj_g2d_run *out)
                     /* Keep OBJ-window masks in ordinary DS units. Scale the
                      * whole trainer about the DS screen centre, including
                      * offsets between the pieces of a multi-cell animation. */
-                    const int scale = !player ? 5 :
-                        c->target->world.mode == KJ_FIELD_SCALE_1X ? 4 :
-                        c->target->world.mode == KJ_FIELD_SCALE_2X ? 8 : 5;
+                    const int scale = !player                                      ? 5
+                                      : c->target->world.mode == KJ_FIELD_SCALE_1X ? 4
+                                      : c->target->world.mode == KJ_FIELD_SCALE_2X ? 8
+                                                                                   : 5;
                     for (int k = 0; k < 4; ++k) {
                         v[k].x = (int16_t)(640 + (v[k].x - 128) * scale);
                         v[k].y = (int16_t)(480 + (v[k].y - 96) * scale);

@@ -20,8 +20,8 @@ void kj_g3_mtx_identity(kj_g3_mtx *m) {
  * low 32 bits of the result are bits 12..43 of that sum, matching the
  * baseline's 64-bit accumulation and >> 12 for every input, including
  * projective matrices. The result is staged in r so out may alias a or b. */
-static inline int32_t kj_g3_dot4(int32_t a0, int32_t a1, int32_t a2, int32_t a3,
-                                 int32_t b0, int32_t b1, int32_t b2, int32_t b3) {
+static inline int32_t kj_g3_dot4(int32_t a0, int32_t a1, int32_t a2, int32_t a3, int32_t b0,
+                                 int32_t b1, int32_t b2, int32_t b3) {
     uint64_t acc = (uint64_t)((int64_t)a0 * b0);
     acc += (uint64_t)((int64_t)a1 * b1);
     acc += (uint64_t)((int64_t)a2 * b2);

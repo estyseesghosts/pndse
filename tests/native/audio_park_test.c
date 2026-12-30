@@ -505,8 +505,7 @@ static void test_underrun_padding(void) {
     pthread_mutex_unlock(&s_mu);
 
     kj_audio_exit();
-    printf("PASS underrun: leading 160 frames hold last sample (%d, %d)\n", last_left,
-           last_right);
+    printf("PASS underrun: leading 160 frames hold last sample (%d, %d)\n", last_left, last_right);
 }
 
 static void test_silent_clock_carry(void) {

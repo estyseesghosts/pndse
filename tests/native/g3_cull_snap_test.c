@@ -28,8 +28,8 @@ void NitroPort_Log(const char *fmt, ...) {
 int main(void) {
     const long page = sysconf(_SC_PAGESIZE);
     assert(page > 0);
-    uint8_t *map = mmap(NULL, (size_t)page * 2, PROT_READ | PROT_WRITE,
-                        MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+    uint8_t *map =
+        mmap(NULL, (size_t)page * 2, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
     assert(map != MAP_FAILED);
     assert(mprotect(map + page, (size_t)page, PROT_NONE) == 0);
     uint32_t *words = (uint32_t *)(map + page - sizeof(uint32_t));

@@ -26,8 +26,8 @@ void __wrap_GPUCMD_Add(u32 header, const u32 *param, u32 paramlength) {
      * and one pad word when rest is odd. Even paramlength therefore needs
      * paramlength + 2 words, one more than without the pad. */
     const u32 words_needed = paramlength + 1u + (rest & 1u);
-    if (param == NULL || rest >= COMMAND_WORDS_MAX || gpuCmdBuf == NULL ||
-        offset > gpuCmdBufSize || words_needed > gpuCmdBufSize - offset) {
+    if (param == NULL || rest >= COMMAND_WORDS_MAX || gpuCmdBuf == NULL || offset > gpuCmdBufSize ||
+        words_needed > gpuCmdBufSize - offset) {
         __real_GPUCMD_Add(header, param, paramlength);
         return;
     }

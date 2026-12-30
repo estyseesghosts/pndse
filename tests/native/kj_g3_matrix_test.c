@@ -146,8 +146,8 @@ static void test_mul_random_differential(void) {
 
 static void test_mul_boundaries(void) {
     static const int32_t edge[] = {
-        INT32_MIN, INT32_MIN + 1, -KJ_G3_FX_ONE, -1, 0, 1, KJ_G3_FX_ONE, 0x40000000,
-        -0x40000000, INT32_MAX - 1, INT32_MAX,
+        INT32_MIN,  INT32_MIN + 1, -KJ_G3_FX_ONE, -1,        0, 1, KJ_G3_FX_ONE,
+        0x40000000, -0x40000000,   INT32_MAX - 1, INT32_MAX,
     };
     const size_t count = sizeof(edge) / sizeof(edge[0]);
     for (size_t x = 0; x < count; ++x) {

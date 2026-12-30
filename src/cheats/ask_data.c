@@ -138,7 +138,7 @@ int NitroPort_AskStatusRefused(int side, int target, int move, int status, int a
 }
 
 enum {
-    ELEMENTS = 18, /* slots for the 17 types (events.c ELEMENT_MAX) plus ??? */
+    ELEMENTS = 18,       /* slots for the 17 types (events.c ELEMENT_MAX) plus ??? */
     ELEMENT_MYSTERY = 9, /* the ??? type, which nothing is weak to */
     CHART_MARKER = 0xFE,
     CHART_END = 0xFF,

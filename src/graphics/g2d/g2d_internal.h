@@ -292,8 +292,7 @@ typedef struct kj_g2d_affine_extent {
     uint32_t map_off, map_len; /* logical VRAM range covering visited map bytes */
     bool map_fits;             /* map_len <= KJ_G2D_MAP_MAX */
 } kj_g2d_affine_extent;
-bool kj_g2d_affine_extent_for(const kj_g2d_span *c, int bg, bool ext16,
-                              kj_g2d_affine_extent *out);
+bool kj_g2d_affine_extent_for(const kj_g2d_span *c, int bg, bool ext16, kj_g2d_affine_extent *out);
 
 /* g2d_layers.c: decode one BG/OAM kind into a quad kj_g2d_run. */
 uint32_t kj_g2d_text_bg(const kj_g2d_span *c, int bg, kj_g2d_run *out);

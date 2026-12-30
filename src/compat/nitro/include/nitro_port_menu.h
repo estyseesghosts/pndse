@@ -128,14 +128,14 @@ int NitroPort_BackupPutBack(int index);
 void NitroPort_ChangePersonalityBytes(void *mon, unsigned int personality, size_t size_bytes);
 /* Default argument in C: the 2-argument form keeps the 236-byte contract. */
 #define NITRO_PORT_CHANGE_PERSONALITY_ARG3_(_1, _2, _3, NAME, ...) NAME
-#define NITRO_PORT_CHANGE_PERSONALITY_DEFAULT(mon, personality) \
+#define NITRO_PORT_CHANGE_PERSONALITY_DEFAULT(mon, personality)                                    \
     NitroPort_ChangePersonalityBytes((mon), (personality), NITRO_PORT_MON_BYTES)
-#define NITRO_PORT_CHANGE_PERSONALITY_SIZED(mon, personality, bytes) \
+#define NITRO_PORT_CHANGE_PERSONALITY_SIZED(mon, personality, bytes)                               \
     NitroPort_ChangePersonalityBytes((mon), (personality), (bytes))
-#define NitroPort_ChangePersonality(...) \
-    NITRO_PORT_CHANGE_PERSONALITY_ARG3_(\
-        __VA_ARGS__, NITRO_PORT_CHANGE_PERSONALITY_SIZED, \
-        NITRO_PORT_CHANGE_PERSONALITY_DEFAULT, _)(__VA_ARGS__)
+#define NitroPort_ChangePersonality(...)                                                           \
+    NITRO_PORT_CHANGE_PERSONALITY_ARG3_(__VA_ARGS__, NITRO_PORT_CHANGE_PERSONALITY_SIZED,          \
+                                        NITRO_PORT_CHANGE_PERSONALITY_DEFAULT, _)                  \
+    (__VA_ARGS__)
 /* A personality of this nature and Ability, 0 or 1, shiny or not, that gives
  * the same gender as `old`. `gender_ratio` is the species' own. Changes as
  * little of `old` as it can, and returns `old` when there is none. */

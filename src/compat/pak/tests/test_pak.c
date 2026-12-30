@@ -360,7 +360,7 @@ static int test_readahead(void) {
      * fetches only the absent blocks before it, and the next read finds
      * the block that rode along already here. */
     CHECK(pak_open(path, build, &pak) == PAK_OK);
-    CHECK(pak_read(pak, 9, 0, got, 100) == PAK_OK);                 /* 0,1,2 */
+    CHECK(pak_read(pak, 9, 0, got, 100) == PAK_OK);                  /* 0,1,2 */
     CHECK(pak_read(pak, 9, 5 * 8192 - 80 + 10, got, 100) == PAK_OK); /* 5,6,7 */
     CHECK(pak_readahead_bytes(pak) == 4u * 8192u);
     before = pak_readahead_bytes(pak);

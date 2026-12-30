@@ -577,8 +577,8 @@ static void dl_replay_tail_restore(dl_entry *e, uint32_t list_v0, uint32_t last_
      * index. Accepted recordings satisfy rec_open_prim_rebasable. */
     for (int i = 0; i < 4; ++i) {
         const uint32_t rel = e->exit.prim_rel[i];
-        s_prim_verts[i] = rel >= last_block_rel ? rel - last_block_rel + last_block_v0
-                                               : list_v0 + rel;
+        s_prim_verts[i] =
+            rel >= last_block_rel ? rel - last_block_rel + last_block_v0 : list_v0 + rel;
     }
     update_color_rgba();
 }

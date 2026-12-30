@@ -87,10 +87,10 @@ static volatile char sLock;
 static unsigned char sImage[SAVE_BYTES];
 static u32 sPendingLo = SAVE_BYTES, sPendingHi; /* changed, not in the file yet */
 static u32 sFileWrites;
-static int sActiveSlot = -1;  /* -1: raw file is newest, 0/1: generation slot */
-static u32 sGeneration;       /* generation in the newest valid copy */
+static int sActiveSlot = -1; /* -1: raw file is newest, 0/1: generation slot */
+static u32 sGeneration;      /* generation in the newest valid copy */
 static BOOL sLoaded;
-static BOOL sIdentityBad;     /* a full-size image that is not this game's save */
+static BOOL sIdentityBad; /* a full-size image that is not this game's save */
 
 /* libctru's declaration, which cannot be included beside NitroSDK's headers.
  * Weak so host test binaries that do not stub it still link; the 3DS build
@@ -137,8 +137,7 @@ static void end_card_section(void) {
 }
 
 static uint32_t read_le32(const unsigned char *p) {
-    return (uint32_t)p[0] | (uint32_t)p[1] << 8 | (uint32_t)p[2] << 16 |
-           (uint32_t)p[3] << 24;
+    return (uint32_t)p[0] | (uint32_t)p[1] << 8 | (uint32_t)p[2] << 16 | (uint32_t)p[3] << 24;
 }
 
 static uint16_t read_le16(const unsigned char *p) {
@@ -158,8 +157,7 @@ static uint16_t crc16_ccitt(const unsigned char *data, size_t size) {
     for (size_t i = 0; i < size; ++i) {
         crc ^= (uint16_t)data[i] << 8;
         for (int bit = 0; bit < 8; ++bit) {
-            crc = (crc & 0x8000u) ? (uint16_t)((crc << 1) ^ 0x1021u)
-                                  : (uint16_t)(crc << 1);
+            crc = (crc & 0x8000u) ? (uint16_t)((crc << 1) ^ 0x1021u) : (uint16_t)(crc << 1);
         }
     }
     return crc;
@@ -181,8 +179,7 @@ static BOOL chunk_footer_ok(const unsigned char *sector) {
     const unsigned char *footer = sector + SAVE_CHUNK_SIZE_FIELD - 16u;
 
     return read_le32(footer + 4) == SAVE_CHUNK_SIZE_FIELD &&
-           read_le32(footer + 8) == SAVE_CHUNK_MAGIC &&
-           SAVE_SLOT_OK(footer) &&
+           read_le32(footer + 8) == SAVE_CHUNK_MAGIC && SAVE_SLOT_OK(footer) &&
            crc16_ccitt(sector, SAVE_CHUNK_PAYLOAD_BYTES) == read_le16(footer + 14);
 }
 
@@ -218,9 +215,9 @@ static char *gen_slot_path(int slot) {
 
 /* Write one or two pieces and check every durability step. fault names the
  * stage for host fault injection; production always writes the whole. */
-static BOOL write_durable_parts(const char *path, const unsigned char *first,
-                                size_t first_size, const unsigned char *second,
-                                size_t second_size, const char *fault) {
+static BOOL write_durable_parts(const char *path, const unsigned char *first, size_t first_size,
+                                const unsigned char *second, size_t second_size,
+                                const char *fault) {
     size_t want_first = first_size, want_second = second_size;
     FILE *file;
     size_t put;
@@ -276,8 +273,7 @@ static void gen_header_encode(unsigned char *header, uint32_t generation) {
 static BOOL gen_header_decode(const unsigned char *header, uint32_t *generation,
                               uint32_t *payload_crc) {
     if (read_le32(header) != GEN_MAGIC || read_le32(header + 4) != GEN_VERSION ||
-        read_le32(header + 12) != SAVE_BYTES ||
-        read_le32(header + 20) != crc32_ieee(header, 20u)) {
+        read_le32(header + 12) != SAVE_BYTES || read_le32(header + 20) != crc32_ieee(header, 20u)) {
         return FALSE;
     }
     *generation = read_le32(header + 8);
@@ -310,8 +306,7 @@ static BOOL read_gen_payload(int slot, uint32_t expected_crc) {
     if (file != NULL) {
         if (fseek(file, GEN_HEADER_BYTES, SEEK_SET) == 0 &&
             fread(sImage, 1, SAVE_BYTES, file) == SAVE_BYTES &&
-            crc32_ieee(sImage, SAVE_BYTES) == expected_crc &&
-            PortCard_ImageValid(sImage)) {
+            crc32_ieee(sImage, SAVE_BYTES) == expected_crc && PortCard_ImageValid(sImage)) {
             ok = TRUE;
         }
         if (fclose(file) != 0) {
@@ -334,10 +329,8 @@ static BOOL raw_matches_image(void) {
         return FALSE;
     }
     while (pos < SAVE_BYTES) {
-        const size_t count = sizeof(buffer) < SAVE_BYTES - pos ? sizeof(buffer)
-                                                               : SAVE_BYTES - pos;
-        if (fread(buffer, 1, count, file) != count ||
-            memcmp(buffer, sImage + pos, count) != 0) {
+        const size_t count = sizeof(buffer) < SAVE_BYTES - pos ? sizeof(buffer) : SAVE_BYTES - pos;
+        if (fread(buffer, 1, count, file) != count || memcmp(buffer, sImage + pos, count) != 0) {
             break;
         }
         pos += count;
@@ -388,8 +381,7 @@ static BOOL publish_generation(void) {
         return FALSE;
     }
     gen_header_encode(header, next);
-    ok = write_durable_parts(gen_path, header, sizeof(header), sImage, SAVE_BYTES,
-                             "gen");
+    ok = write_durable_parts(gen_path, header, sizeof(header), sImage, SAVE_BYTES, "gen");
     if (!ok) {
         /* The torn slot is removed; the other slot is still intact. */
         (void)unlink(gen_path);
@@ -418,8 +410,7 @@ static BOOL read_raw_image(void) {
     }
     (void)setvbuf(file, NULL, _IONBF, 0);
     if (fseek(file, 0, SEEK_END) == 0 && (size = ftell(file)) == (long)SAVE_BYTES &&
-        fseek(file, 0, SEEK_SET) == 0 &&
-        fread(sImage, 1, SAVE_BYTES, file) == SAVE_BYTES) {
+        fseek(file, 0, SEEK_SET) == 0 && fread(sImage, 1, SAVE_BYTES, file) == SAVE_BYTES) {
         ok = TRUE;
     }
     if (fclose(file) != 0) {
@@ -460,8 +451,8 @@ static BOOL open_save(void) {
      * from outside with a different valid image. */
     if (have_first && read_gen_payload(first, first == 0 ? c0 : c1)) {
         if (stat(sSavePath, &info) == 0 && S_ISREG(info.st_mode) &&
-            info.st_size == (long)SAVE_BYTES && !raw_matches_image() &&
-            read_raw_image() && PortCard_ImageValid(sImage)) {
+            info.st_size == (long)SAVE_BYTES && !raw_matches_image() && read_raw_image() &&
+            PortCard_ImageValid(sImage)) {
             /* An externally copied save: keep it and start a fresh pair. */
             sActiveSlot = -1;
             sGeneration = 0;
@@ -492,8 +483,7 @@ static BOOL open_save(void) {
     /* No usable generation container: the raw image is authoritative. */
     if (stat(sSavePath, &info) != 0) {
         if (errno != ENOENT || port_save_has_backup(sSavePath)) {
-            NitroPort_Log("[save] cannot open %s; check for a retained .orig backup",
-                          sSavePath);
+            NitroPort_Log("[save] cannot open %s; check for a retained .orig backup", sSavePath);
             return FALSE;
         }
         if (!create_blank_save()) {
@@ -510,12 +500,11 @@ static BOOL open_save(void) {
     if (info.st_size != (long)SAVE_BYTES) {
         const char *kind = NULL;
         if (port_save_import(sSavePath, sImage, &kind)) {
-            NitroPort_Log("[save] imported %s (%ld bytes); original retained as .orig",
-                          kind, (long)info.st_size);
+            NitroPort_Log("[save] imported %s (%ld bytes); original retained as .orig", kind,
+                          (long)info.st_size);
         } else if (PortSaveBackup_Recover(sImage)) {
             if (!write_durable_parts(sSavePath, sImage, SAVE_BYTES, NULL, 0u, "raw")) {
-                NitroPort_Log("[save] recovered a backup but could not rewrite %s",
-                              sSavePath);
+                NitroPort_Log("[save] recovered a backup but could not rewrite %s", sSavePath);
                 return FALSE;
             }
             NitroPort_Log("[save] recovered a corrupt save from backups");
@@ -536,8 +525,7 @@ static BOOL open_save(void) {
     if (!PortCard_ImageValid(sImage)) {
         /* Full-size but not this game's save: reject it through the card
          * commands instead of letting the game clobber it. */
-        NitroPort_Log("[save] %s failed game identity and checksum validation",
-                      sSavePath);
+        NitroPort_Log("[save] %s failed game identity and checksum validation", sSavePath);
         sIdentityBad = TRUE;
     }
     sLoaded = TRUE;
@@ -663,8 +651,7 @@ BOOL PortCard_HasData(void) {
 }
 
 BOOL PortCard_CopyTo(const char *path) {
-    if (!open_save() || !write_durable_parts(path, sImage, SAVE_BYTES, NULL, 0u,
-                                             "backup")) {
+    if (!open_save() || !write_durable_parts(path, sImage, SAVE_BYTES, NULL, 0u, "backup")) {
         (void)unlink(path);
         return FALSE;
     }
@@ -685,8 +672,7 @@ BOOL PortCard_ReplaceFrom(const char *path) {
     }
     (void)setvbuf(file, NULL, _IONBF, 0);
     const BOOL seek_ok = fseek(file, 0, SEEK_END) == 0 &&
-                         (size = ftell(file)) == (long)SAVE_BYTES &&
-                         fseek(file, 0, SEEK_SET) == 0;
+                         (size = ftell(file)) == (long)SAVE_BYTES && fseek(file, 0, SEEK_SET) == 0;
     read_ok = seek_ok && fread(sImage, 1, SAVE_BYTES, file) == SAVE_BYTES;
     if (fclose(file) != 0) {
         read_ok = FALSE;
@@ -748,12 +734,10 @@ static CARDResult execute_card_command(CARDRequest request) {
     if (!cmd) {
         return CARD_RESULT_NO_RESPONSE;
     }
-    if (request != CARD_REQ_READ_STATUS && request != CARD_REQ_WRITE_STATUS &&
-        !open_save()) {
+    if (request != CARD_REQ_READ_STATUS && request != CARD_REQ_WRITE_STATUS && !open_save()) {
         return CARD_RESULT_FAILURE;
     }
-    if (sIdentityBad && (request == CARD_REQ_IDENTIFY ||
-                         request == CARD_REQ_READ_BACKUP)) {
+    if (sIdentityBad && (request == CARD_REQ_IDENTIFY || request == CARD_REQ_READ_BACKUP)) {
         /* The game's documented failure for an unidentified backup chip:
          * CARD_IdentifyBackup (IDENTIFY + 1-byte READ_BACKUP) returns FALSE,
          * flashChipDetected stays FALSE, and SaveGameNormal returns
@@ -770,8 +754,7 @@ static CARDResult execute_card_command(CARDRequest request) {
          * request, has the rest of it still to go, this page included),
          * not its last: into the store with the last. */
         later = cardi_common.len > cmd->len && cardi_common.dst == cmd->dst;
-    } else if (request != CARD_REQ_VERIFY_BACKUP && sPendingLo < sPendingHi &&
-               !flush_pending()) {
+    } else if (request != CARD_REQ_VERIFY_BACKUP && sPendingLo < sPendingHi && !flush_pending()) {
         return CARD_RESULT_FAILURE;
     }
     if (request == CARD_REQ_IDENTIFY) {
@@ -788,12 +771,10 @@ static CARDResult execute_card_command(CARDRequest request) {
         okay = read_save(cmd->src, (void *)(uintptr_t)cmd->dst, cmd->len);
         break;
     case CARD_REQ_WRITE_BACKUP:
-        okay = write_save(cmd->dst, (const void *)(uintptr_t)cmd->src, cmd->len, FALSE,
-                          later);
+        okay = write_save(cmd->dst, (const void *)(uintptr_t)cmd->src, cmd->len, FALSE, later);
         break;
     case CARD_REQ_PROGRAM_BACKUP:
-        okay = write_save(cmd->dst, (const void *)(uintptr_t)cmd->src, cmd->len, TRUE,
-                          FALSE);
+        okay = write_save(cmd->dst, (const void *)(uintptr_t)cmd->src, cmd->len, TRUE, FALSE);
         break;
     case CARD_REQ_VERIFY_BACKUP:
         okay = verify_save(cmd->dst, (const void *)(uintptr_t)cmd->src, cmd->len);

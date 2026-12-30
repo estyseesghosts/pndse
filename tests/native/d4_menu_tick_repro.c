@@ -193,8 +193,8 @@ int main(void) {
         deliver_tick(false);
     }
     const unsigned open_ticks = s_vblank_irqs - closed_ticks;
-    printf("repro: menu open, %u ticks delivered, %u menu draws, %u key polls\n",
-           open_ticks, s_menu_draws, s_menu_key_polls);
+    printf("repro: menu open, %u ticks delivered, %u menu draws, %u key polls\n", open_ticks,
+           s_menu_draws, s_menu_key_polls);
     assert(open_ticks == 10);
     assert(s_menu_draws == 10 && s_menu_key_polls == 10);
     assert(NitroPort_MenuClose());
@@ -212,8 +212,8 @@ int main(void) {
     for (int i = 0; i < 10; ++i) {
         deliver_tick(true);
     }
-    printf("gated: menu open, %u ticks delivered, %u menu draws, %u key polls\n",
-           s_vblank_irqs, s_menu_draws, s_menu_key_polls);
+    printf("gated: menu open, %u ticks delivered, %u menu draws, %u key polls\n", s_vblank_irqs,
+           s_menu_draws, s_menu_key_polls);
     assert(s_vblank_irqs == 0 && s_input_deliveries == 0);
     assert(s_menu_draws == 0 && s_menu_key_polls == 0);
     assert(NitroPort_MenuClose());

@@ -62,7 +62,7 @@ struct Pak {
     uint32_t slots;         /* the slots in use: PAK_BLOCKS, fewer if memory ran out */
     unsigned char *scratch; /* (for reading several blocks at once) */
     size_t scratch_size;
-    uint32_t requests; /* reads of the file by pak_read */
+    uint32_t requests;  /* reads of the file by pak_read */
     uint64_t readahead; /* bytes fetched past what any read asked for */
 };
 
@@ -432,9 +432,9 @@ static PakResult read_cached(Pak *pak, uint64_t absolute, unsigned char *out, si
          * ends the run, and so does the file's last block; a read too big
          * for the buffer (below) fetches nothing past what it wanted. */
         wanted_last = m;
-        for (ahead = 0; ahead < PAK_READAHEAD_BLOCKS && m + 1u < pak->nblocks &&
-                       pak->slot_of[m + 1u] == 0 &&
-                       (uint64_t)(m + 2u - n) * PAK_BLOCK_BYTES <= PAK_SCRATCH_MAX;
+        for (ahead = 0;
+             ahead < PAK_READAHEAD_BLOCKS && m + 1u < pak->nblocks && pak->slot_of[m + 1u] == 0 &&
+             (uint64_t)(m + 2u - n) * PAK_BLOCK_BYTES <= PAK_SCRATCH_MAX;
              ++ahead) {
             ++m;
         }

@@ -100,8 +100,8 @@ const kj_wideart_pic *kj_wideart_find(uint64_t key) {
     return NULL;
 }
 
-const kj_wideart_pic *kj_wideart_find_near(uint64_t key, int hofs, int vofs, int w, int h,
-                                           int sw, int sh, int *dx) {
+const kj_wideart_pic *kj_wideart_find_near(uint64_t key, int hofs, int vofs, int w, int h, int sw,
+                                           int sh, int *dx) {
     (void)key;
     (void)hofs;
     (void)vofs;
@@ -259,8 +259,9 @@ static void build(bool retain) {
 static void expect_reuse(const char *what) {
     const uint32_t r = kj_g2d_affine_reused, b = kj_g2d_affine_rebuilt;
     if (r != 1 || b != 0 || s_rebuilt_delta != 0) {
-        fprintf(stderr, "FAIL %s: expected 1 reuse, 0 rebuild, 0 layer rebuild; got %lu reused "
-                        "%lu rebuilt %lu layers\n",
+        fprintf(stderr,
+                "FAIL %s: expected 1 reuse, 0 rebuild, 0 layer rebuild; got %lu reused "
+                "%lu rebuilt %lu layers\n",
                 what, (unsigned long)r, (unsigned long)b, (unsigned long)s_rebuilt_delta);
         assert(false);
     }
@@ -271,8 +272,9 @@ static void expect_reuse(const char *what) {
 static void expect_rebuild(const char *what, int reason) {
     const uint32_t r = kj_g2d_affine_reused, b = kj_g2d_affine_rebuilt;
     if (r != 0 || b != 1 || s_rebuilt_delta != 1) {
-        fprintf(stderr, "FAIL %s: expected 0 reuse, 1 rebuild, 1 layer rebuild; got %lu reused "
-                        "%lu rebuilt %lu layers\n",
+        fprintf(stderr,
+                "FAIL %s: expected 0 reuse, 1 rebuild, 1 layer rebuild; got %lu reused "
+                "%lu rebuilt %lu layers\n",
                 what, (unsigned long)r, (unsigned long)b, (unsigned long)s_rebuilt_delta);
         assert(false);
     }
@@ -287,8 +289,9 @@ static void expect_rebuild(const char *what, int reason) {
 /* ------------------------------------------- (a) shifted vs general */
 
 static void test_shifted_vertices(void) {
-    const int sx[] = {0, 1, -1, 7, -7, 8, -8, 127, -127, 128, -128, 256, -256, 384, -384,
-                      2047, 2048, -2048, 65536, -65536, 123456, -123456, 524288, -524288};
+    const int sx[] = {0,    1,     -1,    7,      -7,     8,       -8,     127,
+                      -127, 128,   -128,  256,    -256,   384,     -384,   2047,
+                      2048, -2048, 65536, -65536, 123456, -123456, 524288, -524288};
     const uint16_t cnts[] = {
         0x0000u,          /* 128x128, no wrap */
         0x2000u,          /* 128x128, wrap */
@@ -359,8 +362,7 @@ static void test_reuse_and_invalidation(void) {
     build(true);
     expect_rebuild("first build", KJ_G2D_AFFINE_REBUILD_ATLAS);
     static kj_v2d first[4 * KJ_G2D_CACHE_QUADS];
-    memcpy(first, kj_g2d_bg_cache[0][3].quads,
-           kj_g2d_bg_cache[0][3].count * 4u * sizeof(kj_v2d));
+    memcpy(first, kj_g2d_bg_cache[0][3].quads, kj_g2d_bg_cache[0][3].count * 4u * sizeof(kj_v2d));
     build(true);
     expect_reuse("same input");
     assert(memcmp(first, kj_g2d_bg_cache[0][3].quads,

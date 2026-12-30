@@ -38,19 +38,19 @@ int main(void) {
      * two strip vertices span the block boundary. The final block holds
      * only vertex 4, so prim_rel[0] = 3 sits below its base of 4. */
     const uint32_t split[] = {
-        0x29u, 0x001f00c0u,         /* ATTR: opaque alpha so strips emit triangles */
-        0x40u, 2u,                  /* BEGIN GX_TRIANGLE_STRIP */
-        0x23u, 0u, 0u,              /* vertex 0 (block 0) */
-        0x23u, 0x10000u, 0u,        /* vertex 1 */
-        0x23u, 0x20000u, 0u,        /* vertex 2 */
-        0x23u, 0x30000u, 0u,        /* vertex 3 */
-        0x2Bu, 0u,                  /* TEX_PLTT: state command ends block 0 */
-        0x23u, 0x40000u, 0u,        /* vertex 4 (only vertex of block 1) */
+        0x29u, 0x001f00c0u,     /* ATTR: opaque alpha so strips emit triangles */
+        0x40u, 2u,              /* BEGIN GX_TRIANGLE_STRIP */
+        0x23u, 0u,          0u, /* vertex 0 (block 0) */
+        0x23u, 0x10000u,    0u, /* vertex 1 */
+        0x23u, 0x20000u,    0u, /* vertex 2 */
+        0x23u, 0x30000u,    0u, /* vertex 3 */
+        0x2Bu, 0u,              /* TEX_PLTT: state command ends block 0 */
+        0x23u, 0x40000u,    0u, /* vertex 4 (only vertex of block 1) */
     };
     const uint32_t continuation[] = {
-        0x23u, 0x50000u, 0u,        /* vertex 5 continues the open strip */
-        0x23u, 0x60000u, 0u,        /* vertex 6 */
-        0x41u,                      /* END */
+        0x23u, 0x50000u, 0u, /* vertex 5 continues the open strip */
+        0x23u, 0x60000u, 0u, /* vertex 6 */
+        0x41u,               /* END */
     };
     NitroPort_GxFifoWords(split, sizeof(split) / sizeof(split[0]));
     const dl_entry *rec = dl_slot(split, sizeof(split) / sizeof(split[0]));

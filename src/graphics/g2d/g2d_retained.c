@@ -146,8 +146,7 @@ void kj_g2d_map_keep(kj_g2d_layer_cache *lc, const uint8_t *vram, uint32_t vram_
 bool kj_g2d_bg_cache_matches(const kj_g2d_layer_cache *lc, const kj_g2d_bg_cache_source *src,
                              size_t key_bytes) {
     return lc->valid && key_bytes <= sizeof(lc->key) &&
-           kj_bytes_same(lc->key, src->key, key_bytes) &&
-           kj_bytes_same(lc->pal, src->pal, 512) &&
+           kj_bytes_same(lc->key, src->key, key_bytes) && kj_bytes_same(lc->pal, src->pal, 512) &&
            kj_g2d_map_matches(lc, src->vram, src->vram_size, src->map_off, src->map_len) &&
            lc->ext_src == src->ext &&
            (src->ext == NULL || kj_bytes_same(lc->ext, src->ext, 0x2000)) &&
@@ -281,8 +280,8 @@ void kj_g2d_watch_add(const void *memory, size_t size_bytes) {
             return;
         }
     }
-    units = ((uint32_t)size_bytes + (1u << KJ_G2D_WATCH_UNIT_SHIFT) - 1u) >>
-            KJ_G2D_WATCH_UNIT_SHIFT;
+    units =
+        ((uint32_t)size_bytes + (1u << KJ_G2D_WATCH_UNIT_SHIFT) - 1u) >> KJ_G2D_WATCH_UNIT_SHIFT;
     if (s_watch_units_used + units > KJ_G2D_WATCH_TOTAL_UNITS) {
         return;
     }
@@ -326,8 +325,8 @@ void kj_g2d_watch_written(const void *dest, uint32_t size_bytes) {
         }
         first = (uint32_t)((begin < reg->base ? reg->base : begin) - reg->base) >>
                 KJ_G2D_WATCH_UNIT_SHIFT;
-        last = (uint32_t)(((end > limit ? limit : end) - 1u - reg->base)) >>
-               KJ_G2D_WATCH_UNIT_SHIFT;
+        last =
+            (uint32_t)(((end > limit ? limit : end) - 1u - reg->base)) >> KJ_G2D_WATCH_UNIT_SHIFT;
         ++s_watch_now;
         for (uint32_t u = first; u <= last; ++u) {
             s_watch_stamps[reg->first_unit + u] = s_watch_now;
@@ -372,8 +371,7 @@ uint32_t kj_g2d_watch_latest(const void *range, uint32_t size_bytes) {
 static g2d_watch_stamps *watch_stamps_for(const kj_g2d_layer_cache *lc) {
     g2d_watch_stamps *free_slot = NULL;
 
-    for (unsigned i = 0u; i < sizeof(s_watch_cache_stamps) / sizeof(s_watch_cache_stamps[0]);
-         ++i) {
+    for (unsigned i = 0u; i < sizeof(s_watch_cache_stamps) / sizeof(s_watch_cache_stamps[0]); ++i) {
         if (s_watch_cache_stamps[i].owner == lc) {
             return &s_watch_cache_stamps[i];
         }
@@ -411,8 +409,7 @@ static bool watch_ranges_clean(const kj_g2d_layer_cache *lc, const uint8_t *vram
     }
     map_stamp = kj_g2d_watch_latest(vram + lc->map_off, lc->map_len);
     char_stamp = kj_g2d_watch_latest(vram + lc->char_lo, lc->char_len);
-    return entry->map != KJ_G2D_WATCH_UNWATCHED &&
-           entry->chars != KJ_G2D_WATCH_UNWATCHED &&
+    return entry->map != KJ_G2D_WATCH_UNWATCHED && entry->chars != KJ_G2D_WATCH_UNWATCHED &&
            map_stamp != KJ_G2D_WATCH_UNWATCHED && map_stamp <= entry->map &&
            char_stamp != KJ_G2D_WATCH_UNWATCHED && char_stamp <= entry->chars;
 }
@@ -428,8 +425,7 @@ bool kj_g2d_bg_cache_matches_watched(const kj_g2d_layer_cache *lc,
     if (!s_watch_enabled) {
         return kj_g2d_bg_cache_matches(lc, src, key_bytes);
     }
-    if (!lc->valid || key_bytes > sizeof(lc->key) ||
-        !kj_bytes_same(lc->key, src->key, key_bytes) ||
+    if (!lc->valid || key_bytes > sizeof(lc->key) || !kj_bytes_same(lc->key, src->key, key_bytes) ||
         !kj_bytes_same(lc->pal, src->pal, 512) || lc->ext_src != src->ext ||
         (src->ext != NULL && !kj_bytes_same(lc->ext, src->ext, 0x2000)) ||
         lc->map_off != src->map_off || lc->map_len != src->map_len) {
@@ -497,9 +493,9 @@ static void affine_key(const kj_g2d_span *c, int bg, bool ext16, const kj_g2d_af
     key[23] = (uint8_t)(ext16 ? 2 : 1); /* never hit a text or other-kind entry */
     key[24] = (uint8_t)c->y0;
     key[25] = (uint8_t)c->y1;
-    key[26] = (uint8_t)((c->nrows ? 1u : 0u) | (c->capture ? 2u : 0u) |
-                        (c->edge_stretch ? 4u : 0u) | (c->view != NULL ? 8u : 0u) |
-                        (e->ext ? 16u : 0u));
+    key[26] =
+        (uint8_t)((c->nrows ? 1u : 0u) | (c->capture ? 2u : 0u) | (c->edge_stretch ? 4u : 0u) |
+                  (c->view != NULL ? 8u : 0u) | (e->ext ? 16u : 0u));
     memcpy(key + 28, &kj_g2d_atlas_generation, 4);
     memcpy(key + 32, &c->bg_vram_size, 4);
     /* The view is applied as a vertex-shader uniform at draw time, not baked
@@ -517,8 +513,7 @@ static void affine_key(const kj_g2d_span *c, int bg, bool ext16, const kj_g2d_af
 #ifndef HGSS_PROFILE_OFF
 /* Why an affine layer was rebuilt. The order matches kj_g2d_bg_cache_matches
  * and is only for cold reporting; it never decides whether to reuse. */
-static int affine_rebuild_reason(const kj_g2d_layer_cache *lc,
-                                 const kj_g2d_bg_cache_source *src,
+static int affine_rebuild_reason(const kj_g2d_layer_cache *lc, const kj_g2d_bg_cache_source *src,
                                  const uint8_t key[KJ_G2D_CACHE_KEY_BYTES]) {
     if (!lc->valid) {
         return KJ_G2D_AFFINE_REBUILD_ATLAS;
@@ -564,7 +559,7 @@ bool kj_g2d_affine_bg_retained(const kj_g2d_span *c, int bg, bool ext16, kj_g2d_
     _Alignas(uint32_t) uint8_t key[KJ_G2D_CACHE_KEY_BYTES];
     affine_key(c, bg, ext16, &e, key);
     const uint8_t *ext = e.ext ? kj_g2d_ext_bg_slot(c->in, c->engine, bg) : NULL;
-    const kj_g2d_bg_cache_source src = {key, pal, c->bg_vram, c->bg_vram_size,
+    const kj_g2d_bg_cache_source src = {key,       pal,       c->bg_vram, c->bg_vram_size,
                                         e.map_off, e.map_len, ext};
     if (kj_g2d_bg_cache_matches(lc, &src, KJ_G2D_CACHE_KEY_BYTES)) {
         out->base = lc->quads;
@@ -584,8 +579,7 @@ bool kj_g2d_affine_bg_retained(const kj_g2d_span *c, int bg, bool ext16, kj_g2d_
     ++kj_g2d_affine_rebuilt;
     ++kj_g2d_affine_reason[reason];
 #endif
-    if (kj_g2d_bg_tiles_match(lc, &src) &&
-        memcmp(lc->key, key, KJ_G2D_CACHE_KEY_BYTES) == 0) {
+    if (kj_g2d_bg_tiles_match(lc, &src) && memcmp(lc->key, key, KJ_G2D_CACHE_KEY_BYTES) == 0) {
         /* Only colours changed (a fade or a glow): every quad stands, and
          * the atlas can recolour the pinned slots in place. */
         kj_g2d_recolor(lc->slots, lc->count);
@@ -647,8 +641,7 @@ uint32_t kj_g2d_steady_layers(const kj_line_regs *lines, int engine) {
         }
     }
     for (int bg = 2; bg < 4; ++bg) {
-        const bool is_affine = (mode == 1u && bg == 3) || mode == 2u ||
-                               (mode == 4u && bg == 2);
+        const bool is_affine = (mode == 1u && bg == 3) || mode == 2u || (mode == 4u && bg == 2);
         if (!is_affine) {
             continue;
         }
@@ -671,4 +664,3 @@ uint32_t kj_g2d_steady_layers(const kj_line_regs *lines, int engine) {
     }
     return steady;
 }
-

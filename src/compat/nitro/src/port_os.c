@@ -58,11 +58,11 @@ extern u64 svcGetSystemTick(void);
 extern u32 svcStoreProcessDataCache(u32 process, u32 addr, u32 size);
 extern u32 svcFlushProcessDataCache(u32 process, u32 addr, u32 size);
 extern u32 svcInvalidateProcessDataCache(u32 process, u32 addr, u32 size);
-#define PORT_CACHE_STORE(begin, size)                                                             \
+#define PORT_CACHE_STORE(begin, size)                                                              \
     svcStoreProcessDataCache(PORT_CACHE_PROCESS_HANDLE, (begin), (size))
 #define PORT_CACHE_FLUSH(begin, size)                                                              \
     svcFlushProcessDataCache(PORT_CACHE_PROCESS_HANDLE, (begin), (size))
-#define PORT_CACHE_INVALIDATE(begin, size)                                                        \
+#define PORT_CACHE_INVALIDATE(begin, size)                                                         \
     svcInvalidateProcessDataCache(PORT_CACHE_PROCESS_HANDLE, (begin), (size))
 static void port_ic_invalidate(u32 begin, u32 size) {
     register u32 r0 __asm__("r0") = begin;
@@ -82,7 +82,7 @@ extern void port_test_cache_invalidate(u32 begin, u32 size);
 extern u32 port_test_cache_store(u32 process, u32 addr, u32 size);
 extern void port_test_ic_invalidate_range(u32 begin, u32 size);
 extern void port_test_ic_invalidate_all(void);
-#define PORT_CACHE_STORE(begin, size)                                                             \
+#define PORT_CACHE_STORE(begin, size)                                                              \
     port_test_cache_store(PORT_CACHE_PROCESS_HANDLE, (begin), (size))
 #define PORT_CACHE_FLUSH(begin, size) port_test_cache_flush((begin), (size))
 #define PORT_CACHE_INVALIDATE(begin, size) port_test_cache_invalidate((begin), (size))

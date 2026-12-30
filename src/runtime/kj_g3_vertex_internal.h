@@ -436,8 +436,9 @@ static void rec_primitive_vertex(void) {
     /* Literal divisors: ARM11 has no hardware divide, so a runtime `% group`
      * compiles to __aeabi_uidivmod on every recorded vertex. `% 3u` and
      * `% 4u` become multiply/shift sequences. */
-    const bool group_boundary = s_primitive == 0 ? (s_prim_count % 3u == 0u)
-                              : s_primitive == 1 ? (s_prim_count % 4u == 0u) : false;
+    const bool group_boundary = s_primitive == 0   ? (s_prim_count % 3u == 0u)
+                                : s_primitive == 1 ? (s_prim_count % 4u == 0u)
+                                                   : false;
     if (group_boundary && !rec_palette_room()) {
         /* A block draws into one batch: end it before the batch changes. */
         rec_close_block();

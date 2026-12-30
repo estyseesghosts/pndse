@@ -38,9 +38,8 @@ static kj_g3_matrix matrix_words(const uint32_t words[16]) {
 }
 
 /* The original value-only union, kept as the differential reference. */
-static int old_union_find_or_add(kj_g3_matrix *u, uint16_t *u_gid, unsigned *count,
-                                 unsigned cap, const kj_g3_matrix *m, uint16_t gid,
-                                 uint32_t *memcmps) {
+static int old_union_find_or_add(kj_g3_matrix *u, uint16_t *u_gid, unsigned *count, unsigned cap,
+                                 const kj_g3_matrix *m, uint16_t gid, uint32_t *memcmps) {
     for (unsigned i = 0; i < *count; ++i) {
         ++*memcmps;
         if (gid != 0xFFFFu && u_gid[i] == gid) {
@@ -84,8 +83,7 @@ static void check_pair_equivalence(const kj_g3_matrix *pool, unsigned pool_count
 }
 
 static uint32_t predicted_memcmps(const kj_g3_matrix *u, const uint16_t *u_gid, unsigned count,
-                                  const kj_g3_matrix *m, uint16_t gid, int slot,
-                                  bool appended) {
+                                  const kj_g3_matrix *m, uint16_t gid, int slot, bool appended) {
     const unsigned visited = slot >= 0 && !appended ? (unsigned)slot + 1u : count;
     const uint32_t first = kj_g3_matrix_first_word(m);
     uint32_t compares = 0;
@@ -115,11 +113,10 @@ static void check_sequence(const kj_g3_matrix *inputs, const uint16_t *gids, uns
         const unsigned before_old = old_count;
         const unsigned before_new = new_count;
         const uint32_t before_memcmps = new_memcmps;
-        const int old_slot =
-            old_union_find_or_add(old_u, old_gid, &old_count, cap, &inputs[step], gids[step],
-                                  &old_memcmps);
-        const int new_slot = kj_g3_union_find_or_add(new_u, new_gid, &new_count, cap,
-                                                     &inputs[step], gids[step], &new_memcmps);
+        const int old_slot = old_union_find_or_add(old_u, old_gid, &old_count, cap, &inputs[step],
+                                                   gids[step], &old_memcmps);
+        const int new_slot = kj_g3_union_find_or_add(new_u, new_gid, &new_count, cap, &inputs[step],
+                                                     gids[step], &new_memcmps);
         check(old_slot == new_slot, "slot result differs from reference");
         check(old_count == new_count, "count differs from reference");
         if (old_slot >= 0) {
@@ -127,13 +124,12 @@ static void check_sequence(const kj_g3_matrix *inputs, const uint16_t *gids, uns
         }
         const bool appended = new_count != before_new;
         check((old_count != before_old) == appended, "append flag differs");
-        check(new_memcmps - before_memcmps ==
-                  predicted_memcmps(new_u, new_gid, before_new, &inputs[step], gids[step], new_slot,
-                                    appended),
+        check(new_memcmps - before_memcmps == predicted_memcmps(new_u, new_gid, before_new,
+                                                                &inputs[step], gids[step], new_slot,
+                                                                appended),
               "memcmp counter must count only full comparisons");
         for (unsigned i = 0; i < new_count; ++i) {
-            check(memcmp(&old_u[i], &new_u[i], sizeof(new_u[i])) == 0,
-                  "union matrix bytes differ");
+            check(memcmp(&old_u[i], &new_u[i], sizeof(new_u[i])) == 0, "union matrix bytes differ");
             check(old_gid[i] == new_gid[i], "union gid differs");
         }
     }
@@ -181,8 +177,7 @@ static void check_capacity_and_order(void) {
     check(old_count == 3 && new_count == 3, "capacity 3 must fill exactly");
     slot = kj_g3_union_find_or_add(new_u, new_gid, &new_count, 3, &zero, 0xFFFF, &new_memcmps);
     check(slot == 0 && new_count == 3, "+0 duplicate must match while full");
-    slot = kj_g3_union_find_or_add(new_u, new_gid, &new_count, 3, &neg_zero, 0xFFFF,
-                                   &new_memcmps);
+    slot = kj_g3_union_find_or_add(new_u, new_gid, &new_count, 3, &neg_zero, 0xFFFF, &new_memcmps);
     check(slot == 1 && new_count == 3, "-0 duplicate must stay distinct from +0");
     slot = kj_g3_union_find_or_add(new_u, new_gid, &new_count, 3, &full_a, 0xFFFF, &new_memcmps);
     check(slot == -1 && new_count == 3, "miss at capacity must stay full");
@@ -195,10 +190,10 @@ static void check_capacity_and_order(void) {
     new_memcmps = 0;
     old_union_find_or_add(old_u, old_gid, &old_count, 16, &nan_a, 0x42, &old_memcmps);
     kj_g3_union_find_or_add(new_u, new_gid, &new_count, 16, &nan_a, 0x42, &new_memcmps);
-    const int old_by_gid = old_union_find_or_add(old_u, old_gid, &old_count, 16, &nan_b, 0x42,
-                                                 &old_memcmps);
-    const int new_by_gid = kj_g3_union_find_or_add(new_u, new_gid, &new_count, 16, &nan_b, 0x42,
-                                                   &new_memcmps);
+    const int old_by_gid =
+        old_union_find_or_add(old_u, old_gid, &old_count, 16, &nan_b, 0x42, &old_memcmps);
+    const int new_by_gid =
+        kj_g3_union_find_or_add(new_u, new_gid, &new_count, 16, &nan_b, 0x42, &new_memcmps);
     check(old_by_gid == 0 && new_by_gid == 0 && old_count == 1 && new_count == 1,
           "gid match must take precedence over bytes");
     check(new_memcmps == 0, "gid match must not count a memcmp");
@@ -207,19 +202,15 @@ static void check_capacity_and_order(void) {
     new_count = 0;
     new_memcmps = 0;
     kj_g3_union_find_or_add(new_u, new_gid, &new_count, 16, &nan_a, 0xFFFF, &new_memcmps);
-    slot = kj_g3_union_find_or_add(new_u, new_gid, &new_count, 16, &nan_same, 0xFFFF,
-                                   &new_memcmps);
+    slot = kj_g3_union_find_or_add(new_u, new_gid, &new_count, 16, &nan_same, 0xFFFF, &new_memcmps);
     check(slot == 0 && new_count == 1, "identical NaN bits must match");
     slot = kj_g3_union_find_or_add(new_u, new_gid, &new_count, 16, &nan_b, 0xFFFF, &new_memcmps);
     check(slot == 1 && new_count == 2, "NaN payload difference must append");
-    slot = kj_g3_union_find_or_add(new_u, new_gid, &new_count, 16, &full_a, 0xFFFF,
-                                   &new_memcmps);
+    slot = kj_g3_union_find_or_add(new_u, new_gid, &new_count, 16, &full_a, 0xFFFF, &new_memcmps);
     check(slot == 2 && new_count == 3, "first full matrix must append");
-    slot = kj_g3_union_find_or_add(new_u, new_gid, &new_count, 16, &full_b, 0xFFFF,
-                                   &new_memcmps);
+    slot = kj_g3_union_find_or_add(new_u, new_gid, &new_count, 16, &full_b, 0xFFFF, &new_memcmps);
     check(slot == 3 && new_count == 4, "last-word difference must append");
-    slot = kj_g3_union_find_or_add(new_u, new_gid, &new_count, 16, &full_a, 0xFFFF,
-                                   &new_memcmps);
+    slot = kj_g3_union_find_or_add(new_u, new_gid, &new_count, 16, &full_a, 0xFFFF, &new_memcmps);
     check(slot == 2 && new_count == 4, "first-word match plus later words must match");
 }
 
@@ -236,12 +227,12 @@ int main(void) {
         {0x3f800000u, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1},
         {0x3f800000u, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
         {0x7fc00000u, 0x11111111u, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
-        {0xffffffffu, 0xffffffffu, 0xffffffffu, 0xffffffffu, 0xffffffffu, 0xffffffffu,
-         0xffffffffu, 0xffffffffu, 0xffffffffu, 0xffffffffu, 0xffffffffu, 0xffffffffu,
-         0xffffffffu, 0xffffffffu, 0xffffffffu, 0xffffffffu},
-        {0xffffffffu, 0xfffffffeu, 0xffffffffu, 0xffffffffu, 0xffffffffu, 0xffffffffu,
-         0xffffffffu, 0xffffffffu, 0xffffffffu, 0xffffffffu, 0xffffffffu, 0xffffffffu,
-         0xffffffffu, 0xffffffffu, 0xffffffffu, 0xffffffffu},
+        {0xffffffffu, 0xffffffffu, 0xffffffffu, 0xffffffffu, 0xffffffffu, 0xffffffffu, 0xffffffffu,
+         0xffffffffu, 0xffffffffu, 0xffffffffu, 0xffffffffu, 0xffffffffu, 0xffffffffu, 0xffffffffu,
+         0xffffffffu, 0xffffffffu},
+        {0xffffffffu, 0xfffffffeu, 0xffffffffu, 0xffffffffu, 0xffffffffu, 0xffffffffu, 0xffffffffu,
+         0xffffffffu, 0xffffffffu, 0xffffffffu, 0xffffffffu, 0xffffffffu, 0xffffffffu, 0xffffffffu,
+         0xffffffffu, 0xffffffffu},
         {0x00000000u, 0x80000000u, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
         {0x00000000u, 0x00000000u, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
     };

@@ -63,14 +63,14 @@ int main(void) {
     strip_head[hn++] = 0x29;
     strip_head[hn++] = 0x001f00c0; /* ATTR: opaque, unlit */
     strip_head[hn++] = 0x40;
-    strip_head[hn++] = 2;          /* BEGIN GX_TRIANGLE_STRIP */
+    strip_head[hn++] = 2; /* BEGIN GX_TRIANGLE_STRIP */
     for (int k = 0; k < 6; k++) {
         strip_head[hn++] = 0x23;
         strip_head[hn++] = (uint32_t)(k * 17) | ((uint32_t)(k * 7) << 16);
         strip_head[hn++] = 0x2000u + (uint32_t)k * 13u;
     }
     strip_head[hn++] = 0x2B;
-    strip_head[hn++] = 0;          /* no-op TEX_PLTT splits into a second block */
+    strip_head[hn++] = 0; /* no-op TEX_PLTT splits into a second block */
     for (int k = 6; k < 9; k++) {
         strip_head[hn++] = 0x23;
         strip_head[hn++] = (uint32_t)(k * 17) | ((uint32_t)(k * 7) << 16);
@@ -81,7 +81,7 @@ int main(void) {
         strip_tail[tn++] = (uint32_t)(k * 17) | ((uint32_t)(k * 7) << 16);
         strip_tail[tn++] = 0x2000u + (uint32_t)k * 13u;
     }
-    strip_tail[tn++] = 0x41;       /* END after the display-list boundary */
+    strip_tail[tn++] = 0x41; /* END after the display-list boundary */
     for (int f = 0; f < 2000; f++) {
         NitroPort_GxDirectWrite(0x29, 0x001f00c0u | ((f / 64) & 1 ? 15u : 0u));
         NitroPort_GxDirectWrite(0x2a, (uint32_t)((f / 128) % 4) << 30);

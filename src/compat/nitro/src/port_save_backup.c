@@ -47,7 +47,7 @@ typedef struct {
 
 static backup s_list[BACKUPS_MAX];
 static int s_count;
-static BOOL s_auto_done;       /* the session's automatic backup succeeded */
+static BOOL s_auto_done; /* the session's automatic backup succeeded */
 static time_t s_auto_retry_after;
 
 /* The folder of the save, and its name without the ending. */
@@ -180,8 +180,8 @@ BOOL PortSaveBackup_Recover(unsigned char *image) {
             continue;
         }
         (void)setvbuf(file, NULL, _IONBF, 0);
-        if (fseek(file, 0, SEEK_END) == 0 &&
-            ftell(file) == (long)PORT_SAVE_BYTES && fseek(file, 0, SEEK_SET) == 0 &&
+        if (fseek(file, 0, SEEK_END) == 0 && ftell(file) == (long)PORT_SAVE_BYTES &&
+            fseek(file, 0, SEEK_SET) == 0 &&
             fread(image, 1, PORT_SAVE_BYTES, file) == PORT_SAVE_BYTES) {
             ok = PortCard_ImageValid(image);
         }

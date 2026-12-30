@@ -75,13 +75,11 @@ int main(void) {
             } else {
                 if (s_passed_on != before || gpuCmdBufOffset != BUFFER_WORDS) {
                     fprintf(stderr, "FAIL exact fit: length %u, offset %u, end %u\n",
-                            (unsigned)paramlength, (unsigned)offset,
-                            (unsigned)gpuCmdBufOffset);
+                            (unsigned)paramlength, (unsigned)offset, (unsigned)gpuCmdBufOffset);
                     return EXIT_FAILURE;
                 }
                 const u32 rest = paramlength - 1u;
-                if (buf[offset] != params[0] ||
-                    buf[offset + 1u] != (header | (rest << 20))) {
+                if (buf[offset] != params[0] || buf[offset + 1u] != (header | (rest << 20))) {
                     fprintf(stderr, "FAIL command header: length %u\n", (unsigned)paramlength);
                     return EXIT_FAILURE;
                 }

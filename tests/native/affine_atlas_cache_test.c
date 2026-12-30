@@ -22,10 +22,16 @@ kj_g2d_stats kj_g2d_counters;
 static unsigned int s_lookups;
 static uint8_t s_seen[16][64];
 
-void *linearAlloc(size_t n) { return malloc(n); }
-void linearFree(void *p) { free(p); }
+void *linearAlloc(size_t n) {
+    return malloc(n);
+}
+void linearFree(void *p) {
+    free(p);
+}
 
-void NitroPort_Log(const char *fmt, ...) { (void)fmt; }
+void NitroPort_Log(const char *fmt, ...) {
+    (void)fmt;
+}
 
 int kj_layout_obj_dx(const kj_layout_row *rows, uint32_t n, int cx, int cy) {
     (void)rows;
@@ -42,7 +48,9 @@ kj_v2d *kj_gpu_quads_alloc(uint32_t count, uint32_t *first) {
     return arena;
 }
 
-void kj_gpu_quads_reset_to(uint32_t first) { (void)first; }
+void kj_gpu_quads_reset_to(uint32_t first) {
+    (void)first;
+}
 
 void kj_palette_check(kj_palette *p) {
     for (unsigned i = 0; i < p->count; ++i) {
@@ -61,8 +69,8 @@ kj_tile_ref kj_atlas_tile(uint32_t source, const uint8_t *tile, uint32_t off, bo
     for (size_t i = 0; i < n; ++i) {
         any |= tile[i];
     }
-    kj_tile_ref ref = {(uint16_t)((off / 64u + (id & 63u) * 1024u) % 16384u),
-                       (uint8_t)(any == 0), 1};
+    kj_tile_ref ref = {(uint16_t)((off / 64u + (id & 63u) * 1024u) % 16384u), (uint8_t)(any == 0),
+                       1};
     if (tile[0] == 0x5A && tile[1] == 0xA5) {
         ref.valid = 0; /* atlas full */
     }
@@ -194,18 +202,19 @@ static void compare_case(const char *name, uint16_t cnt, int16_t pa, int16_t pb,
 
     if (na != nb || a.incomplete != b.incomplete ||
         memcmp(prod_q, ref_q, na * 4u * sizeof(kj_v2d)) != 0 ||
-        memcmp(prod_slots, ref_slots, na * sizeof(uint16_t)) != 0 ||
-        a.char_lo != b.char_lo || a.char_hi != b.char_hi) {
-        fprintf(stderr, "FAIL %s: %lu vs %lu quads, %u vs %u lookups, incomplete %d/%d\n",
-                name, (unsigned long)na, (unsigned long)nb, cached_lookups, ref_lookups,
-                a.incomplete, b.incomplete);
+        memcmp(prod_slots, ref_slots, na * sizeof(uint16_t)) != 0 || a.char_lo != b.char_lo ||
+        a.char_hi != b.char_hi) {
+        fprintf(stderr, "FAIL %s: %lu vs %lu quads, %u vs %u lookups, incomplete %d/%d\n", name,
+                (unsigned long)na, (unsigned long)nb, cached_lookups, ref_lookups, a.incomplete,
+                b.incomplete);
         assert(false);
     }
     assert(cached_lookups == ref_lookups); /* both decoders share the tile key */
     if (ext16 && !with_full && na > 64u) {
         if (cached_lookups >= na) {
-            fprintf(stderr, "FAIL cache active: cnt=%04x mat=(%d,%d,%d,%d) sx=%d sy=%d seed=%u "
-                            "quads=%lu lookups=%u\n",
+            fprintf(stderr,
+                    "FAIL cache active: cnt=%04x mat=(%d,%d,%d,%d) sx=%d sy=%d seed=%u "
+                    "quads=%lu lookups=%u\n",
                     cnt, pa, pb, pc, pd, sx, sy, seed, (unsigned long)na, cached_lookups);
             assert(false);
         }
@@ -229,11 +238,10 @@ static void test_pbank_variation(void) {
             for (unsigned s = 0; s < sizeof(scrolls) / sizeof(scrolls[0]); ++s) {
                 for (int ext16 = 0; ext16 < 2; ++ext16) {
                     for (int full = 0; full < 2; ++full) {
-                        compare_case("pbank variation",
-                                     (uint16_t)(cnts[c] | (3u << 8)),
-                                     mats[m].pa, mats[m].pb, mats[m].pc, mats[m].pd,
-                                     scrolls[s], -scrolls[(s + 2) % 5], ext16 != 0,
-                                     c + m + s + (unsigned)full, full != 0);
+                        compare_case("pbank variation", (uint16_t)(cnts[c] | (3u << 8)), mats[m].pa,
+                                     mats[m].pb, mats[m].pc, mats[m].pd, scrolls[s],
+                                     -scrolls[(s + 2) % 5], ext16 != 0, c + m + s + (unsigned)full,
+                                     full != 0);
                         ++cases;
                     }
                 }
@@ -261,8 +269,9 @@ static void test_exact_lookup_count(void) {
     for (int ty = e.ty0; ty <= e.ty1; ++ty) {
         for (int tx = e.tx0; tx <= e.tx1; ++tx) {
             const uint32_t mty = (uint32_t)ty & 31u, mtx = (uint32_t)tx & 31u;
-            const uint16_t entry = (uint16_t)(s_vram[3u * 0x800u + (mty * 32u + mtx) * 2u] |
-                                               (s_vram[3u * 0x800u + (mty * 32u + mtx) * 2u + 1u] << 8));
+            const uint16_t entry =
+                (uint16_t)(s_vram[3u * 0x800u + (mty * 32u + mtx) * 2u] |
+                           (s_vram[3u * 0x800u + (mty * 32u + mtx) * 2u + 1u] << 8));
             seen[entry >> 12][entry & 63u] = 1;
         }
     }
@@ -278,9 +287,9 @@ static void test_exact_lookup_count(void) {
             stub_distinct += s_seen[b][t];
         }
     }
-    printf("pbank atlas cache: %u map keys, %u stub keys -> %u lookups for %lu quads\n",
-           distinct, stub_distinct, s_lookups, (unsigned long)n);
-    assert(stub_distinct == distinct); /* exact (tile, pbank) key set */
+    printf("pbank atlas cache: %u map keys, %u stub keys -> %u lookups for %lu quads\n", distinct,
+           stub_distinct, s_lookups, (unsigned long)n);
+    assert(stub_distinct == distinct);              /* exact (tile, pbank) key set */
     assert(s_lookups >= distinct && s_lookups < n); /* cache hits, slot collisions allowed */
 }
 

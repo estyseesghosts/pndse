@@ -50,12 +50,10 @@ typedef struct {
 } cheat_records;
 
 static const cheat_records k_records_gen4 = {
-    NITRO_PORT_MOVE_BYTES_GEN4, k_move_gen4,
-    NITRO_PORT_SPECIES_BYTES_GEN4, k_species_gen4, false,
+    NITRO_PORT_MOVE_BYTES_GEN4, k_move_gen4, NITRO_PORT_SPECIES_BYTES_GEN4, k_species_gen4, false,
 };
 static const cheat_records k_records_gen5 = {
-    NITRO_PORT_MOVE_BYTES_GEN5, k_move_gen5,
-    NITRO_PORT_SPECIES_BYTES_GEN5, k_species_gen5, true,
+    NITRO_PORT_MOVE_BYTES_GEN5, k_move_gen5, NITRO_PORT_SPECIES_BYTES_GEN5, k_species_gen5, true,
 };
 
 static const cheat_records *records_for(NitroPortCheatLayout layout) {
@@ -219,8 +217,8 @@ int NitroPort_AskHour(int hour) {
 
 /* ----------------------------------------------------------------- lists */
 
-void NitroPort_EditLearnsetLayout(int species, int form, unsigned short *list,
-                                  size_t list_bytes, NitroPortCheatLayout layout) {
+void NitroPort_EditLearnsetLayout(int species, int form, unsigned short *list, size_t list_bytes,
+                                  NitroPortCheatLayout layout) {
     const cheat_records *const rec = records_for(layout);
     if (rec == NULL || list == NULL || list_bytes % sizeof(*list) != 0) {
         return;

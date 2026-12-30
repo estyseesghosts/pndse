@@ -71,8 +71,8 @@ kj_tile_ref kj_atlas_tile(uint32_t source, const uint8_t *tile, uint32_t off, bo
     }
     assert(pal != NULL);
     (void)source;
-    return (kj_tile_ref){(uint16_t)((off / 64u + (id & 15u) * 1024u) % 16384u),
-                         (uint8_t)(any == 0), 1};
+    return (kj_tile_ref){(uint16_t)((off / 64u + (id & 15u) * 1024u) % 16384u), (uint8_t)(any == 0),
+                         1};
 }
 
 void kj_atlas_recolor(const uint16_t *slots, uint32_t count, kj_palette *palettes) {
@@ -186,16 +186,15 @@ static void compare_extent_and_quads(const char *name) {
     const uint32_t na = kj_g2d_affine_bg(&s_span, 3, ext16, &a);
     const uint32_t nb = ref_kj_g2d_affine_bg(&s_span, 3, ext16, &b);
     if (na != nb || memcmp(prod_q, ref_q, na * 4u * sizeof(kj_v2d)) != 0) {
-        fprintf(stderr, "FAIL %s: %lu vs %lu quads\n", name, (unsigned long)na,
-                (unsigned long)nb);
+        fprintf(stderr, "FAIL %s: %lu vs %lu quads\n", name, (unsigned long)na, (unsigned long)nb);
         assert(false);
     }
     assert(!a.incomplete);
 }
 
 static void test_extent_cases(void) {
-    const uint16_t cnts[] = {0x0000u, 0x2000u, 0x4000u, 0x6000u, 0x8000u, 0xA000u, 0xC000u,
-                             0xE000u};
+    const uint16_t cnts[] = {0x0000u, 0x2000u, 0x4000u, 0x6000u,
+                             0x8000u, 0xA000u, 0xC000u, 0xE000u};
     const struct {
         int16_t pa, pb, pc, pd;
     } mats[] = {

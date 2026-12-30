@@ -55,8 +55,7 @@ static bool stage_overlaps(const NitroPortStageBox *box, int x0, int y0, int x1,
     return box->x0 < x1 && box->x1 > x0 && box->y0 < y1 && box->y1 > y0;
 }
 
-static bool stage_overlaps_visible(const NitroPortStageBox *box,
-                                   const kj_field_view_desc *view) {
+static bool stage_overlaps_visible(const NitroPortStageBox *box, const kj_field_view_desc *view) {
     /* Only compare with vis_*; no float arithmetic in the per-frame path. */
     return (float)box->x0 < view->vis_x1 && (float)box->x1 > view->vis_x0 &&
            (float)box->y0 < view->vis_y1 && (float)box->y1 > view->vis_y0;
@@ -73,8 +72,7 @@ static bool stage_view_wide(const kj_field_view_desc *view) {
         return false;
     }
     /* Legacy is wider by a few tens of pixels, so it gets the same rule as 1x. */
-    return view->effective_mode == KJ_FIELD_VIEW_1X ||
-           view->effective_mode == KJ_FIELD_VIEW_LEGACY;
+    return view->effective_mode == KJ_FIELD_VIEW_1X || view->effective_mode == KJ_FIELD_VIEW_LEGACY;
 }
 
 static bool stage_in_field(const kj_field_view_desc *view) {
@@ -83,8 +81,8 @@ static bool stage_in_field(const kj_field_view_desc *view) {
 
 static bool stage_same_view(const stage_entry *entry, const kj_field_view_desc *view) {
     return entry->view_generation == view->view_generation &&
-           entry->effective_mode == view->effective_mode &&
-           entry->scene_id == view->scene_id && entry->upper_field == view->upper_field;
+           entry->effective_mode == view->effective_mode && entry->scene_id == view->scene_id &&
+           entry->upper_field == view->upper_field;
 }
 
 static bool stage_blocked(unsigned int blocked, int direction) {
@@ -111,8 +109,8 @@ static bool stage_leads_out(const NitroPortStageBox *box, int direction) {
 }
 
 /* vis_* are whole DS pixels; snap once so the step choice stays integer. */
-static int stage_distance_to_edge(const NitroPortStageBox *box,
-                                  const kj_field_view_desc *view, int direction) {
+static int stage_distance_to_edge(const NitroPortStageBox *box, const kj_field_view_desc *view,
+                                  int direction) {
     switch (direction) {
     case NITRO_PORT_STAGE_UP:
         return box->y0 - (int)view->vis_y0;
@@ -125,15 +123,16 @@ static int stage_distance_to_edge(const NitroPortStageBox *box,
     }
 }
 
-static int stage_choose_direction(const NitroPortStageBox *box,
-                                  const kj_field_view_desc *view, int current,
-                                  unsigned int blocked) {
+static int stage_choose_direction(const NitroPortStageBox *box, const kj_field_view_desc *view,
+                                  int current, unsigned int blocked) {
     if (stage_leads_out(box, current) && !stage_blocked(blocked, current)) {
         return current;
     }
 
     static const int order[4] = {
-        NITRO_PORT_STAGE_UP, NITRO_PORT_STAGE_DOWN, NITRO_PORT_STAGE_LEFT,
+        NITRO_PORT_STAGE_UP,
+        NITRO_PORT_STAGE_DOWN,
+        NITRO_PORT_STAGE_LEFT,
         NITRO_PORT_STAGE_RIGHT,
     };
     int best = -1;
@@ -157,8 +156,7 @@ static void stage_log(const char *what, const NitroPortStageBox *box) {
         return;
     }
     ++s_log_count;
-    NitroPort_Log("[stage] %s at %d..%d %d..%d", what, box->x0, box->x1, box->y0,
-                  box->y1);
+    NitroPort_Log("[stage] %s at %d..%d %d..%d", what, box->x0, box->x1, box->y0, box->y1);
 }
 
 int NitroPort_StageLeave(const void *actor, const NitroPortStageBox *box, int direction) {
@@ -181,8 +179,8 @@ int NitroPort_StageLeave(const void *actor, const NitroPortStageBox *box, int di
     }
 
     const kj_field_view_desc *view = kj_field_view_current();
-    if (!stage_in_field(view) || !stage_view_wide(view) ||
-        !stage_overlaps_visible(box, view) || stage_overlaps_ds(box)) {
+    if (!stage_in_field(view) || !stage_view_wide(view) || !stage_overlaps_visible(box, view) ||
+        stage_overlaps_ds(box)) {
         return 0;
     }
 
@@ -215,9 +213,8 @@ int NitroPort_StageNext(const void *actor, const NitroPortStageBox *box, int rea
     ++entry->calls;
     /* Bounded steps and calls make it impossible for one actor to stay for ever. */
     if (entry->steps >= STAGE_MAX_STEPS || entry->calls >= STAGE_MAX_CALLS ||
-        !stage_same_view(entry, view) || !stage_in_field(view) ||
-        !stage_view_wide(view) || box == NULL ||
-        !stage_overlaps_visible(box, view)) {
+        !stage_same_view(entry, view) || !stage_in_field(view) || !stage_view_wide(view) ||
+        box == NULL || !stage_overlaps_visible(box, view)) {
         stage_release(slot);
         return NITRO_PORT_STAGE_REMOVE;
     }

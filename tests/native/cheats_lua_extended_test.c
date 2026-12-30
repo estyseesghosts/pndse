@@ -32,7 +32,9 @@ int NitroPort_GameUsableItem(int index) {
     (void)index;
     return 0;
 }
-int NitroPort_GameBoxesAllowed(void) { return 0; }
+int NitroPort_GameBoxesAllowed(void) {
+    return 0;
+}
 int NitroPort_GameMonDetails(int slot, NitroPortMonDetails *out) {
     (void)slot;
     (void)out;
@@ -210,10 +212,9 @@ static void test_lua_and_config(const char *folder) {
     assert(loaded > 40);
     kj_scripts_close();
 
-    static const char original[] =
-        "# Keep this note\n"
-        "fast_text = off\n"
-        "shop_sale.percent = 50\n";
+    static const char original[] = "# Keep this note\n"
+                                   "fast_text = off\n"
+                                   "shop_sale.percent = 50\n";
     size_t length = 0;
     char *edited = kj_cheats_edit(original, sizeof(original) - 1, "fast_text", true, &length);
     assert(edited != NULL);
@@ -238,12 +239,11 @@ static void test_lua_and_config(const char *folder) {
     copy_script(folder, "level_cap");
     char config_path[512];
     snprintf(config_path, sizeof(config_path), "%s/cheats.txt", folder);
-    write_text(config_path,
-               "# Keep this note\n"
-               "no_encounters = off\n"
-               "infinite_repel = off\n"
-               "shop_sale.percent = 70\n"
-               "level_cap.limit = 30\n");
+    write_text(config_path, "# Keep this note\n"
+                            "no_encounters = off\n"
+                            "infinite_repel = off\n"
+                            "shop_sale.percent = 70\n"
+                            "level_cap.limit = 30\n");
     kj_cheats_load(folder, "heartgold", 11);
     assert(NitroPort_AskEncounter(0, 50, 1) == 1);
     assert(!NitroPort_AskRepel(0));
@@ -330,9 +330,8 @@ static void test_new_recovery(const char *folder) {
 static void test_large_config(const char *folder) {
     char config_path[512];
     snprintf(config_path, sizeof(config_path), "%s/cheats.txt", folder);
-    const char *note =
-        "# This comment keeps the file above the 8 KiB cap.\n"
-        "################################################################\n";
+    const char *note = "# This comment keeps the file above the 8 KiB cap.\n"
+                       "################################################################\n";
     FILE *file = fopen(config_path, "wb");
     assert(file != NULL);
     for (int i = 0; i < 150; ++i) {
@@ -409,8 +408,7 @@ static void test_chart_bounds(void) {
 
     const kj_scripts_config config = {.game = "heartgold", .seed = 3};
     assert(kj_scripts_open(&config));
-    assert(run_source("inverse",
-                        "on.type_matchup(function(e) e.percent = 200 end)"));
+    assert(run_source("inverse", "on.type_matchup(function(e) e.percent = 200 end)"));
     game_log[0] = '\0';
     assert(NitroPort_AskTypeChart((const unsigned char(*)[3])chart) == chart);
     assert(game_logged("type chart has no end mark in 330 rows"));
@@ -419,8 +417,7 @@ static void test_chart_bounds(void) {
 
     unsigned char bad[][3] = {{0, 5, 5}, {20, 1, 10}, {0xFF, 0xFF, 0}};
     assert(kj_scripts_open(&config));
-    assert(run_source("inverse",
-                        "on.type_matchup(function(e) e.percent = 200 end)"));
+    assert(run_source("inverse", "on.type_matchup(function(e) e.percent = 200 end)"));
     assert(NitroPort_AskTypeChart(bad) == bad);
     unsigned char bad_defend[][3] = {{0, 5, 5}, {1, 99, 10}, {0xFF, 0xFF, 0}};
     assert(NitroPort_AskTypeChart(bad_defend) == bad_defend);
@@ -434,8 +431,7 @@ static void test_moveset_contract(void) {
     int moves[4] = {33, 0, 45, 0}, item = 17;
 
     assert(kj_scripts_open(&config));
-    assert(run_source("item_only",
-                        "on.moveset(function(e) e.item = item.LIGHT_BALL end)"));
+    assert(run_source("item_only", "on.moveset(function(e) e.item = item.LIGHT_BALL end)"));
     assert(NitroPort_AskMoveset(NITRO_PORT_ORIGIN_WILD, 0, 25, 5, moves, &item));
     assert(moves[0] == 33 && moves[1] == 45 && moves[2] == 0 && moves[3] == 0);
     assert(item != 17);
@@ -443,25 +439,33 @@ static void test_moveset_contract(void) {
 
     assert(kj_scripts_open(&config));
     assert(run_source("zero",
-                        "on.moveset(function(e) e.move1, e.move2, e.move3, e.move4 = 0, 0, 0, 0 "
-                        "end)"));
-    moves[0] = 33; moves[1] = 0; moves[2] = 45; moves[3] = 0;
+                      "on.moveset(function(e) e.move1, e.move2, e.move3, e.move4 = 0, 0, 0, 0 "
+                      "end)"));
+    moves[0] = 33;
+    moves[1] = 0;
+    moves[2] = 45;
+    moves[3] = 0;
     assert(NitroPort_AskMoveset(NITRO_PORT_ORIGIN_WILD, 0, 25, 5, moves, &item));
     assert(moves[0] == 33 && moves[1] == 0 && moves[2] == 0 && moves[3] == 0);
     kj_scripts_close();
 
     assert(kj_scripts_open(&config));
-    assert(run_source("dups",
-                        "on.moveset(function(e) e.move1 = 98; e.move2 = 98; "
-                        "e.move3 = 0; e.move4 = 85 end)"));
-    moves[0] = 33; moves[1] = 0; moves[2] = 45; moves[3] = 0;
+    assert(run_source("dups", "on.moveset(function(e) e.move1 = 98; e.move2 = 98; "
+                              "e.move3 = 0; e.move4 = 85 end)"));
+    moves[0] = 33;
+    moves[1] = 0;
+    moves[2] = 45;
+    moves[3] = 0;
     assert(NitroPort_AskMoveset(NITRO_PORT_ORIGIN_WILD, 0, 25, 5, moves, &item));
     assert(moves[0] == 98 && moves[1] == 85 && moves[2] == 0 && moves[3] == 0);
     kj_scripts_close();
 
     assert(kj_scripts_open(&config));
     assert(run_source("same", "on.moveset(function(e) end)"));
-    moves[0] = 98; moves[1] = 85; moves[2] = 0; moves[3] = 0;
+    moves[0] = 98;
+    moves[1] = 85;
+    moves[2] = 0;
+    moves[3] = 0;
     const int old_item = item;
     assert(!NitroPort_AskMoveset(NITRO_PORT_ORIGIN_WILD, 0, 25, 5, moves, &item));
     assert(item == old_item);

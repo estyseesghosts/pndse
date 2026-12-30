@@ -224,11 +224,12 @@ typedef struct kj_g3_frame {
 
 /* Names of the IDs above, in order (logs and the wide_layouts.txt override). */
 #define KJ_SCREEN_NAMES_INIT                                                                       \
-    {"unknown",   "field",     "battle",     "title",       "intro",      "mainmenu", "oakspeech",  \
-     "party",     "summary",   "bag",        "pcbox",       "pokedex",    "pokegear", "gearmap",    \
-     "gearphone", "gearradio", "gearconfig", "trainercard", "signature",  "options",  "flymap",     \
-     "starter",   "credits",   "easychat",   "naming",      "other",      "halloffame",             \
-     "mysterygift", "pokewalker", "voltorbflip", "safari", "berrypots"}
+    {"unknown",   "field",    "battle",     "title",       "intro",      "mainmenu",               \
+     "oakspeech", "party",    "summary",    "bag",         "pcbox",      "pokedex",                \
+     "pokegear",  "gearmap",  "gearphone",  "gearradio",   "gearconfig", "trainercard",            \
+     "signature", "options",  "flymap",     "starter",     "credits",    "easychat",               \
+     "naming",    "other",    "halloffame", "mysterygift", "pokewalker", "voltorbflip",            \
+     "safari",    "berrypots"}
 
 /* One wide-layout rule (issue #16; Unown's ss3ds_widelayouts.h rows).
  * Columns and lines are the DS's; the wide top screen shows DS columns

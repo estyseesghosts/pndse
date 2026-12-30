@@ -196,8 +196,8 @@ static uint32_t reference_affine_bg(const kj_g2d_span *c, int bg, bool ext16, kj
                 tile = c->bg_vram[(scr_base + (uint32_t)(mty * tiles + mtx)) & mask];
             }
             const uint32_t toff = (char_base + tile * 64u) & mask;
-            const kj_tile_ref t = kj_atlas_tile((uint32_t)(c->engine * 2), c->bg_vram + toff,
-                                                toff, true, &dummy, 0);
+            const kj_tile_ref t =
+                kj_atlas_tile((uint32_t)(c->engine * 2), c->bg_vram + toff, toff, true, &dummy, 0);
             if (!t.valid || t.transparent) {
                 ++st->skipped;
                 have_prev = false;
@@ -287,9 +287,9 @@ static void build_map(bool ext16, unsigned seed) {
     }
 }
 
-static void check_case(const char *name, int16_t pa, int16_t pb, int16_t pc, int16_t pd,
-                       int32_t rx, int32_t ry, bool wrap, bool ext16, unsigned seed,
-                       bool want_flips, bool want_negative_tiles) {
+static void check_case(const char *name, int16_t pa, int16_t pb, int16_t pc, int16_t pd, int32_t rx,
+                       int32_t ry, bool wrap, bool ext16, unsigned seed, bool want_flips,
+                       bool want_negative_tiles) {
     const int bg = 2;
     const unsigned base = 0x20;
     memset(s_regs, 0, sizeof(s_regs));
@@ -340,8 +340,8 @@ static void check_case(const char *name, int16_t pa, int16_t pb, int16_t pc, int
             const kj_v2d *b = &s_opt[q * 4u + (uint32_t)k];
             if (a->x != b->x || a->y != b->y || a->u != b->u || a->v != b->v || a->r != b->r ||
                 a->g != b->g || a->b != b->b || a->a != b->a) {
-                printf("FAIL %s quad %u corner %d: ref (%d,%d,%d,%d) opt (%d,%d,%d,%d)\n", name,
-                       q, k, a->x, a->y, a->u, a->v, b->x, b->y, b->u, b->v);
+                printf("FAIL %s quad %u corner %d: ref (%d,%d,%d,%d) opt (%d,%d,%d,%d)\n", name, q,
+                       k, a->x, a->y, a->u, a->v, b->x, b->y, b->u, b->v);
                 assert(0);
             }
             if (b->x < 0 || b->y < 0) {
@@ -353,8 +353,8 @@ static void check_case(const char *name, int16_t pa, int16_t pb, int16_t pc, int
     printf("%s: %u quads, %u skipped, %u adjacent, flips %u/%u, tx %d..%d ty %d..%d, "
            "neg %d, lroundf %llu -> %llu (saved %llu)\n",
            name, opt_count, st.skipped, st.shared, st.hflips, st.vflips, st.min_tx, st.max_tx,
-           st.min_ty, st.max_ty, negatives, (unsigned long long)st.calls,
-           s_lround_calls, (unsigned long long)saved);
+           st.min_ty, st.max_ty, negatives, (unsigned long long)st.calls, s_lround_calls,
+           (unsigned long long)saved);
 }
 
 int main(void) {
@@ -362,8 +362,8 @@ int main(void) {
                false);
     check_case("wrapped negative", 0x0100, 0, 0, 0x0100, -0x0100, -0x0180, true, true, 2, true,
                true);
-    check_case("rotated fractional wrapped", 0x00C0, -0x0080, 0x0040, 0x00D0, 0x0135, -0x0073,
-               true, true, 3, true, false);
+    check_case("rotated fractional wrapped", 0x00C0, -0x0080, 0x0040, 0x00D0, 0x0135, -0x0073, true,
+               true, 3, true, false);
     check_case("clamped rotated ext16", 0x0100, 0x0040, -0x0040, 0x0100, 0x007B, 0x00E3, false,
                true, 4, true, false);
     puts("PASS affine BG corner reuse: exact vertices and lroundf call savings");

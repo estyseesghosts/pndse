@@ -197,8 +197,7 @@ static void report(void) {
         kj_log("[sndpmu] mixer cycles %llu icache_miss %llu dcache_read_miss %llu",
                (unsigned long long)__atomic_load_n(&s_pmu_cycles, __ATOMIC_ACQUIRE),
                (unsigned long long)__atomic_load_n(&s_pmu_icache_miss, __ATOMIC_ACQUIRE),
-               (unsigned long long)__atomic_load_n(&s_pmu_dcache_read_miss,
-                                                   __ATOMIC_ACQUIRE));
+               (unsigned long long)__atomic_load_n(&s_pmu_dcache_read_miss, __ATOMIC_ACQUIRE));
     }
     /* Per-window figures restart; the PMU totals stay cumulative, as
      * [sndprof]'s mixer ticks are. */
@@ -517,8 +516,7 @@ bool kj_audio_init(void) {
  * sound chip from the game thread instead. Slow, but keeps sound waits
  * moving. */
 void kj_audio_service(void) {
-    if (s_ready || s_silent_thread != NULL ||
-        __atomic_load_n(&s_parked, __ATOMIC_ACQUIRE)) {
+    if (s_ready || s_silent_thread != NULL || __atomic_load_n(&s_parked, __ATOMIC_ACQUIRE)) {
         return;
     }
     s_silent_phase += 32768u;

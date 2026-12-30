@@ -160,9 +160,8 @@ bool kj_perf_capture_sampled(void) {
 }
 
 static const char *const s_stage_names[KJ_PERF_STAGE_COUNT] = {
-    "logic",   "capture",  "vbl_wait", "g2d",      "g3d",    "gpu_wait",
-    "submit",  "publish",  "pub_prep", "pub_draw", "pub_rec", "vb_svc",
-    "vb_upd",  "2d_prep",  "affine",   "pub_swap",
+    "logic",    "capture",  "vbl_wait", "g2d",    "g3d",    "gpu_wait", "submit", "publish",
+    "pub_prep", "pub_draw", "pub_rec",  "vb_svc", "vb_upd", "2d_prep",  "affine", "pub_swap",
 };
 
 /* A single stage sample this long is not game work: the worst real frames
@@ -541,13 +540,19 @@ static uint32_t select_rank(uint32_t *a, int n, int rank) {
         uint32_t pivot;
 
         if (a[lo] > a[mid]) {
-            const uint32_t t = a[lo]; a[lo] = a[mid]; a[mid] = t;
+            const uint32_t t = a[lo];
+            a[lo] = a[mid];
+            a[mid] = t;
         }
         if (a[mid] > a[hi]) {
-            const uint32_t t = a[mid]; a[mid] = a[hi]; a[hi] = t;
+            const uint32_t t = a[mid];
+            a[mid] = a[hi];
+            a[hi] = t;
         }
         if (a[lo] > a[mid]) {
-            const uint32_t t = a[lo]; a[lo] = a[mid]; a[mid] = t;
+            const uint32_t t = a[lo];
+            a[lo] = a[mid];
+            a[mid] = t;
         }
         pivot = a[mid];
         i = lo;
@@ -563,7 +568,9 @@ static uint32_t select_rank(uint32_t *a, int n, int rank) {
                 break;
             }
             {
-                const uint32_t t = a[i]; a[i] = a[j]; a[j] = t;
+                const uint32_t t = a[i];
+                a[i] = a[j];
+                a[j] = t;
             }
             ++i;
             --j;
@@ -631,8 +638,8 @@ static void report(void) {
     kj_log("[perf] window %lu: %u publishes, emulated interval (vblanks) p50 %lu max %lu, "
            "misses %lu, lost ticks %lu (total %lu)",
            (unsigned long)++s_windows, WINDOW, (unsigned long)sorted[WINDOW / 2],
-           (unsigned long)sorted[WINDOW - 1], (unsigned long)s_misses,
-           (unsigned long)s_lost_ticks, (unsigned long)s_lost_total);
+           (unsigned long)sorted[WINDOW - 1], (unsigned long)s_misses, (unsigned long)s_lost_ticks,
+           (unsigned long)s_lost_total);
     s_misses = 0;
     s_lost_ticks = 0;
     {
@@ -771,8 +778,8 @@ static void close_submission(uint32_t game_frame, uint32_t real_interval) {
             kj_log("[fsstat] reads %lu bytes %llu host_us %llu cache_miss %lu "
                    "readahead_bytes %llu max_read_us %llu",
                    (unsigned long)fs.reads, (unsigned long long)fs.bytes,
-                   (unsigned long long)(fs.host_nanos / 1000u),
-                   (unsigned long)fs.cache_misses, (unsigned long long)fs.readahead_bytes,
+                   (unsigned long long)(fs.host_nanos / 1000u), (unsigned long)fs.cache_misses,
+                   (unsigned long long)fs.readahead_bytes,
                    (unsigned long long)(fs.max_read_nanos / 1000u));
             if (NitroPort_FsReport != NULL) {
                 NitroPort_FsReport();

@@ -170,8 +170,7 @@ static void test_learnsets(void) {
     s_events = 0;
     NitroPort_EditLearnset(1, 0, packed, sizeof(packed), NITRO_PORT_CHEAT_LAYOUT_GEN4);
     assert(s_events == 3);
-    assert(packed[0] == (3 << 9 | 40) && packed[1] == (4 << 9 | 41) &&
-           packed[2] == (5 << 9 | 42));
+    assert(packed[0] == (3 << 9 | 40) && packed[1] == (4 << 9 | 41) && packed[2] == (5 << 9 | 42));
     NitroPort_CheatForget();
 
     /* Gen V: (move, level) halfword pairs, ending at 0xFFFF/0xFFFF. */
@@ -179,8 +178,8 @@ static void test_learnsets(void) {
     s_events = 0;
     NitroPort_EditLearnset(1, 0, gen5, sizeof(gen5), NITRO_PORT_CHEAT_LAYOUT_GEN5);
     assert(s_events == 2);
-    assert(gen5[0] == 40 && gen5[1] == 3 && gen5[2] == 567 && gen5[3] == 9 &&
-           gen5[4] == 0xFFFF && gen5[5] == 0xFFFF);
+    assert(gen5[0] == 40 && gen5[1] == 3 && gen5[2] == 567 && gen5[3] == 9 && gen5[4] == 0xFFFF &&
+           gen5[5] == 0xFFFF);
     NitroPort_CheatForget();
 
     unsigned short pairs[4] = {33, 2, 560, 8};
@@ -235,8 +234,8 @@ static void test_layout_switch_reasks(void) {
     s_events = 0;
     NitroPort_EditMove(1, gen5, sizeof(gen5), NITRO_PORT_CHEAT_LAYOUT_GEN5);
     assert(s_events == 1);
-    assert(gen5[0] == 3 && gen5[3] == 3 && gen5[4] == 3 && gen5[5] == 3 &&
-           gen5[10] == 3 && gen5[2] == 3);
+    assert(gen5[0] == 3 && gen5[3] == 3 && gen5[4] == 3 && gen5[5] == 3 && gen5[10] == 3 &&
+           gen5[2] == 3);
     assert(gen5[7] == 0);
     NitroPort_CheatForget();
 }
