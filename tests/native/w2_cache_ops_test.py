@@ -150,12 +150,16 @@ def main() -> int:
     ])
     harness = HARNESS.replace("__MACROS__", extract_macros(text)).replace("__BODIES__", bodies)
     cc = os.environ.get("CC", "gcc")
+    (Path.home() / "scratch").mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix="w2-cache-", dir=str(Path.home() / "scratch")) as tmp:
         src = Path(tmp) / "test.c"
         exe = Path(tmp) / "test.exe"
         src.write_text(harness, encoding="utf-8")
-        subprocess.run([cc, "-std=gnu11", "-O2", "-Wall", "-Wextra", "-DKJ_CACHE_OP_TEST",
-                        str(src), "-o", str(exe)], check=True)
+        # The rounded ranges must stay inside 32 bits: link non-PIE, or a
+        # PIE-by-default compiler puts the buffer above 4 GiB and the guard
+        # correctly rejects it.
+        subprocess.run([cc, "-std=gnu11", "-O2", "-Wall", "-Wextra", "-fno-pie", "-no-pie",
+                        "-DKJ_CACHE_OP_TEST", str(src), "-o", str(exe)], check=True)
         subprocess.run([str(exe)], check=True)
     print("PASS U1 cache-op seam: real ARM11 IMB wired, P5 DC ops preserved")
     return 0

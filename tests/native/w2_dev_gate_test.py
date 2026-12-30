@@ -106,6 +106,7 @@ def main() -> int:
         raise SystemExit("FAIL dev gate: script.c lost the dev debug: parser")
 
     cc = os.environ.get("CC", "gcc")
+    (Path.home() / "scratch").mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix="w2-dev-gate-", dir=str(Path.home() / "scratch")) as tmp:
         run_variant(cc, Path(tmp), block, False)
         run_variant(cc, Path(tmp), block, True)

@@ -11,6 +11,7 @@ Run from the repository root: python3 tests/native/p2_save_durability_test.py
 """
 
 import os
+import re
 from pathlib import Path
 import subprocess
 import sys
@@ -580,8 +581,7 @@ MUTANTS = {
     # point of failure, as in the interim backend.
     "torn_write": (
         "card",
-        'ok = write_durable_parts(gen_path, header, sizeof(header), sImage, SAVE_BYTES,\n'
-        '                             "gen");',
+        'ok = write_durable_parts(gen_path, header, sizeof(header), sImage, SAVE_BYTES, "gen");',
         'ok = write_durable_parts(sSavePath, sImage, SAVE_BYTES, NULL, 0u, "gen");',
     ),
     # Ignore the killed fsync result.
@@ -605,8 +605,7 @@ MUTANTS = {
     # Accept a wrong-game image without identity/checksum validation.
     "wrong_game": (
         "card",
-        '    if (sIdentityBad && (request == CARD_REQ_IDENTIFY ||\n'
-        '                         request == CARD_REQ_READ_BACKUP)) {',
+        '    if (sIdentityBad && (request == CARD_REQ_IDENTIFY || request == CARD_REQ_READ_BACKUP)) {',
         '    if (0 && sIdentityBad) {',
     ),
     # Leave the short blank .sav behind after a failed first-launch creation.
@@ -635,12 +634,22 @@ MUTANTS = {
     ),
 }
 
+# A marker matches its code with any whitespace between the tokens, so a bulk
+# format pass cannot rewrap a marker out of reach of the harness.
+MUTANT_PATTERN = {
+    name: re.compile(r"\s+".join(re.escape(part) for part in old.split()))
+    for name, (which, old, new) in MUTANTS.items()
+}
+
 
 def build(tmp, sources, name, *, wrap_open=False):
     includes = [tmp, ROOT / "src/compat/nitro/src"]
     exe = tmp / name
+    # The card and save-image buffers are addressed as 32-bit values, as on
+    # the console. A PIE-by-default compiler (Debian's gcc) puts them above
+    # 4 GiB and the truncated addresses fault; test_sound_gain.py does the same.
     args = ["gcc", "-std=gnu11", "-O1", "-g", "-Wall", "-Wextra", "-Werror",
-            "-DPORT_CARD_TEST", "-pthread"]
+            "-DPORT_CARD_TEST", "-pthread", "-fno-pie", "-no-pie"]
     if wrap_open:
         args.append("-Wl,--wrap=fopen")
     if name == "platinum.exe":
@@ -707,10 +716,12 @@ def main():
         for scenario, (which, old, new) in MUTANTS.items():
             origin = card if which == "card" else backup
             source = origin.read_text()
-            if old not in source:
+            located = MUTANT_PATTERN[scenario].search(source)
+            if located is None:
                 raise SystemExit(f"mutant marker missing for {scenario}")
+            source = source[:located.start()] + new + source[located.end():]
             mutated = tmp / f"mutant_{scenario}.c"
-            mutated.write_text(source.replace(old, new, 1))
+            mutated.write_text(source)
             sources = ([mutated, importer, backup] if which == "card"
                        else [card, importer, mutated])
             mutant_exe = build(tmp, [*sources, tmp / "test.c"],

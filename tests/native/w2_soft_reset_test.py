@@ -189,6 +189,7 @@ def main() -> int:
     body = HARNESS.replace("__BODIES__", bodies)
 
     cc = os.environ.get("CC", "gcc")
+    (Path.home() / "scratch").mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix="w2-soft-reset-", dir=str(Path.home() / "scratch")) as tmp:
         src = Path(tmp) / "test.c"
         exe = Path(tmp) / "test.exe"

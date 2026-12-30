@@ -189,6 +189,7 @@ int main(void) {
 def main() -> int:
     source = (ROOT / "src/compat/nitro/src/port_os.c").read_text(encoding="utf-8")
     body = source[source.index(BEGIN):source.index(END)]
+    (Path.home() / "scratch").mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix="p8-hblank-", dir=str(Path.home() / "scratch")) as td:
         tmp = Path(td)
         src = tmp / "hblank.c"

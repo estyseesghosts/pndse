@@ -96,6 +96,7 @@ def main() -> int:
                               extract_function(text, "static void console_notice("))
     harness = harness.replace("__NOTICE_TEXT__", '"' + call.group(1) + '"')
     cc = os.environ.get("CC", "gcc")
+    (Path.home() / "scratch").mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix="w2-dsp-", dir=str(Path.home() / "scratch")) as tmp:
         src = Path(tmp) / "test.c"
         exe = Path(tmp) / "test.exe"

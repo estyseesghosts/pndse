@@ -168,6 +168,7 @@ int main(void) {
 
 def main() -> int:
     cc = os.environ.get("CC", "gcc")
+    (Path.home() / "scratch").mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix="p5-crash-", dir=str(Path.home() / "scratch")) as tmp:
         root = Path(tmp)
         diag = root / "diagnostics"

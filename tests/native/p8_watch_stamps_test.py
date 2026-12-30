@@ -252,6 +252,7 @@ def main() -> int:
         return 1
     watch = retained[retained.index(WATCH_BEGIN):retained.index(WATCH_END)]
     code = CODE.replace("$EXACT", exact).replace("$WATCH", watch)
+    (Path.home() / "scratch").mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix="p8-watch-", dir=str(Path.home() / "scratch")) as td:
         tmp = Path(td)
         src = tmp / "watch.c"

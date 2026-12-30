@@ -74,6 +74,7 @@ def main() -> int:
         print("FAIL PMU reader: perf.c does not consume kj_audio_pmu_totals once")
         return 1
     print("PASS PMU ownership audit: 3 atomic u64 totals, one audio writer, acquire readers")
+    (Path.home() / "scratch").mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix="p8-pmu-", dir=str(Path.home() / "scratch")) as td:
         tmp = Path(td)
         src = tmp / "pmu.c"

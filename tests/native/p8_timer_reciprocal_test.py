@@ -162,6 +162,7 @@ def main() -> int:
     if "/ div" in body or "/ CYCLES_PER_LINE" in body or "sPrescale[" in body:
         print("FAIL reciprocal: runtime prescaler or V-count division still present")
         return 1
+    (Path.home() / "scratch").mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix="p8-timer-", dir=str(Path.home() / "scratch")) as td:
         tmp = Path(td)
         src = tmp / "timer.c"

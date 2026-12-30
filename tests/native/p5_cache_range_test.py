@@ -147,15 +147,20 @@ def main() -> int:
         extract_function(text, "void DC_FlushRange("),
     ])
     cc = os.environ.get("CC", "gcc")
+    (Path.home() / "scratch").mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix="p5-cache-", dir=str(Path.home() / "scratch")) as tmp:
         src = Path(tmp) / "test.c"
         exe = Path(tmp) / "test.exe"
         src.write_text(HARNESS.replace("__BODY__", body), encoding="utf-8")
-        subprocess.run([cc, "-std=gnu11", "-O2", "-Wall", "-Wextra", str(src), "-o", str(exe)],
+        # The rounded ranges must stay inside 32 bits: link non-PIE, or a
+        # PIE-by-default compiler puts the buffer above 4 GiB and the guard
+        # correctly rejects it.
+        subprocess.run([cc, "-std=gnu11", "-O2", "-Wall", "-Wextra", "-fno-pie", "-no-pie",
+                        str(src), "-o", str(exe)],
                        check=True)
         subprocess.run([str(exe)], check=True)
-        subprocess.run([cc, "-std=gnu11", "-O2", "-DKJ_CPU_ONLY_DS_DMA", str(src),
-                        "-o", str(exe)], check=True)
+        subprocess.run([cc, "-std=gnu11", "-O2", "-fno-pie", "-no-pie", "-DKJ_CPU_ONLY_DS_DMA",
+                        str(src), "-o", str(exe)], check=True)
         subprocess.run([str(exe)], check=True)
     return 0
 

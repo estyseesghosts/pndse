@@ -110,6 +110,7 @@ def main() -> int:
     body = HARNESS.replace("__BODIES__", bodies).replace("#include <stdbool.h>",
                                                           "#include <stdarg.h>\n#include <stdbool.h>")
     cc = os.environ.get("CC", "gcc")
+    (Path.home() / "scratch").mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix="w2-loading-", dir=str(Path.home() / "scratch")) as tmp:
         src = Path(tmp) / "test.c"
         exe = Path(tmp) / "test.exe"

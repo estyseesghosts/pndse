@@ -53,6 +53,7 @@ def main() -> int:
         raise SystemExit(f"FAIL cheats.txt sample: {lines!r} (want save_backups = on)")
 
     cc = os.environ.get("CC", "gcc")
+    (Path.home() / "scratch").mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix="w2-stragglers-", dir=str(Path.home() / "scratch")) as tmp:
         src = Path(tmp) / "test.c"
         exe = Path(tmp) / "test.exe"

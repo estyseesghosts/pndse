@@ -155,6 +155,7 @@ def main() -> int:
     body = extract_function(text, "static bool renderer_wait_shown(void)")
     audit_publish_path(text)
     cc = os.environ.get("CC", "gcc")
+    (Path.home() / "scratch").mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix="p5-present-", dir=str(Path.home() / "scratch")) as tmp:
         src = Path(tmp) / "test.c"
         exe = Path(tmp) / "test.exe"

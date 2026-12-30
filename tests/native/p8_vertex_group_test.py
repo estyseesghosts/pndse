@@ -82,6 +82,7 @@ def main() -> int:
     body = function(vertex, "static void rec_primitive_vertex(void)").replace(
         "static void rec_primitive_vertex(void)", "void rec_primitive_vertex(void)", 1
     )
+    (Path.home() / "scratch").mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix="p8-group-", dir=str(Path.home() / "scratch")) as td:
         tmp = Path(td)
         src = tmp / "group.c"

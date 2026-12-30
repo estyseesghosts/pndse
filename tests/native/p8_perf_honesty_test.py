@@ -190,6 +190,7 @@ int main(void) {
 
 def main() -> int:
     inc = None
+    (Path.home() / "scratch").mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix="p8-honesty-", dir=str(Path.home() / "scratch")) as td:
         tmp = Path(td)
         inc = tmp / "inc"

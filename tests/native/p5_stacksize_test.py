@@ -159,6 +159,7 @@ int main(void) {
 
 def main() -> int:
     cc = os.environ.get("CC", "gcc")
+    (Path.home() / "scratch").mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix="p5-stack-", dir=str(Path.home() / "scratch")) as tmp:
         root = Path(tmp)
         (root / "nitro.h").write_text(NITRO_H, encoding="utf-8")

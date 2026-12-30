@@ -153,6 +153,7 @@ def main() -> int:
     current = PORT_OVERLAY.read_text(encoding="utf-8")
     if "abort(" in current:
         raise SystemExit("FAIL overlay failure: abort() still present in port_overlay.c")
+    (Path.home() / "scratch").mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix="w2-overlay-", dir=str(Path.home() / "scratch")) as tmp:
         pre = Path(tmp) / "pre_p7.c"
         subprocess.run(["git", "-C", str(ROOT), "show", "4a62e7d6^:src/compat/nitro/src/port_overlay.c"],

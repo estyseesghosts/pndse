@@ -113,6 +113,7 @@ def main():
     audit_translate()
     audit_regen()
     scratch = os.path.expanduser("~/scratch")
+    os.makedirs(scratch, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix="pndse-g3-guards-", dir=scratch) as log:
         run_case(log, "g3_rebase_test", "g3_rebase_test.c")
         run_case(log, "g3_cull_snap_test", "g3_cull_snap_test.c")

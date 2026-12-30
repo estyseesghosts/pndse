@@ -71,6 +71,7 @@ def main() -> int:
     expected = ", ".join('"' + name + '"' for name in LEGACY + NEW)
     harness = HARNESS.replace("__EXPECTED__", expected)
     cc = os.environ.get("CC", "gcc")
+    (Path.home() / "scratch").mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix="w2-screen-", dir=str(Path.home() / "scratch")) as tmp:
         src = Path(tmp) / "test.c"
         exe = Path(tmp) / "test.exe"
