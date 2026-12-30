@@ -320,7 +320,20 @@ static void dl_state_replay(dl_entry *e, const uint32_t *words, size_t count) {
     const u64 t = s_coarse_sample ? svcGetSystemTick() : 0;
 #endif
     dl_state *st = e->snap;
-    const bool hit = st != NULL && st->mask != 0 && kj_bytes_same(e->words, words, st->split * 4u);
+    const bool has_prefix = st != NULL && st->mask != 0;
+#ifdef KJ_G3_REPLAY_DIAG
+    /* Snapshot-hit word compare: the rest of the unexplained remainder
+     * (unowa-pndse LOG220). Timed on every sampled call, outside the
+     * rotating stages, exactly like copy. */
+    const bool compare_timed = s_coarse_sample && has_prefix;
+    const u64 compare_start = compare_timed ? svcGetSystemTick() : 0;
+#endif
+    const bool hit = has_prefix && kj_bytes_same(e->words, words, st->split * 4u);
+#ifdef KJ_G3_REPLAY_DIAG
+    if (compare_timed) {
+        s_replay_compare_ticks += svcGetSystemTick() - compare_start;
+    }
+#endif
     uint32_t k = 0;
     if (hit) {
 #ifdef KJ_DL_VERIFY
@@ -340,22 +353,53 @@ static void dl_state_replay(dl_entry *e, const uint32_t *words, size_t count) {
         if (mask != 0 && st == NULL) {
             st = e->snap = dl_alloc(sizeof(dl_state));
         }
+#ifdef KJ_G3_REPLAY_DIAG
+        /* Per-event dispatch loop. The rotating state stage times execute()
+         * on the calls it selects, so time the whole loop only on the other
+         * sampled calls; the buckets stay disjoint. */
+        const bool miss_dispatch_timed =
+            s_coarse_sample && s_replay_stage_sel != REPLAY_STAGE_STATE;
+        const u64 miss_dispatch_start = miss_dispatch_timed ? svcGetSystemTick() : 0;
+#endif
         for (; k < e->nevents && (e->events[k] & 0xFFFFFu) <= split; ++k) {
             replay_exec(e->events[k] >> 20, words + (e->events[k] & 0xFFFFFu));
         }
+#ifdef KJ_G3_REPLAY_DIAG
+        if (miss_dispatch_timed) {
+            s_replay_dispatch_ticks += svcGetSystemTick() - miss_dispatch_start;
+        }
+#endif
         if (st != NULL) {
             st->mask = 0;
             if (mask != 0) {
+#ifdef KJ_G3_REPLAY_DIAG
+                const bool capture_timed = s_coarse_sample;
+                const u64 capture_start = capture_timed ? svcGetSystemTick() : 0;
+#endif
                 memcpy(e->words, words, split * 4u);
                 dl_state_capture(st, mask, commands);
+#ifdef KJ_G3_REPLAY_DIAG
+                if (capture_timed) {
+                    s_replay_capture_ticks += svcGetSystemTick() - capture_start;
+                }
+#endif
                 st->split = (uint32_t)split;
                 st->first_tail = k;
             }
         }
     }
+#ifdef KJ_G3_REPLAY_DIAG
+    const bool tail_dispatch_timed = s_coarse_sample && s_replay_stage_sel != REPLAY_STAGE_STATE;
+    const u64 tail_dispatch_start = tail_dispatch_timed ? svcGetSystemTick() : 0;
+#endif
     for (; k < e->nevents; ++k) {
         replay_exec(e->events[k] >> 20, words + (e->events[k] & 0xFFFFFu));
     }
+#ifdef KJ_G3_REPLAY_DIAG
+    if (tail_dispatch_timed) {
+        s_replay_dispatch_ticks += svcGetSystemTick() - tail_dispatch_start;
+    }
+#endif
 #ifndef HGSS_PROFILE_OFF
     if (s_coarse_sample) {
         s_coarse_replay += svcGetSystemTick() - t;

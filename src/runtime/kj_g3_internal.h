@@ -71,6 +71,14 @@ enum {
 };
 static uint64_t s_replay_state_ticks, s_replay_vis_ticks;
 static uint64_t s_replay_palette_ticks, s_replay_tail_ticks;
+/* Remainder buckets named by LOG220: the state snapshot's word compare and
+ * its miss-path capture, and the per-event replay_exec dispatch loops. The
+ * compare and capture are outside the rotating stages, so they are timed on
+ * every sampled call (1/64 of FIFO calls, like copy). The dispatch loops
+ * include the execute() calls the rotating selector credits to the state
+ * stage, so they are timed only on sampled calls where that selector did not
+ * pick the state stage; the buckets stay disjoint. */
+static uint64_t s_replay_compare_ticks, s_replay_capture_ticks, s_replay_dispatch_ticks;
 static uint32_t s_replay_stage_sel, s_replay_stage_samples[REPLAY_STAGE_COUNT];
 static uint32_t s_replay_calls, s_replay_execs;
 /* Tick reads are expensive on ARM11. Time one rotating stage per sampled

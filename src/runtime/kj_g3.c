@@ -654,6 +654,9 @@ void kj_g3_diag_capture(kj_g3_diag *out) {
     out->sample_vis_ticks = s_replay_vis_ticks;
     out->sample_palette_ticks = s_replay_palette_ticks;
     out->sample_tail_ticks = s_replay_tail_ticks;
+    out->sample_compare_ticks = s_replay_compare_ticks;
+    out->sample_capture_ticks = s_replay_capture_ticks;
+    out->sample_dispatch_ticks = s_replay_dispatch_ticks;
     memcpy(out->sample_stage_counts, s_replay_stage_samples, sizeof(out->sample_stage_counts));
     out->sample_replay_calls = s_replay_calls;
     out->sample_replay_execs = s_replay_execs;
@@ -693,6 +696,7 @@ void kj_g3_diag_reset(void) {
 #ifdef KJ_G3_REPLAY_DIAG
     s_replay_state_ticks = s_replay_vis_ticks = 0;
     s_replay_palette_ticks = s_replay_tail_ticks = 0;
+    s_replay_compare_ticks = s_replay_capture_ticks = s_replay_dispatch_ticks = 0;
     memset(s_replay_stage_samples, 0, sizeof(s_replay_stage_samples));
     s_replay_calls = s_replay_execs = 0;
 #endif

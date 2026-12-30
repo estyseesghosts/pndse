@@ -65,6 +65,13 @@ static uint32_t s_arena_bytes, s_store_flushes;
 #ifndef HGSS_PROFILE_OFF
 static kj_g3_work s_work;
 #endif
+#ifdef KJ_G3_REPLAY_DIAG
+static uint64_t s_replay_state_ticks, s_replay_vis_ticks;
+static uint64_t s_replay_palette_ticks, s_replay_tail_ticks;
+static uint64_t s_replay_compare_ticks, s_replay_capture_ticks, s_replay_dispatch_ticks;
+static uint32_t s_replay_stage_samples[4];
+static uint32_t s_replay_calls, s_replay_execs;
+#endif
 
 uint32_t kj_g3_dl_store_used(void) { return s_arena_bytes; }
 uint32_t kj_g3_dl_store_flushes(void) { return s_store_flushes; }
@@ -116,6 +123,20 @@ static void fill_window(unsigned seed) {
     s_coarse_replay = 300u + seed;
     s_coarse_copy = 200u + seed;
     s_coarse_layout = 100u + seed; /* the pre-replay state-list check */
+#ifdef KJ_G3_REPLAY_DIAG
+    /* Named replay buckets plus the new remainder buckets must close the
+     * sampled replay total exactly: copy 200 + state/vis/palette/tail
+     * 10/5/5/5 + compare/capture/dispatch 25/25/25 = replay 300. */
+    s_replay_state_ticks = 10u;
+    s_replay_vis_ticks = 5u;
+    s_replay_palette_ticks = 5u;
+    s_replay_tail_ticks = 5u;
+    s_replay_compare_ticks = 25u;
+    s_replay_capture_ticks = 25u;
+    s_replay_dispatch_ticks = 25u;
+    s_replay_calls = 5u + seed;
+    s_replay_execs = 40u + seed;
+#endif
     s_dl_profile_overflow = 3u + seed;
     s_dl_profile_omitted_ticks = 50u + seed;
     s_dl_layout_checks = 11u + seed;
@@ -220,6 +241,12 @@ int main(void) {
     assert(s_captured_scenes == 0u && s_skipped_producers == 0u);
     assert(s_work.calls == 0u && s_work.emitted_verts == 0u);
     assert(s_work.game_frames == 0u && s_work.pictures == 0u);
+#ifdef KJ_G3_REPLAY_DIAG
+    assert(s_replay_state_ticks == 0u && s_replay_vis_ticks == 0u);
+    assert(s_replay_palette_ticks == 0u && s_replay_tail_ticks == 0u);
+    assert(s_replay_compare_ticks == 0u && s_replay_capture_ticks == 0u);
+    assert(s_replay_dispatch_ticks == 0u && s_replay_calls == 0u);
+#endif
 #if KJ_G3_POOL_OBSERVER
     assert(s_work.pool_files == 0u && s_work.pool_content_repeat == 0u);
     assert(s_work.pool_content_new == 0u && s_work.pool_slot_repeat == 0u);
@@ -263,6 +290,26 @@ int main(void) {
      * part once defined KJ_G3_CULL alone, so this cold unit never saw it). */
     assert(count("[g3cull]") == 1u);
     assert(strstr(s_log, "retained blocks tested 18 culled 19") != NULL);
+#ifdef KJ_G3_REPLAY_DIAG
+    /* The remainder line must name the new buckets and the accounting must
+     * close: stages + compare + capture + dispatch + remainder is the
+     * sampled replay total (sample_replay 300 = copy 200 + the rest 100). */
+    assert(count("[g3replay]") == 1u);
+    assert(strstr(s_log, "compare 25 capture 25 dispatch 25 remainder 0") != NULL);
+    assert(strstr(s_log, "state 10 visibility 5 palette 5 tail 5 copy 200") != NULL);
+    {
+        const uint64_t accounted = first.sample_state_ticks + first.sample_vis_ticks +
+                                   first.sample_palette_ticks + first.sample_tail_ticks +
+                                   first.sample_copy + first.sample_compare_ticks +
+                                   first.sample_capture_ticks + first.sample_dispatch_ticks;
+        const uint64_t remainder =
+            first.sample_replay > accounted ? first.sample_replay - accounted : 0u;
+        assert(accounted + remainder == first.sample_replay);
+        assert(remainder == 0u);
+    }
+#else
+    assert(count("[g3replay]") == 0u);
+#endif
 #if KJ_G3_POOL_OBSERVER
     assert(count("[g3pool]") == 1u);
     assert(strstr(s_log, "files 41 content repeat 17 new 24") != NULL);
@@ -277,7 +324,7 @@ int main(void) {
 """).substitute(PARTS)
 
 
-def compile_and_run(cc, tmp, name, profile, pool=False):
+def compile_and_run(cc, tmp, name, profile, pool=False, replay_diag=False):
     tmp = Path(tmp)
     stub = tmp / "nitro_port.h"
     stub.write_text("#include <stdarg.h>\nvoid NitroPort_Log(const char *, ...);\n", encoding="utf-8")
@@ -295,6 +342,8 @@ def compile_and_run(cc, tmp, name, profile, pool=False):
     # kj_g3_diag.c compiled the line out.
     if pool:
         flags += ["-DKJ_G3_POOL_DIAG"]
+    if replay_diag:
+        flags += ["-DKJ_G3_REPLAY_DIAG"]
     subprocess.run([*flags, harness.as_posix(),
                     (ROOT / "src/runtime/kj_g3_diag.c").as_posix(),
                     "-o", exe.as_posix()], check=True)
@@ -308,6 +357,7 @@ def main():
         compile_and_run(cc, tmp, "diag_normal_pool", False, True)
         compile_and_run(cc, tmp, "diag_profile", True)
         compile_and_run(cc, tmp, "diag_profile_pool", True, True)
+        compile_and_run(cc, tmp, "diag_profile_replay", True, replay_diag=True)
 
 
 if __name__ == "__main__":

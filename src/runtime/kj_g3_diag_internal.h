@@ -71,7 +71,11 @@ enum {
  *   flushes                     wholesale arena/cache flushes (count)
  *   sample_n                    sampled FIFO calls, random 1/64 (count)
  *   sample_*_ticks              ARM11 system ticks; copy is nested in replay,
- *                               layout in the pre-replay state-list check
+ *                               layout in the pre-replay state-list check.
+ *                               compare (snapshot-hit word compare), capture
+ *                               (miss-path memcpy plus dl_state_capture) and
+ *                               dispatch (per-event replay_exec loops) also sit
+ *                               inside replay, disjoint from the rotating stage
  *   profile_top/top_count       top sampled calls by total ticks (snapshot)
  *   profile_overflow/omitted    samples and ticks omitted by the bounded table
  *   layout_*                    command-plan checks/steps/rebuilds (counts)
@@ -144,6 +148,7 @@ typedef struct kj_g3_diag {
     /* Populated only when KJ_G3_REPLAY_DIAG is compiled in. */
     uint64_t sample_state_ticks, sample_vis_ticks;
     uint64_t sample_palette_ticks, sample_tail_ticks;
+    uint64_t sample_compare_ticks, sample_capture_ticks, sample_dispatch_ticks;
     uint32_t sample_stage_counts[4];
     uint32_t sample_replay_calls, sample_replay_execs;
     dl_profile profile_top[KJ_G3_DIAG_TOP];
