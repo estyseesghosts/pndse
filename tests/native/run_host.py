@@ -124,6 +124,10 @@ def native_cases():
     native("field_view_test",
            ["tests/native/field_view_test.c", "src/runtime/kj_field_view.c"],
            ["src", "src/runtime"])
+    native("stage_test",
+           ["tests/native/stage_test.c", "src/runtime/kj_stage.c",
+            "src/runtime/kj_field_view.c"],
+           ["src", "src/runtime", "src/compat/nitro/include"])
     native("kj_g3_matrix_test",
            ["tests/native/kj_g3_matrix_test.c", "src/runtime/kj_g3_matrix.c"],
            ["src", "src/runtime"])
