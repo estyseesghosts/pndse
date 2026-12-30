@@ -1,6 +1,6 @@
 /*
- * g2d_effects.c: DS window, blend and brightness passes and the coordinate
- * mapping they share with the span orchestrator.
+ * g2d_effects.c: DS window, blend and brightness passes, the 2x world
+ * composite, and the coordinate mapping they share with the span orchestrator.
  *
  * These passes are PICA state plus full-screen/scissor quads. They consume
  * the per-span kj_g2d_span/kj_g2d_fx snapshot but do not own layer data, so they stay out
@@ -10,6 +10,7 @@
 #include "graphics/g2d/g2d_internal.h"
 
 #include "graphics/pica/gpu.h"
+#include "graphics/pica/offscreen.h"
 #include "graphics/resources/atlas.h"
 
 #include <3ds.h>
@@ -483,4 +484,63 @@ void kj_g2d_3d_rear_plane(const kj_g2d_span *c, const kj_g2d_fx *f, uint8_t sten
         C3D_StencilOp(GPU_STENCIL_KEEP, GPU_STENCIL_KEEP, GPU_STENCIL_REPLACE);
         kj_gpu_draw_quads(first, 1);
     }
+}
+
+/* Composite the 200x120 world surface at exactly 2x into BG0's place.
+ * One textured quad, nearest sampling, integer destination edges. The PICA
+ * target is portrait: DS y became texture x (reversed) and DS x became
+ * texture y. Undo that here, with a quarter-texel inset so each pair of
+ * output rows/columns lands in one source texel. Transparency/stencil
+ * coverage is still approximate -- see FIELD_SCALING.md limitations. */
+void kj_g2d_composite_world_2x(const kj_g2d_span *c) {
+    uint32_t first;
+    kj_v2d *v = kj_gpu_quads_alloc(1, &first);
+    if (v == NULL) {
+        return;
+    }
+    const float scale = c->target->scale;
+    const float ox = c->target->offset_x;
+    const int x0 = (int)lroundf(-ox / scale);
+    const int x1 = (int)lroundf(((float)c->target->width - ox) / scale);
+    const int y0 = 0;
+    const int y1 = (int)lroundf(240.0f / scale);
+    const int xs[4] = {x0, x1, x0, x1};
+    const int ys[4] = {y0, y0, y1, y1};
+
+    /* The world quad covers all 400x240 output pixels, not just the DS
+     * columns used by the surrounding 2D passes. */
+    kj_gpu_scissor_off();
+    kj_gpu_use_program(KJ_PROGRAM_2D);
+    kj_gpu_bind_texture(0, kj_offscreen_texture());
+    C3D_FVUnifSet(GPU_VERTEX_SHADER, kj_gpu_uloc_2d_uvscale(), 1.0f / (128.0f * 16.0f),
+                  -1.0f / (256.0f * 16.0f), 0.0f, 1.0f);
+    kj_gpu_tev_texture_modulate();
+
+    for (int k = 0; k < 4; ++k) {
+        const float phys_x = ox + (float)xs[k] * scale;
+        const float phys_row = (float)ys[k] * scale;
+        /* Exact nearest-neighbour mapping, derived from the corrected
+         * make_fixup(): offscreen texel (wx,wy) lives at texture (wy,wx).
+         * Both axes advance one whole texel every two output pixels. */
+        /* Measured against a same-frame 1x capture (score 1.000): the PICA
+         * render-to-texture framebuffer maps the active region into the BOTTOM
+         * 200 rows of the 256-row backing texture and reverses the DS-y axis.
+         * Undo both exactly: flip u, and offset v by the 56 padding rows. */
+        const float u = 8.0f * (240.0f - phys_row);
+        const float vv = 8.0f * (phys_x + 112.0f);
+        v[k] = (kj_v2d){(int16_t)xs[k],
+                        (int16_t)ys[k],
+                        (int16_t)lroundf(u),
+                        (int16_t)lroundf(vv),
+                        255,
+                        255,
+                        255,
+                        255};
+    }
+    kj_g2d_blend_off();
+    /* Alpha 0 is absent 3D coverage: discard it so the layers behind BG0 show.
+     * Stencil flags are still approximate (Task 11). */
+    C3D_AlphaTest(true, GPU_GREATER, 0);
+    C3D_StencilTest(false, GPU_ALWAYS, 0, 0, 0);
+    kj_gpu_draw_quads(first, 1);
 }

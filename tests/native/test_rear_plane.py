@@ -500,7 +500,7 @@ def source_checks():
     g3d = span.index("kj_g3d_draw(", call)
     if not (branch < stencil < call < g3d):
         raise SystemExit("rear plane must draw at BG0's priority before 3D geometry")
-    composite = function(g2d, "static void composite_world_2x(")
+    composite = function(effects, "void kj_g2d_composite_world_2x(")
     alpha = composite.index("C3D_AlphaTest(true, GPU_GREATER, 0)")
     blend = composite.index("kj_g2d_blend_off()")
     draw = composite.index("kj_gpu_draw_quads(first, 1)")
